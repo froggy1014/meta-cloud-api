@@ -1,8 +1,12 @@
 # WhatsApp Business Platform API — Changelog Tracker
 
 > Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/changelog
-> Updated: 2026-11-20T17:40:13.354Z
+> Updated: 2026-12-04T17:50:12.790Z
 
+
+## December 2, 2026
+
+- [ ] **#510** Added the service_pricing_policy_info field (replacing the deprecated service_pricing_policy) and the SERVICE_PRICING_POLICY_UPDATE account_update webhook event.
 
 ## November 20, 2026
 
@@ -1489,4 +1493,4 @@
 
 ---
 
-**Progress: 503/510 (99%)**
+**Progress: 503/511 (98%)**
