@@ -1,8 +1,12 @@
 # WhatsApp Business Platform API — Changelog Tracker
 
 > Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/changelog
-> Updated: 2026-12-04T17:50:12.790Z
+> Updated: 2026-12-07T22:40:44.311Z
 
+
+## December 7, 2026
+
+- [ ] **#511** Added sender.user_id, the WhatsApp user's business-scoped user ID, to messaging_handovers webhooks.
 
 ## December 2, 2026
 
@@ -1493,4 +1497,4 @@
 
 ---
 
-**Progress: 503/511 (98%)**
+**Progress: 503/512 (98%)**
