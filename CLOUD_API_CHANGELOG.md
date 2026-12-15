@@ -1,11 +1,16 @@
 # WhatsApp Business Platform API — Changelog Tracker
 
 > Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/changelog
-> Updated: 2026-12-07T22:40:44.311Z
+> Updated: 2026-12-15T06:25:32.575Z
 
+
+## December 14, 2026
+
+- [ ] **#513** Business phone numbers with low call pickup rates will have voicemail enabled automatically.
 
 ## December 7, 2026
 
+- [ ] **#512** Added business-scoped user IDs to messaging_handovers webhooks and documented when automatic Meta Business Agent setup uses Alternate Routing.
 - [ ] **#511** Added sender.user_id, the WhatsApp user's business-scoped user ID, to messaging_handovers webhooks.
 
 ## December 2, 2026
@@ -1497,4 +1502,4 @@
 
 ---
 
-**Progress: 503/512 (98%)**
+**Progress: 503/514 (98%)**
