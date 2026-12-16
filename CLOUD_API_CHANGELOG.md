@@ -1,11 +1,13 @@
 # WhatsApp Business Platform API — Changelog Tracker
 
 > Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/changelog
-> Updated: 2026-12-16T04:13:20.776Z
+> Updated: 2026-12-16T19:23:04.710Z
 
 
 ## December 15, 2026
 
+- [ ] **#516** Added the United Kingdom as an in-scope market for AI Provider pricing, with charges for service messages starting December 17, 2026.
+- [ ] **#515** Removed the Brazil business portfolio country requirement for automatic Pix payment account setup, and added voicemail notifications to the account_settings_update and account_update webhooks.
 - [ ] **#514** Removed the Brazil business portfolio country requirement for automatic Pix payment account setup.
 
 ## December 14, 2026
@@ -1506,4 +1508,4 @@
 
 ---
 
-**Progress: 503/515 (98%)**
+**Progress: 503/517 (97%)**
