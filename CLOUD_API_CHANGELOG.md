@@ -1,8 +1,12 @@
 # WhatsApp Business Platform API — Changelog Tracker
 
 > Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/changelog
-> Updated: 2026-12-15T06:25:32.575Z
+> Updated: 2026-12-16T04:13:20.776Z
 
+
+## December 15, 2026
+
+- [ ] **#514** Removed the Brazil business portfolio country requirement for automatic Pix payment account setup.
 
 ## December 14, 2026
 
@@ -1502,4 +1506,4 @@
 
 ---
 
-**Progress: 503/514 (98%)**
+**Progress: 503/515 (98%)**
