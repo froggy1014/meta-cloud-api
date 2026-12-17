@@ -65,7 +65,7 @@ await client.calling.updateCallingSettings({
 
 - Use one announcement source. Sending `announcement_media_id` together with preset fields, or a language the preset has no translation for, returns error `100`.
 - `timeout_seconds` (0 to 30) is required for the `TIMEOUT` trigger; without it the trigger is disabled.
-- Voicemails arrive as inbound audio messages on the `messages` field, so `processor.onAudio(...)` handles them. `message.id` is the call ID (`wacid...`), not a `wamid`; use it to match the call webhooks. Delivery is best effort. Meta's sample payload has no `audio.voice`.
+- Voicemails arrive as inbound audio messages on the `messages` field, so `processor.onAudio(...)` handles them. `message.id` is the call ID (`wacid...`), not a `wamid`; use it to match the call webhooks. Delivery is best effort. Meta's sample payload has no `audio.voice`, so that field is optional.
 - Automatic voicemail (December 14, 2026): Meta enables voicemail on numbers with a low call pickup rate, using a standard announcement. Numbers with an existing voicemail configuration, including one you turned off, are not changed. You receive `account_update` with `event: 'CALLING_VOICEMAIL_AUTO_ENABLED'` and `phone_number`.
 - Every voicemail change, yours or Meta's, also arrives on `account_settings_update` as `phone_number_settings.calling.voicemail` (December 15, 2026).
 - See Meta's [Voicemail settings](https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/call-settings#voicemail).

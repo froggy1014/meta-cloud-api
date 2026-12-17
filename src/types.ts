@@ -302,6 +302,7 @@ export type {
     MessageWebhookValue,
     OrderMessage,
     ReactionMessage,
+    ServicePricingPolicyUpdateInfo,
     StatusWebhook,
     StatusWebhookValue,
     StickerMessage,

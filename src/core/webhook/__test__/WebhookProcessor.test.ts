@@ -427,6 +427,46 @@ describe('WebhookProcessor', () => {
         });
     });
 
+    // Changelog entry #516
+    it('passes the general_purpose_ai pricing category through to the status handler', async () => {
+        const processor = createProcessor();
+        const handler = vi.fn();
+        processor.onStatus(handler);
+
+        const pricing: StatusWebhook['pricing'] = {
+            billable: true,
+            pricing_model: 'PMP',
+            type: 'regular',
+            category: 'general_purpose_ai',
+        };
+        const value = {
+            messaging_product: 'whatsapp',
+            metadata: { display_phone_number: '15550783881', phone_number_id: '123456789' },
+            statuses: [
+                {
+                    id: 'wamid.TEST',
+                    status: 'delivered',
+                    timestamp: '1760227200',
+                    recipient_id: '447700900000',
+                    pricing,
+                },
+            ],
+        };
+        await processor.processWebhook(
+            new Request('https://example.com/webhook', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    object: 'whatsapp_business_account',
+                    entry: [{ id: '102290129340398', changes: [{ field: 'messages', value }] }],
+                }),
+            }),
+        );
+
+        expect(handler).toHaveBeenCalledTimes(1);
+        expect(handler.mock.lastCall?.[1].status.pricing).toEqual(pricing);
+    });
+
     // Changelog entry #507
     describe('status pricing free_tier subtype', () => {
         it('passes the free_tier pricing subtype through to the status handler', async () => {

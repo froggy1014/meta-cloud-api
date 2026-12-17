@@ -125,7 +125,8 @@ await client.media.uploadMedia(res.body!, { type: 'application/pdf', filename: '
 
 The legacy form `uploadMedia(file, 'whatsapp')` still works. Options: `type` (MIME type, sent as the
 `type` field), `filename` (defaults to the `File` name, otherwise `file`), `messagingProduct`
-(defaults to `'whatsapp'`). A missing MIME type throws `WhatsAppValidationError` before any request.
+(defaults to `'whatsapp'`), `useCase` (`'call_voicemail_announcement'` for voicemail announcements, which
+skips the 30-day media TTL), `description`. A missing MIME type throws `WhatsAppValidationError` before any request.
 
 :::caution[Streams are buffered]
 A `ReadableStream` is read fully into memory before the request is sent. Meta's upload endpoint

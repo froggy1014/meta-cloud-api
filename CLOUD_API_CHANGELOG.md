@@ -14,7 +14,7 @@
 
 - [x] **#516** Added the United Kingdom as an in-scope market for AI Provider pricing, with charges for service messages starting December 17, 2026.
 
-  SDK impact: Docs only. Billing change for AI Providers; no API surface. Documented in [Messages](docs/messages.md).
+  SDK impact: Added the `general_purpose_ai` pricing category that Meta documents for AI Provider messages to `StatusWebhook['pricing'].category`. The rest is a billing change. Documented in [Messages](docs/messages.md).
 
 - [x] **#515** Removed the Brazil business portfolio country requirement for automatic Pix payment account setup, and added voicemail notifications to the account_settings_update and account_update webhooks.
 
@@ -28,7 +28,7 @@
 
 - [x] **#513** Business phone numbers with low call pickup rates will have voicemail enabled automatically.
 
-  SDK impact: Added `voicemail?: VoicemailSettings` to `CallingSettings`, which the SDK did not type before, so automatically enabled voicemail can be read, changed, or turned off. Added `useCase` and `description` to `UploadMediaOptions` for announcement uploads (`use_case=call_voicemail_announcement`). Voicemails arrive as regular inbound audio messages. Documented in [Calling](docs/calling.md#voicemail-december-2026) and [Media](docs/media.md).
+  SDK impact: Added `voicemail?: VoicemailSettings` to `CallingSettings`, which the SDK did not type before, so automatically enabled voicemail can be read, changed, or turned off. Added `useCase` and `description` to `UploadMediaOptions` for announcement uploads (`use_case=call_voicemail_announcement`). Voicemails arrive as regular inbound audio messages; `AudioMessage['audio'].voice` is now optional because Meta's voicemail payload omits it. Documented in [Calling](docs/calling.md#voicemail-december-2026) and [Media](docs/media.md).
 
 ## December 7, 2026
 

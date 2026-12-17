@@ -99,12 +99,15 @@ export interface StatusWebhook {
          * price arrive as `marketing_lite_dynamic`; published-rate traffic keeps
          * `marketing_lite`.
          *
+         * Service messages from AI Providers arrive as `general_purpose_ai`.
+         *
          * @see {@link https://developers.facebook.com/documentation/business-messaging/whatsapp/marketing-messages/pricing/max-price-billing-sku | Max price billing SKU}
          */
         category:
             | 'authentication'
             | 'authentication-international'
             | 'authentication_international'
+            | 'general_purpose_ai'
             | 'group_marketing'
             | 'group_service'
             | 'group_utility'
