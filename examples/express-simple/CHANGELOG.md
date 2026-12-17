@@ -1,5 +1,12 @@
 # meta-cloud-api-express-simple
 
+## 1.0.34
+
+### Patch Changes
+
+- Updated dependencies [53d2a3b]
+  - meta-cloud-api@3.15.0
+
 ## 1.0.33
 
 ### Patch Changes
