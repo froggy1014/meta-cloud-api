@@ -44,6 +44,13 @@ export interface UploadMediaOptions {
     filename?: string;
     /** Messaging product. Defaults to `'whatsapp'`. */
     messagingProduct?: string;
+    /**
+     * Sent as `use_case`. `call_voicemail_announcement` exempts a voicemail announcement from the
+     * 30-day media TTL; that media cannot be sent as a message.
+     */
+    useCase?: 'call_voicemail_announcement' | (string & {});
+    /** Sent as `description`, e.g. a label for a voicemail announcement. */
+    description?: string;
 }
 
 export interface MediaClass {

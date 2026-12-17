@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MessageTypesEnum } from '../../../types/enums';
-import type { AccountUpdateValue } from '../types/account';
+import type { AccountSettingsUpdateValue, AccountUpdateValue } from '../types/account';
+import type { MessagingHandoversValue } from '../types/messaging';
 import type { StatusWebhook } from '../types/status';
 import { WebhookProcessor } from '../WebhookProcessor';
 
@@ -345,6 +346,84 @@ describe('WebhookProcessor', () => {
                 current_rating: 'RED',
                 previous_rating: 'YELLOW',
             });
+        });
+    });
+
+    // Changelog entries #510, #511, #515
+    describe('December 2026 webhook payloads', () => {
+        const send = (processor: WebhookProcessor, field: string, value: unknown) =>
+            processor.processWebhook(
+                new Request('https://example.com/webhook', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        object: 'whatsapp_business_account',
+                        entry: [{ id: '102290129340398', changes: [{ field, value }] }],
+                    }),
+                }),
+            );
+
+        it.each<AccountUpdateValue>([
+            {
+                event: 'SERVICE_PRICING_POLICY_UPDATE',
+                service_pricing_policy_info: { policy: 'REGULAR', effective_time: 1801468800 },
+            },
+            { event: 'CALLING_VOICEMAIL_AUTO_ENABLED', phone_number: '16315555555' },
+        ])('passes account_update $event through to the handler', async (value) => {
+            const processor = createProcessor();
+            const handler = vi.fn();
+            processor.onAccountUpdate(handler);
+
+            await send(processor, 'account_update', value);
+
+            expect(handler).toHaveBeenCalledTimes(1);
+            expect(handler.mock.lastCall?.[1].value).toEqual(value);
+        });
+
+        it('passes voicemail settings on account_settings_update through to the handler', async () => {
+            const processor = createProcessor();
+            const handler = vi.fn();
+            processor.onAccountSettingsUpdate(handler);
+
+            const value: AccountSettingsUpdateValue = {
+                messaging_product: 'whatsapp',
+                timestamp: '1671644824',
+                type: 'phone_number_settings',
+                phone_number_settings: {
+                    phone_number_id: '123456123',
+                    calling: {
+                        status: 'ENABLED',
+                        voicemail: {
+                            status: 'ENABLED',
+                            triggers: ['REJECT', 'TIMEOUT'],
+                            audio: { default: { announcement_media_id: 938884519013664, timeout_seconds: 20 } },
+                        },
+                    },
+                },
+            };
+            await send(processor, 'account_settings_update', value);
+
+            expect(handler).toHaveBeenCalledTimes(1);
+            expect(handler.mock.lastCall?.[1].value).toEqual(value);
+        });
+
+        it('passes a messaging_handovers sender identified only by user_id through to the handler', async () => {
+            const processor = createProcessor();
+            const handler = vi.fn();
+            processor.onMessagingHandovers(handler);
+
+            const value: MessagingHandoversValue = {
+                messaging_product: 'whatsapp',
+                sender: { user_id: 'US.13491208655302741918' },
+                recipient: { phone_number_id: '123456123', display_phone_number: '15550783881' },
+                type: 'control_taken',
+                timestamp: '1697041663',
+                control_taken: { previous_owner_role: 'ai_agent', new_owner_role: 'escalation' },
+            };
+            await send(processor, 'messaging_handovers', value);
+
+            expect(handler).toHaveBeenCalledTimes(1);
+            expect(handler.mock.lastCall?.[1].value).toEqual(value);
         });
     });
 

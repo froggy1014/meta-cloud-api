@@ -1,5 +1,6 @@
 import { WhatsApp } from '@core/whatsapp';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CallingSettings, VoicemailAudioConfig } from '../types';
 
 describe('Calling API - Unit Tests', () => {
     let whatsApp: WhatsApp;
@@ -38,6 +39,29 @@ describe('Calling API - Unit Tests', () => {
         expect(JSON.parse(body)).toEqual({
             calling: { status: 'ENABLED', call_permission_mode: 'ALLOW_UNLESS_PERMISSION_REVOKED' },
         });
+    });
+
+    it.each([
+        ['uploaded audio', { announcement_media_id: 938884519013664, timeout_seconds: 20 }],
+        [
+            'a preset',
+            {
+                announcement_source: 'preset',
+                announcement_preset: 'STANDARD',
+                announcement_language: 'en',
+                timeout_seconds: 20,
+            },
+        ],
+    ] satisfies [string, VoicemailAudioConfig][])('sends voicemail settings with %s', async (_label, audio) => {
+        const calling: CallingSettings = {
+            voicemail: { status: 'ENABLED', triggers: ['REJECT', 'TIMEOUT'], audio: { default: audio } },
+        };
+        await whatsApp.calling.updateCallingSettings({ calling });
+
+        const [method, endpoint, _, body] = mockRequestSend.mock.calls[0];
+        expect(method).toBe('POST');
+        expect(endpoint).toBe(`${whatsApp.requester.phoneNumberId}/settings`);
+        expect(JSON.parse(body)).toEqual({ calling });
     });
 
     it('gets calling settings with params', async () => {

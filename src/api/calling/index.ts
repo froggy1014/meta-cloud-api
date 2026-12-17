@@ -37,6 +37,12 @@ export type {
     SipStatus,
     TerminateCallRequest,
     UpdateCallingSettingsRequest,
+    VoicemailAnnouncementPreset,
+    VoicemailAnnouncementSource,
+    VoicemailAudioConfig,
+    VoicemailSettings,
+    VoicemailStatus,
+    VoicemailTrigger,
     WeeklyOperatingHours,
 } from './types';
 export { CallingApi };

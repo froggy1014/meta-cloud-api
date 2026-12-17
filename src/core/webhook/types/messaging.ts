@@ -18,7 +18,7 @@ import type { StatusWebhook } from './status';
 // Sample payload:
 // {
 //   "messaging_product": "whatsapp",
-//   "sender": { "phone_number": "..." },
+//   "sender": { "phone_number": "...", "user_id": "..." },
 //   "recipient": { "phone_number_id": "...", "display_phone_number": "..." },
 //   "type": "control_passed",
 //   "timestamp": "1697041663",
@@ -80,7 +80,10 @@ export interface MessagingHandoversValue {
     };
     /** The user involved in the handover */
     sender: {
-        phone_number: string;
+        /** Omitted when the number is unavailable, e.g. the user adopted a username */
+        phone_number?: string;
+        /** Business-scoped user ID (BSUID) */
+        user_id?: string;
     };
     /** Handover event type */
     type?: 'control_passed' | 'control_taken';

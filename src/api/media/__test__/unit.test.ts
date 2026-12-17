@@ -83,6 +83,28 @@ describe('Media API - Unit Tests', () => {
             expect(formData.get('messaging_product')).toBe(customMessagingProduct);
         });
 
+        it('should send use_case and description for a voicemail announcement', async () => {
+            const file = new File(['ogg'], 'greeting.ogg', { type: 'audio/ogg' });
+
+            await whatsApp.media.uploadMedia(file, {
+                useCase: 'call_voicemail_announcement',
+                description: 'Default announcement (English)',
+            });
+
+            const [_, __, ___, formData] = mockSendFormData.mock.calls[0];
+            expect(formData.get('type')).toBe('audio/ogg');
+            expect(formData.get('use_case')).toBe('call_voicemail_announcement');
+            expect(formData.get('description')).toBe('Default announcement (English)');
+        });
+
+        it('should not send use_case or description by default', async () => {
+            await whatsApp.media.uploadMedia(new File(['x'], 'a.jpg', { type: 'image/jpeg' }));
+
+            const [_, __, ___, formData] = mockSendFormData.mock.calls[0];
+            expect(formData.has('use_case')).toBe(false);
+            expect(formData.has('description')).toBe(false);
+        });
+
         it('should delete media with correct endpoint', async () => {
             const mediaId = 'media_to_delete_123';
 

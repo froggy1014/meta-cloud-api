@@ -12,7 +12,9 @@ Manage WABA metadata and webhook subscriptions.
 ## Notes
 - Use `fields` to select specific WABA properties.
 - Webhook subscriptions require `override_callback_uri` and `verify_token`.
-- Service pricing policy (added October 30, 2026): request the `service_pricing_policy` field to check whether an account is covered by the service pricing policy for eligible governments and non-profits. The value is `'PAID_EXEMPT'`, `'REGULAR'`, or `'UNKNOWN'` (typed as `WabaServicePricingPolicy`). For the accounts a business portfolio owns or manages for clients, pass the same field to `client.business.getOwnedWhatsAppBusinessAccounts(businessId, { fields: ['service_pricing_policy'] })` or `getClientWhatsAppBusinessAccounts`. Covered accounts' free service messages carry `pricing.subtype: 'paid_exempt'` on status webhooks (see [Messages](messages.md)).
+- Service pricing policy (updated December 2, 2026): request the `service_pricing_policy_info` field to check whether an account is covered by the service pricing policy for eligible governments and non-profits. It returns `{ policy, start_time?, end_time? }` (typed as `WabaServicePricingPolicyInfo`): `policy` is `'PAID_EXEMPT'` (service messages are free) or `'REGULAR'`, `start_time` is omitted when Meta has no start time (for example, accounts already eligible before December 2, 2026), and `end_time` is omitted when no end is scheduled. It replaces `service_pricing_policy`, which returns only the policy and is now deprecated. For the accounts a business portfolio owns or manages for clients, pass the same field to `client.business.getOwnedWhatsAppBusinessAccounts(businessId, { fields: ['service_pricing_policy_info'] })` or `getClientWhatsAppBusinessAccounts`. Covered accounts' free service messages carry `pricing.subtype: 'paid_exempt'` on status webhooks (see [Messages](messages.md)).
+- Service pricing policy webhook (December 2, 2026): the `account_update` event `SERVICE_PRICING_POLICY_UPDATE` carries `service_pricing_policy_info: { policy, effective_time }` when an account becomes eligible, when its eligibility is scheduled to end (`policy: 'REGULAR'`, at least 30 days ahead), and when a scheduled end is cancelled. Meta sends nothing when a scheduled end takes effect, so store `effective_time`.
+- Eligibility review (December 7, 2026): if your organization qualifies but its accounts are not eligible yet, submit a public sector eligibility review request in Meta Business Suite. There is no API for it. See Meta's [Request a review of eligibility](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing#request-a-review-of-eligibility).
 - `conversation_analytics` deprecated (October 27, 2026): Meta stops serving the WABA `conversation_analytics` field beginning November 1, 2026, since conversation-based pricing ended on June 30, 2025. The SDK never typed it (`WabaAccountFields` has no `conversation_analytics`). Use `pricing_analytics` for cost and volume reporting, and `analytics` for sent and delivered counts. See Meta's [Conversation analytics](https://developers.facebook.com/documentation/business-messaging/whatsapp/analytics#conversation-analytics).
 
 ## Example
@@ -31,7 +33,7 @@ const account = await client.waba.getWabaAccount([
   'status',
   'timezone_id',
   'primary_business_location',
-  'service_pricing_policy',
+  'service_pricing_policy_info',
 ]);
 
 const subscriptions = await client.waba.getAllWabaSubscriptions();

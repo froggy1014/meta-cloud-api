@@ -147,6 +147,8 @@ export default class MediaApi extends BaseAPI implements media.MediaClass {
         }
         formData.append('messaging_product', messagingProduct);
         formData.append('type', mimeType);
+        if (options.useCase) formData.append('use_case', options.useCase);
+        if (options.description) formData.append('description', options.description);
 
         return this.sendFormData(
             HttpMethodsEnum.Post,
