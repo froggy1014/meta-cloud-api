@@ -119,6 +119,34 @@ await client.calling.updateCallingSettings({
 });
 ```
 
+### Enable Voicemail
+
+Record a message when you reject or miss a user-initiated call. Use a Meta-authored greeting
+(`STANDARD`, `REGRET`, or `BUSY`), or pass `announcement_media_id` instead of the preset fields.
+
+```typescript
+await client.calling.updateCallingSettings({
+  calling: {
+    voicemail: {
+      status: 'ENABLED',
+      triggers: ['REJECT', 'TIMEOUT'],
+      audio: {
+        default: {
+          announcement_source: 'preset',
+          announcement_preset: 'STANDARD',
+          announcement_language: 'en',
+          timeout_seconds: 20,
+        },
+      },
+    },
+  },
+});
+```
+
+Voicemails arrive as inbound audio messages whose `id` is the call ID. Meta also enables voicemail
+automatically on numbers with a low call pickup rate and sends the `CALLING_VOICEMAIL_AUTO_ENABLED`
+`account_update` event.
+
 ### Get Current Settings
 
 ```typescript

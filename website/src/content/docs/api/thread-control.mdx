@@ -145,7 +145,8 @@ const Whatsapp = expressWebhookHandler({
 });
 
 Whatsapp.processor.onMessagingHandovers(async (wa, { value }) => {
-    const user = value.sender.phone_number;
+    // Both are optional; phone_number is omitted when the user's number is unavailable
+    const user = value.sender.phone_number ?? value.sender.user_id ?? 'unknown user';
 
     if (value.type === 'control_passed' && value.control_passed) {
         const { previous_owner_role, new_owner_role, metadata, conversation_context } = value.control_passed;

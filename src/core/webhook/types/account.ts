@@ -1,3 +1,4 @@
+import type { VoicemailSettings } from '../../../api/calling/types/calling';
 import type { CallingQualityRating } from '../../../api/phone/types/common';
 
 // ============================================================================
@@ -22,6 +23,7 @@ export type AccountUpdateEvent =
     | 'AUTH_INTL_PRICE_ELIGIBILITY_UPDATE' // WABA is eligible for authentication-international rates
     | 'CALLING_QUALITY_UPDATE' // A business phone number's calling quality rating changed; see calling_quality_info
     | 'CALLING_TIER_UPDATE' // A business phone number moved up a business-initiated calling tier; see phone_number, calling_limit_info
+    | 'CALLING_VOICEMAIL_AUTO_ENABLED' // Voicemail was enabled on a number with a low call pickup rate; see phone_number
     | 'BUSINESS_PRIMARY_LOCATION_COUNTRY_UPDATE' // WABA's primary business location was set; see country
     | 'DISABLED_UPDATE' // WABA banned or reinstated; see ban_info
     | 'MM_LITE_TERMS_SIGNED' // WABA accepted the MM API for WhatsApp terms of service
@@ -30,6 +32,7 @@ export type AccountUpdateEvent =
     | 'PARTNER_APP_UNINSTALLED' // Business customer deauthenticated or uninstalled the app
     | 'PARTNER_CLIENT_CERTIFICATION_STATUS_UPDATE' // Partner-led business verification submission status changed
     | 'PARTNER_REMOVED' // WABA unshared with a Solution Partner
+    | 'SERVICE_PRICING_POLICY_UPDATE' // Government/non-profit pricing eligibility changed or will change; see service_pricing_policy_info
     | 'VERIFIED_ACCOUNT' // Sandbox number upgraded to verified account
     | 'VOLUME_BASED_PRICING_TIER_UPDATE'; // WABA's volume-based pricing tier updated; see volume_tier_info
 
@@ -153,6 +156,14 @@ export interface CallingLimitInfo {
     previous_limit: CallingLimitTier;
 }
 
+/** Present on SERVICE_PRICING_POLICY_UPDATE events */
+export interface ServicePricingPolicyUpdateInfo {
+    /** Policy that applies from `effective_time`. `PAID_EXEMPT` means service messages are free. */
+    policy: 'PAID_EXEMPT' | 'REGULAR';
+    /** Unix timestamp when `policy` takes effect; can be in the future when eligibility is scheduled to end */
+    effective_time: number;
+}
+
 /** Present on VOLUME_BASED_PRICING_TIER_UPDATE events */
 export interface VolumeTierInfo {
     /** Unix timestamp of the tier update */
@@ -217,6 +228,8 @@ export interface AccountUpdateValue {
     calling_quality_info?: CallingQualityInfo;
     /** Present on VOLUME_BASED_PRICING_TIER_UPDATE events */
     volume_tier_info?: VolumeTierInfo;
+    /** Present on SERVICE_PRICING_POLICY_UPDATE events */
+    service_pricing_policy_info?: ServicePricingPolicyUpdateInfo;
     /** Present on PARTNER_REMOVED events where business used WhatsApp Business app + Cloud API */
     disconnection_info?: DisconnectionInfo;
     /** Present on PARTNER_CLIENT_CERTIFICATION_STATUS_UPDATE events */
@@ -325,16 +338,14 @@ export interface AccountSettingsCallingConfig {
     call_icon_visibility?: string;
     /** Status of callback permission */
     callback_permission_status?: 'ENABLED' | 'DISABLED' | string;
-    /**
-     * Business-initiated call permission mode (Nov 12, 2026). Meta's changelog says mode changes
-     * arrive on this webhook; the exact payload location was not confirmed, so it is typed on the
-     * calling settings object that settings GET uses.
-     */
+    /** Business-initiated call permission mode */
     call_permission_mode?: 'ALLOW_APPROVED_PERMISSION_ONLY' | 'ALLOW_UNLESS_PERMISSION_REVOKED' | string;
     /** Call hours configuration */
     call_hours?: { status: 'ENABLED' | 'DISABLED' | string };
     /** SIP (Session Initiation Protocol) configuration */
     sip?: { status: 'ENABLED' | 'DISABLED' | string };
+    /** Voicemail settings, including when Cloud API enables voicemail automatically */
+    voicemail?: VoicemailSettings;
 }
 
 export interface AccountSettingsPhoneNumberSettings {

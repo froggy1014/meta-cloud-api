@@ -31,6 +31,12 @@ export type {
     SipStatus,
     TerminateCallRequest,
     UpdateCallingSettingsRequest,
+    VoicemailAnnouncementPreset,
+    VoicemailAnnouncementSource,
+    VoicemailAudioConfig,
+    VoicemailSettings,
+    VoicemailStatus,
+    VoicemailTrigger,
     WeeklyOperatingHours,
 } from './api/calling/types';
 // Commerce types
@@ -296,6 +302,7 @@ export type {
     MessageWebhookValue,
     OrderMessage,
     ReactionMessage,
+    ServicePricingPolicyUpdateInfo,
     StatusWebhook,
     StatusWebhookValue,
     StickerMessage,

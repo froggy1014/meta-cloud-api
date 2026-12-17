@@ -47,6 +47,45 @@ export type SipSettings = {
     servers?: SipServer[];
 };
 
+export type VoicemailStatus = 'ENABLED' | 'DISABLED';
+/** `REJECT`: you reject the call. `TIMEOUT`: the call is not answered within `timeout_seconds`. */
+export type VoicemailTrigger = 'REJECT' | 'TIMEOUT';
+export type VoicemailAnnouncementSource = 'media' | 'preset';
+/** Meta-authored voicemail greeting, played with text-to-speech in `announcement_language`. */
+export type VoicemailAnnouncementPreset = 'STANDARD' | 'REGRET' | 'BUSY';
+
+/**
+ * Voicemail announcement: either uploaded audio (`announcement_media_id`) or a preset
+ * (`announcement_source: 'preset'` with `announcement_preset` and `announcement_language`), not both.
+ * Omit the announcement fields to keep the current announcement. `null` clears it, which
+ * Meta only allows while voicemail is disabled.
+ */
+export type VoicemailAudioConfig = {
+    announcement_source?: VoicemailAnnouncementSource;
+    /** Media ID uploaded with `use_case=call_voicemail_announcement` (OGG/Opus, under 60 seconds). */
+    announcement_media_id?: number | string | null;
+    announcement_preset?: VoicemailAnnouncementPreset | null;
+    /** Required with `announcement_preset`. Meta rejects languages the preset has no translation for. */
+    announcement_language?: CallAnnouncementLanguage;
+    /** Seconds of ringing before voicemail starts (0-30). The `TIMEOUT` trigger is disabled without it. */
+    timeout_seconds?: number;
+};
+
+/**
+ * Voicemail for missed or rejected user-initiated calls. Calling must be enabled on the number.
+ * @see https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/call-settings#voicemail
+ */
+export type VoicemailSettings = {
+    /** Omit to keep the current status, e.g. when changing only the announcement. */
+    status?: VoicemailStatus;
+    /** Required when `status` is `ENABLED`. */
+    triggers?: VoicemailTrigger[];
+    /** Required when `status` is `ENABLED`. */
+    audio?: {
+        default: VoicemailAudioConfig;
+    };
+};
+
 export type CallingSettings = {
     status?: CallingStatus;
     call_icon_visibility?: CallIconVisibility;
@@ -55,6 +94,8 @@ export type CallingSettings = {
     /** Opt in to or out of quality-based business-initiated calling. Existing mode is kept when omitted. */
     call_permission_mode?: CallPermissionMode;
     sip?: SipSettings;
+    /** Voicemail collection for missed or rejected user-initiated calls. */
+    voicemail?: VoicemailSettings;
 };
 
 export type UpdateCallingSettingsRequest = {

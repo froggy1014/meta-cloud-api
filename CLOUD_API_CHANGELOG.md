@@ -1,8 +1,54 @@
 # WhatsApp Business Platform API — Changelog Tracker
 
 > Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/changelog
-> Updated: 2026-11-20T17:40:13.354Z
+> Updated: 2026-12-17T05:08:26.130Z
 
+
+## December 16, 2026
+
+- [x] **#518** Added voicemail announcement presets for WhatsApp Business Calling.
+
+  SDK impact: Added `announcement_source`, `announcement_preset` (`'STANDARD' | 'REGRET' | 'BUSY'`), and `announcement_language` to `VoicemailAudioConfig`, sent through `client.calling.updateCallingSettings`. Documented in [Calling](docs/calling.md#voicemail-december-2026).
+
+## December 15, 2026
+
+- [x] **#516** Added the United Kingdom as an in-scope market for AI Provider pricing, with charges for service messages starting December 17, 2026.
+
+  SDK impact: Added the `general_purpose_ai` pricing category that Meta documents for AI Provider messages to `StatusWebhook['pricing'].category`. The rest is a billing change. Documented in [Messages](docs/messages.md).
+
+- [x] **#515** Removed the Brazil business portfolio country requirement for automatic Pix payment account setup, and added voicemail notifications to the account_settings_update and account_update webhooks.
+
+  SDK impact: Added `voicemail?: VoicemailSettings` to `AccountSettingsCallingConfig` (`account_settings_update`) and the `CALLING_VOICEMAIL_AUTO_ENABLED` `account_update` event. Confirmed the `call_permission_mode` placement left unverified in #502. The Pix part is #514. Documented in [Calling](docs/calling.md#voicemail-december-2026).
+
+- [x] **#514** Removed the Brazil business portfolio country requirement for automatic Pix payment account setup.
+
+  SDK impact: Docs only. Payment account setup happens in WhatsApp Manager; the `+55` sending number requirement stays. Updated [Templates](docs/templates.md).
+
+## December 14, 2026
+
+- [x] **#513** Business phone numbers with low call pickup rates will have voicemail enabled automatically.
+
+  SDK impact: Added `voicemail?: VoicemailSettings` to `CallingSettings`, which the SDK did not type before, so automatically enabled voicemail can be read, changed, or turned off. Added `useCase` and `description` to `UploadMediaOptions` for announcement uploads (`use_case=call_voicemail_announcement`). Voicemails arrive as regular inbound audio messages; `AudioMessage['audio'].voice` is now optional because Meta's voicemail payload omits it. Documented in [Calling](docs/calling.md#voicemail-december-2026) and [Media](docs/media.md).
+
+## December 7, 2026
+
+- [x] **#517** Added business-scoped user IDs to messaging_handovers webhooks, documented when automatic Meta Business Agent setup uses Alternate Routing, and added eligibility review requests.
+
+  SDK impact: Docs only. Reworded version of #512 that adds eligibility review requests, which are submitted in Meta Business Suite with no API. Documented in [WABA](docs/waba.md#notes).
+
+- [x] **#512** Added business-scoped user IDs to messaging_handovers webhooks and documented when automatic Meta Business Agent setup uses Alternate Routing.
+
+  SDK impact: Docs only beyond #511. Documented automatic Alternate Routing setup in [Conversation Routing](docs/conversation-routing.md).
+
+- [x] **#511** Added sender.user_id, the WhatsApp user's business-scoped user ID, to messaging_handovers webhooks.
+
+  SDK impact: Added `sender.user_id?: string` to `MessagingHandoversValue` and made `sender.phone_number` optional, since Meta omits it when the number is unavailable. Documented in [Conversation Routing](docs/conversation-routing.md#webhooks).
+
+## December 2, 2026
+
+- [x] **#510** Added the service_pricing_policy_info field (replacing the deprecated service_pricing_policy) and the SERVICE_PRICING_POLICY_UPDATE account_update webhook event.
+
+  SDK impact: Added `service_pricing_policy_info` (`WabaServicePricingPolicyInfo`) to `WabaAccount` and `WabaAccountFields`, and deprecated `service_pricing_policy`. Added the `SERVICE_PRICING_POLICY_UPDATE` `account_update` event with `service_pricing_policy_info: { policy, effective_time }` (`ServicePricingPolicyUpdateInfo`). Documented in [WABA](docs/waba.md#notes).
 
 ## November 20, 2026
 
@@ -1489,4 +1535,4 @@
 
 ---
 
-**Progress: 503/510 (99%)**
+**Progress: 512/519 (99%)**

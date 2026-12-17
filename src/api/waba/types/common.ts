@@ -77,6 +77,17 @@ export enum WabaBusinessVerificationStatus {
 export type WabaServicePricingPolicy = 'PAID_EXEMPT' | 'REGULAR' | 'UNKNOWN';
 
 /**
+ * Service pricing policy that applies to a WABA now, and when (added December 2, 2026).
+ */
+export interface WabaServicePricingPolicyInfo {
+    policy: WabaServicePricingPolicy;
+    /** Unix timestamp when `policy` started applying. Omitted when Meta has no start time. */
+    start_time?: number;
+    /** Unix timestamp when `policy` stops applying. Omitted when no end is scheduled. */
+    end_time?: number;
+}
+
+/**
  * WABA health status error details
  */
 export interface WabaHealthStatusError {
@@ -128,7 +139,9 @@ export interface WabaAccount {
     primary_funding_id?: string;
     purchase_order_number?: string;
     whatsapp_business_manager_messaging_limit?: string;
+    /** @deprecated Since December 2, 2026. Use `service_pricing_policy_info`. */
     service_pricing_policy?: WabaServicePricingPolicy;
+    service_pricing_policy_info?: WabaServicePricingPolicyInfo;
 }
 
 /**
@@ -157,7 +170,8 @@ export type WabaAccountFields =
     | 'primary_funding_id'
     | 'purchase_order_number'
     | 'whatsapp_business_manager_messaging_limit'
-    | 'service_pricing_policy';
+    | 'service_pricing_policy'
+    | 'service_pricing_policy_info';
 
 /**
  * Parameter type for specifying which WABA account fields to retrieve

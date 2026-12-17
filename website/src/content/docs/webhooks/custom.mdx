@@ -406,7 +406,7 @@ processor.onGroupStatusUpdate(async (whatsapp, { value }) => {
 ```typescript
 // Thread control passed to another app
 processor.onMessagingHandovers(async (whatsapp, { value }) => {
-    console.log('Handover from:', value.sender.phone_number);
+    console.log('Handover for user:', value.sender.phone_number ?? value.sender.user_id);
     if (value.control_passed) {
         console.log('Metadata:', value.control_passed.metadata);
     }

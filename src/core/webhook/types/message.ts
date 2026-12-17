@@ -64,7 +64,8 @@ export interface AudioMessage extends BaseMessage {
         sha256: string;
         id: string;
         url: string;
-        voice: boolean;
+        /** `true` for a voice note. Meta's voicemail payload omits it. */
+        voice?: boolean;
     };
     referral?: ReferralInfo;
 }

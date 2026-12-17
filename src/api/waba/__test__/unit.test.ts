@@ -63,6 +63,18 @@ describe('WABA API - Unit Tests', () => {
             expect(account.service_pricing_policy).toBe('PAID_EXEMPT');
         });
 
+        it('should request and return the service_pricing_policy_info field', async () => {
+            const info = { policy: 'PAID_EXEMPT', start_time: 1796279400, end_time: 1803888000 };
+            mockRequestSend.mockResolvedValue({ id: 'test_business_id', service_pricing_policy_info: info });
+
+            const account = await whatsApp.waba.getWabaAccount(['service_pricing_policy_info']);
+
+            const [method, endpoint] = mockRequestSend.mock.calls[0];
+            expect(method).toBe('GET');
+            expect(endpoint).toBe(`${whatsApp.config.WA_BUSINESS_ACCOUNT_ID}?fields=service_pricing_policy_info`);
+            expect(account.service_pricing_policy_info).toEqual(info);
+        });
+
         it('should get all WABA subscriptions', async () => {
             mockRequestSend.mockResolvedValue({
                 data: [
