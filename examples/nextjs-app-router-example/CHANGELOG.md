@@ -1,5 +1,12 @@
 # nextjs-app-router-example
 
+## 0.1.34
+
+### Patch Changes
+
+- Updated dependencies [53d2a3b]
+  - meta-cloud-api@3.15.0
+
 ## 0.1.33
 
 ### Patch Changes
