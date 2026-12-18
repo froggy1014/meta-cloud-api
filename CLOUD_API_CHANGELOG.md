@@ -1,8 +1,12 @@
 # WhatsApp Business Platform API — Changelog Tracker
 
 > Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/changelog
-> Updated: 2026-12-17T05:08:26.130Z
+> Updated: 2026-12-18T15:40:43.196Z
 
+
+## December 17, 2026
+
+- [ ] **#520** Added Indonesian as a supported language for Meta-provided voicemail greetings.
 
 ## December 16, 2026
 
@@ -43,6 +47,10 @@
 - [x] **#511** Added sender.user_id, the WhatsApp user's business-scoped user ID, to messaging_handovers webhooks.
 
   SDK impact: Added `sender.user_id?: string` to `MessagingHandoversValue` and made `sender.phone_number` optional, since Meta omits it when the number is unavailable. Documented in [Conversation Routing](docs/conversation-routing.md#webhooks).
+
+## December 3, 2026
+
+- [ ] **#519** Removed the X-FB-Sip-Smc-Tier URI parameter from the Contact header that Meta sends on production WhatsApp SIP calls.
 
 ## December 2, 2026
 
@@ -1535,4 +1543,4 @@
 
 ---
 
-**Progress: 512/519 (99%)**
+**Progress: 512/521 (98%)**
