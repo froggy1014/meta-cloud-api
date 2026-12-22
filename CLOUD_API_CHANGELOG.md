@@ -1,8 +1,12 @@
 # WhatsApp Business Platform API — Changelog Tracker
 
 > Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/changelog
-> Updated: 2026-12-18T15:40:43.196Z
+> Updated: 2026-12-22T16:34:58.921Z
 
+
+## December 21, 2026
+
+- [ ] **#521** Removed the two-step verification PIN requirement for Official Business Account requests on the new WhatsApp account model.
 
 ## December 17, 2026
 
@@ -1543,4 +1547,4 @@
 
 ---
 
-**Progress: 512/521 (98%)**
+**Progress: 512/522 (98%)**
