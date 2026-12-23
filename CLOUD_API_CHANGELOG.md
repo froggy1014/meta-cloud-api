@@ -1,8 +1,12 @@
 # WhatsApp Business Platform API — Changelog Tracker
 
 > Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/changelog
-> Updated: 2026-12-22T16:34:58.921Z
+> Updated: 2026-12-23T16:25:57.642Z
 
+
+## December 22, 2026
+
+- [ ] **#522** Updated the Currency Migration API to return large IDs as strings.
 
 ## December 21, 2026
 
@@ -1547,4 +1551,4 @@
 
 ---
 
-**Progress: 512/522 (98%)**
+**Progress: 512/523 (98%)**
