@@ -1,8 +1,12 @@
 # WhatsApp Business Platform API — Changelog Tracker
 
 > Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/changelog
-> Updated: 2026-12-23T16:25:57.642Z
+> Updated: 2026-12-24T16:15:36.934Z
 
+
+## December 23, 2026
+
+- [ ] **#523** Added Indonesian as a supported announcement language for call recording and call transcription.
 
 ## December 22, 2026
 
@@ -1551,4 +1555,4 @@
 
 ---
 
-**Progress: 512/523 (98%)**
+**Progress: 512/524 (98%)**
