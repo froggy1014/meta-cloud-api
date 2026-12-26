@@ -152,8 +152,9 @@ export type CallAction = 'connect' | 'pre_accept' | 'accept' | 'reject' | 'termi
 export type CallCaptureStatus = 'ENABLED' | 'DISABLED';
 
 /**
- * Supported announcement locales for call recording / transcription.
+ * Supported announcement locales for call recording / transcription and voicemail presets.
  * The announcement is played to both participants before capture starts.
+ * `id` (Indonesian) was added in December 2026 for voicemail presets and call capture.
  */
 export type CallAnnouncementLanguage =
     | 'en'
@@ -167,6 +168,7 @@ export type CallAnnouncementLanguage =
     | 'fr'
     | 'de'
     | 'hi'
+    | 'id'
     | 'it'
     | 'kn'
     | 'pt'

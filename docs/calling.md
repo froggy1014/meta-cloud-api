@@ -14,6 +14,7 @@ Configure calling, check permissions, and control call sessions.
 - `session` must include `sdp_type` and `sdp`.
 - `biz_opaque_callback_data` is optional for tracking.
 - `initiateCall` and `acceptCall` accept optional per-call `recording` and `transcription` configs (`status`, `purpose`, `announcement_language`). Results arrive via the `call_recording_available` / `call_transcription_available` webhook events on the `calls` field.
+- `announcement_language` accepts Indonesian (`'id'`) for call recording and transcription announcements (December 23, 2026) and for voicemail presets (December 17, 2026).
 - SIP-enabled numbers receive `call_created` and `terminate` call webhooks; SIP webhooks omit the `session` object since signaling is handled via SIP.
 - SIP mutual TLS (clarified September 22, 2026): Meta presents a client certificate when it acts as the TLS client — subject `client.sip.fbclientcerts.com`, issued by the Meta outbound API certificate authority — but does not support mTLS when it acts as the TLS server. Configure this on your SIP server; no SDK change. See Meta's [SIP security guidance](https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/sip#security).
 - SIP IP allowlist (clarified October 9, 2026): SIP uses the same IP addresses as Cloud API webhooks. If your SIP server or media endpoints sit behind a firewall, allowlist those addresses for both SIP signaling and media. The mTLS alternative offered for webhooks does not apply to SIP: Meta supports mTLS only on connections it initiates to your SIP server, and mTLS does not cover media. Match firewall rules on each packet's source IP address, not on addresses in SIP headers such as `Via`, which can name hosts that are not the traffic source (RFC 3261). Network configuration only; no SDK change. See Meta's [SIP IP addresses](https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/sip#ip-addresses).
@@ -64,6 +65,7 @@ await client.calling.updateCallingSettings({
 ```
 
 - Use one announcement source. Sending `announcement_media_id` together with preset fields, or a language the preset has no translation for, returns error `100`.
+- Preset greetings support Indonesian (`announcement_language: 'id'`) since December 17, 2026.
 - `timeout_seconds` (0 to 30) is required for the `TIMEOUT` trigger; without it the trigger is disabled.
 - Voicemails arrive as inbound audio messages on the `messages` field, so `processor.onAudio(...)` handles them. `message.id` is the call ID (`wacid...`), not a `wamid`; use it to match the call webhooks. Delivery is best effort. Meta's sample payload has no `audio.voice`, so that field is optional.
 - Automatic voicemail (December 14, 2026): Meta enables voicemail on numbers with a low call pickup rate, using a standard announcement. Numbers with an existing voicemail configuration, including one you turned off, are not changed. You receive `account_update` with `event: 'CALLING_VOICEMAIL_AUTO_ENABLED'` and `phone_number`.

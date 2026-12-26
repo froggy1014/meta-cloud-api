@@ -143,6 +143,9 @@ await client.calling.updateCallingSettings({
 });
 ```
 
+Preset greetings, call recording, and call transcription announcements accept Indonesian
+(`announcement_language: 'id'`).
+
 Voicemails arrive as inbound audio messages whose `id` is the call ID. Meta also enables voicemail
 automatically on numbers with a low call pickup rate and sends the `CALLING_VOICEMAIL_AUTO_ENABLED`
 `account_update` event.
