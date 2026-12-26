@@ -1,5 +1,11 @@
 # meta-cloud-api
 
+## 3.15.1
+
+### Patch Changes
+
+- 0cf7bbd: Apply Cloud API changelog entries #519 to #523: add Indonesian (`'id'`) to `CallAnnouncementLanguage` for voicemail preset greetings and call recording and transcription announcements. Entries #519, #521, and #522 need no SDK change.
+
 ## 3.15.0
 
 ### Minor Changes

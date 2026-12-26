@@ -1,5 +1,12 @@
 # meta-cloud-api-express-production
 
+## 1.0.35
+
+### Patch Changes
+
+- Updated dependencies [0cf7bbd]
+  - meta-cloud-api@3.15.1
+
 ## 1.0.34
 
 ### Patch Changes
