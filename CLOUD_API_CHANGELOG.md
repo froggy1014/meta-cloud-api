@@ -1,8 +1,32 @@
 # WhatsApp Business Platform API — Changelog Tracker
 
 > Source: https://developers.facebook.com/documentation/business-messaging/whatsapp/changelog
-> Updated: 2026-12-17T05:08:26.130Z
+> Updated: 2026-12-24T16:15:36.934Z
 
+
+## December 23, 2026
+
+- [x] **#523** Added Indonesian as a supported announcement language for call recording and call transcription.
+
+  SDK impact: Added `'id'` to `CallAnnouncementLanguage`, used by `CallRecordingConfig` and `CallTranscriptionConfig` on `initiateCall` and `acceptCall`. Documented in [Calling](docs/calling.md).
+
+## December 22, 2026
+
+- [x] **#522** Updated the Currency Migration API to return large IDs as strings.
+
+  SDK impact: None. The SDK does not wrap the Currency Migration API.
+
+## December 21, 2026
+
+- [x] **#521** Removed the two-step verification PIN requirement for Official Business Account requests on the new WhatsApp account model.
+
+  SDK impact: None. `updateOfficialBusinessAccountStatus` never required a PIN parameter.
+
+## December 17, 2026
+
+- [x] **#520** Added Indonesian as a supported language for Meta-provided voicemail greetings.
+
+  SDK impact: Added `'id'` to `CallAnnouncementLanguage`, used by `VoicemailAudioConfig['announcement_language']`. Documented in [Calling](docs/calling.md#voicemail-december-2026).
 
 ## December 16, 2026
 
@@ -43,6 +67,12 @@
 - [x] **#511** Added sender.user_id, the WhatsApp user's business-scoped user ID, to messaging_handovers webhooks.
 
   SDK impact: Added `sender.user_id?: string` to `MessagingHandoversValue` and made `sender.phone_number` optional, since Meta omits it when the number is unavailable. Documented in [Conversation Routing](docs/conversation-routing.md#webhooks).
+
+## December 3, 2026
+
+- [x] **#519** Removed the X-FB-Sip-Smc-Tier URI parameter from the Contact header that Meta sends on production WhatsApp SIP calls.
+
+  SDK impact: None. SIP signaling happens between Meta and your SIP server, outside the SDK.
 
 ## December 2, 2026
 
@@ -1535,4 +1565,4 @@
 
 ---
 
-**Progress: 512/519 (99%)**
+**Progress: 517/524 (99%)**
