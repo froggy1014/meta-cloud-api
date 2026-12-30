@@ -311,6 +311,20 @@ await client.templates.updateTemplate('TEMPLATE_ID', {
 Modifying a template triggers a new approval process. The template will be unavailable until approved again.
 :::
 
+## Duplicate Template
+
+Clone an approved marketing template to run identical content at a different max price:
+
+```typescript
+const duplicate = await client.templates.duplicateTemplate({
+    source_template_id: '1234567890123456',
+    name: 'seasonal_sale_promo_high_intent',
+    optimization_spec: { bid_strategy: 'LOWEST_COST_WITH_BID_CAP', bid_amount: 87000 },
+});
+```
+
+Components, category, and language come from the source, and the duplicate is approved without another review. Deleting the source template also removes its duplicates.
+
 ## Delete Template
 
 Remove templates you no longer need.

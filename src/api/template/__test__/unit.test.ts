@@ -323,6 +323,23 @@ describe('Template API - Unit Tests', () => {
         });
     });
 
+    describe('Template duplication', () => {
+        it('should send only the source ID and the overrides', async () => {
+            const params = {
+                source_template_id: '1234567890123456',
+                name: 'seasonal_sale_promo_high_intent',
+                optimization_spec: { bid_strategy: 'LOWEST_COST_WITH_BID_CAP' as const, bid_amount: 87000 },
+            };
+
+            await whatsApp.templates.duplicateTemplate(params);
+
+            const [method, endpoint, , body] = mockRequestSend.mock.calls[0];
+            expect(method).toBe('POST');
+            expect(endpoint).toBe(`${whatsApp.requester.businessAcctId}/message_templates`);
+            expect(JSON.parse(body)).toEqual(params);
+        });
+    });
+
     describe('Per-country bid multipliers', () => {
         it('should send bid_country_multiplier_overrides inside optimization_spec', async () => {
             await whatsApp.templates.createTemplate({

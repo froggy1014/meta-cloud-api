@@ -214,9 +214,11 @@ Common properties for all messages.
 
 ```typescript
 interface BaseMessage {
-    from: string;      // Sender's phone number
-    id: string;        // Message ID (wamid.ABC123...)
-    timestamp: string; // Unix timestamp
+    from: string;                 // Sender's phone number
+    from_user_id?: string;        // Sender's BSUID, when included by Meta
+    from_parent_user_id?: string; // Sender's parent BSUID, when enabled
+    id: string;                   // Message ID (wamid.ABC123...)
+    timestamp: string;            // Unix timestamp
 }
 ```
 
@@ -369,7 +371,8 @@ Discriminated union for interactive replies.
 type InteractiveMessage =
     | InteractiveListReplyMessage
     | InteractiveButtonReplyMessage
-    | InteractiveNfmReplyMessage;
+    | InteractiveNfmReplyMessage
+    | InteractiveProductMessage;
 ```
 
 ### InteractiveButtonReplyMessage
@@ -456,6 +459,34 @@ processor.onMessage(MessageTypesEnum.Interactive, async (message) => {
         console.log('Flow response:', flowData);
     }
 });
+```
+
+### InteractiveProductMessage
+
+Single product sent by a user from a business's catalog. Prices are multiplied by 1,000.
+
+```typescript
+export interface InteractiveProductMessage extends BaseMessage {
+    type: MessageTypesEnum.Interactive;
+    /** Not part of Meta's product message payload; typed so `message.context?.id` works on the union. */
+    context?: ReplyContext;
+    interactive: {
+        type: 'product';
+        product: {
+            /** Your product identifier, shown as Content ID in Commerce Manager. */
+            retailer_id: string;
+            title: string;
+            description?: string;
+            /** ISO 4217 currency code. */
+            currency_code: string;
+            /** Price multiplied by 1,000 (`1000` is 1.00). */
+            price_amount: number;
+            /** Discounted price multiplied by 1,000. Present only when the product is on sale. */
+            sale_price_amount?: number;
+            url?: string;
+        };
+    };
+}
 ```
 
 ### ButtonMessage

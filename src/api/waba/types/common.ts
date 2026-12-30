@@ -88,6 +88,15 @@ export interface WabaServicePricingPolicyInfo {
 }
 
 /**
+ * Whether the max price template experience is shown (`OPT_IN`) or hidden (`OPT_OUT`)
+ * in WhatsApp Manager for a WABA. Visibility only: max price eligibility and settings
+ * made through the API are unaffected.
+ *
+ * @see https://developers.facebook.com/documentation/business-messaging/whatsapp/marketing-messages/pricing/whatsapp-manager-visibility
+ */
+export type WabaMaxPriceEnrollStatus = 'OPT_IN' | 'OPT_OUT';
+
+/**
  * WABA health status error details
  */
 export interface WabaHealthStatusError {
@@ -142,6 +151,8 @@ export interface WabaAccount {
     /** @deprecated Since December 2, 2026. Use `service_pricing_policy_info`. */
     service_pricing_policy?: WabaServicePricingPolicy;
     service_pricing_policy_info?: WabaServicePricingPolicyInfo;
+    /** Defaults to `OPT_IN` on non-shared WABAs and `OPT_OUT` on WABAs shared with a partner. */
+    whatsapp_manager_marketing_messages_max_price_enroll_status?: WabaMaxPriceEnrollStatus;
 }
 
 /**
@@ -171,7 +182,8 @@ export type WabaAccountFields =
     | 'purchase_order_number'
     | 'whatsapp_business_manager_messaging_limit'
     | 'service_pricing_policy'
-    | 'service_pricing_policy_info';
+    | 'service_pricing_policy_info'
+    | 'whatsapp_manager_marketing_messages_max_price_enroll_status';
 
 /**
  * Parameter type for specifying which WABA account fields to retrieve
@@ -200,7 +212,29 @@ export type WabaListResponse<T = WabaGraphObject> = {
 export type UpdateWabaAccountRequest = {
     name?: string;
     timezone_id?: string;
+    /** Show or hide the max price experience in WhatsApp Manager. Send it alone to get the typed `{ id }` response. */
+    whatsapp_manager_marketing_messages_max_price_enroll_status?: WabaMaxPriceEnrollStatus;
     [key: string]: unknown;
+};
+
+/** WABA account update excluding max price visibility, which resolves with `{ success }`. */
+export type UpdateWabaAccountFieldsRequest = {
+    name?: string;
+    timezone_id?: string;
+    whatsapp_manager_marketing_messages_max_price_enroll_status?: never;
+    [key: string]: unknown;
+};
+
+/** Update that sets only the WhatsApp Manager max price visibility. */
+export type UpdateWabaMaxPriceVisibilityRequest = {
+    whatsapp_manager_marketing_messages_max_price_enroll_status: WabaMaxPriceEnrollStatus;
+    name?: never;
+    timezone_id?: never;
+};
+
+/** Meta answers a max price visibility update with the WABA ID instead of `success`. */
+export type UpdateWabaMaxPriceVisibilityResponse = {
+    id: string;
 };
 
 export type AssignedUsersListParams = WabaListParams & {
@@ -241,7 +275,11 @@ export type UpdateWhatsAppBusinessProfileRequest = {
  */
 export interface WABAClass {
     getWabaAccount(fields?: WabaAccountFieldsParam): Promise<WabaAccount>;
-    updateWabaAccount(params: UpdateWabaAccountRequest): Promise<ResponseSuccess>;
+    updateWabaAccount(params: UpdateWabaMaxPriceVisibilityRequest): Promise<UpdateWabaMaxPriceVisibilityResponse>;
+    updateWabaAccount(params: UpdateWabaAccountFieldsRequest): Promise<ResponseSuccess>;
+    updateWabaAccount(
+        params: UpdateWabaAccountRequest,
+    ): Promise<ResponseSuccess | UpdateWabaMaxPriceVisibilityResponse>;
     getWabaActivities(params?: WabaListParams): Promise<WabaListResponse>;
     getAllWabaSubscriptions(): Promise<WabaSubscriptions>;
     updateWabaSubscription(params: UpdateWabaSubscription): Promise<ResponseSuccess>;

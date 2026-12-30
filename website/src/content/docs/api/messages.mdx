@@ -37,6 +37,10 @@ POST /{PHONE_NUMBER_ID}/messages
 Use `context.message_id` to reply to a specific message and create conversation threads.
 :::
 
+:::note[Multiple Messaging Accounts]
+Pass `messagingAccountId` when your access token has messaging access to more than one Messaging account on the phone number. It selects the account Meta bills and attributes the message to.
+:::
+
 ## Quick Start
 
 ```typescript

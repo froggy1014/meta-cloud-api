@@ -9,7 +9,12 @@ import type { ForwardedContext, ProductContext, ReferralInfo, ReplyContext, Webh
  * Base message properties common to all message types
  */
 interface BaseMessage {
+    /** Sender phone number. May be omitted by Meta at runtime when a user adopts a username; prefer `from_user_id` when present. */
     from: string;
+    /** Business-scoped user ID (BSUID) of the sender, when Meta includes it. */
+    from_user_id?: string;
+    /** Parent business-scoped user ID of the sender, when parent BSUIDs are enabled. */
+    from_parent_user_id?: string;
     id: string;
     timestamp: string;
 }
@@ -137,10 +142,34 @@ export interface InteractiveNfmReplyMessage extends BaseMessage {
     };
 }
 
+/** A user sent a single product from a business's catalog. */
+export interface InteractiveProductMessage extends BaseMessage {
+    type: MessageTypesEnum.Interactive;
+    /** Not part of Meta's product message payload; typed so `message.context?.id` works on the union. */
+    context?: ReplyContext;
+    interactive: {
+        type: 'product';
+        product: {
+            /** Your product identifier, shown as Content ID in Commerce Manager. */
+            retailer_id: string;
+            title: string;
+            description?: string;
+            /** ISO 4217 currency code. */
+            currency_code: string;
+            /** Price multiplied by 1,000 (`1000` is 1.00). */
+            price_amount: number;
+            /** Discounted price multiplied by 1,000. Present only when the product is on sale. */
+            sale_price_amount?: number;
+            url?: string;
+        };
+    };
+}
+
 export type InteractiveMessage =
     | InteractiveListReplyMessage
     | InteractiveButtonReplyMessage
-    | InteractiveNfmReplyMessage;
+    | InteractiveNfmReplyMessage
+    | InteractiveProductMessage;
 
 // ============================================================================
 // Message Types - Button (Quick Reply)

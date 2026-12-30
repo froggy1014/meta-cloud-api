@@ -1,6 +1,6 @@
 import { WhatsApp } from '@core/whatsapp';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { WabaAccountFields } from '../types';
+import type { UpdateWabaAccountRequest, WabaAccountFields } from '../types';
 
 describe('WABA API - Unit Tests', () => {
     let whatsApp: WhatsApp;
@@ -312,6 +312,39 @@ describe('WABA API - Unit Tests', () => {
 
             expect(mockRequestSend.mock.calls[0][0]).toBe('GET');
             expect(mockRequestSend.mock.calls[0][1]).toBe(`${whatsApp.requester.businessAcctId}/activities?limit=5`);
+        });
+
+        it('should set and read the WhatsApp Manager max price visibility', async () => {
+            mockRequestSend.mockResolvedValue({ id: '102290129340398' });
+            const result = await whatsApp.waba.updateWabaAccount({
+                whatsapp_manager_marketing_messages_max_price_enroll_status: 'OPT_OUT',
+            });
+            expect(result.id).toBe('102290129340398');
+
+            const [method, endpoint, , body] = mockRequestSend.mock.calls[0];
+            expect(method).toBe('POST');
+            expect(endpoint).toBe(whatsApp.requester.businessAcctId);
+            expect(JSON.parse(body)).toEqual({
+                whatsapp_manager_marketing_messages_max_price_enroll_status: 'OPT_OUT',
+            });
+
+            mockRequestSend.mockResolvedValue({ success: true });
+            const fieldsResult = await whatsApp.waba.updateWabaAccount({ name: 'Updated Name' });
+            expect(fieldsResult.success).toBe(true);
+
+            mockRequestSend.mockResolvedValue({ id: '102290129340398' });
+            const genericPayload: UpdateWabaAccountRequest = {
+                whatsapp_manager_marketing_messages_max_price_enroll_status: 'OPT_IN',
+            };
+            const genericResult = await whatsApp.waba.updateWabaAccount(genericPayload);
+            expect('id' in genericResult ? genericResult.id : undefined).toBe('102290129340398');
+
+            mockRequestSend.mockClear();
+            await whatsApp.waba.getWabaAccount(['whatsapp_manager_marketing_messages_max_price_enroll_status']);
+
+            expect(mockRequestSend.mock.calls[0][1]).toBe(
+                `${whatsApp.requester.businessAcctId}?fields=whatsapp_manager_marketing_messages_max_price_enroll_status`,
+            );
         });
 
         it('should manage assigned users', async () => {

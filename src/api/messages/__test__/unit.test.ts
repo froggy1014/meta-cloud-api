@@ -73,6 +73,33 @@ describe('Messages API - Unit Tests', () => {
             expect(JSON.parse(body)).toMatchObject({ to: '1234567890', recipient: 'US.13491208655302741918' });
         });
 
+        it('should send messaging_account_id from every sender when provided', async () => {
+            const base = { to: '1234567890', messagingAccountId: '102290129340398' };
+            const m = whatsApp.messages;
+            await m.text({ ...base, body: 'Hi' });
+            await m.audio({ ...base, body: { id: 'media' } });
+            await m.document({ ...base, body: { id: 'media' } });
+            await m.image({ ...base, body: { id: 'media' } });
+            await m.video({ ...base, body: { id: 'media' } });
+            await m.sticker({ ...base, body: { id: 'media' } });
+            await m.contacts({ ...base, body: [] });
+            await m.location({ ...base, body: { latitude: 1, longitude: 2 } as any });
+            await m.template({ ...base, body: { name: 'promo', language: { code: 'en_US' } } as any });
+            await m.interactive({ ...base, body: { type: 'button' } as any });
+            await m.reaction({ ...base, messageId: 'wamid.1', emoji: '👍' });
+
+            expect(mockRequestSend).toHaveBeenCalledTimes(11);
+            for (const call of mockRequestSend.mock.calls) {
+                expect(JSON.parse(call[3]).messaging_account_id).toBe('102290129340398');
+            }
+        });
+
+        it('should omit messaging_account_id when not provided', async () => {
+            await whatsApp.messages.text({ to: '1234567890', body: 'Hi' });
+
+            expect(JSON.parse(mockRequestSend.mock.calls[0][3])).not.toHaveProperty('messaging_account_id');
+        });
+
         it('should reject a message with neither to nor recipient', async () => {
             await expect(whatsApp.messages.text({ body: 'Hi' })).rejects.toThrow('recipient');
         });

@@ -51,4 +51,25 @@ describe('Contact Book API - Unit Tests', () => {
         );
         expect(mockRequestSend).not.toHaveBeenCalled();
     });
+
+    it('checks an entry with GET and returns the presence flag', async () => {
+        mockRequestSend.mockResolvedValue({
+            messaging_product: 'whatsapp',
+            contacts: [{ bsuid: 'US.13491208655302741918', present: true }],
+        });
+
+        const result = await whatsApp.contactBook.checkEntry({ bsuid: 'US.13491208655302741918' });
+
+        const [method, endpoint] = mockRequestSend.mock.calls[0];
+        expect(method).toBe('GET');
+        expect(endpoint).toBe(
+            `${whatsApp.requester.phoneNumberId}/contact_book?messaging_product=whatsapp&bsuid=US.13491208655302741918`,
+        );
+        expect(result.contacts[0]?.present).toBe(true);
+    });
+
+    it('rejects a check without a bsuid', async () => {
+        await expect(whatsApp.contactBook.checkEntry({ bsuid: '' })).rejects.toThrow('"bsuid" is required');
+        expect(mockRequestSend).not.toHaveBeenCalled();
+    });
 });

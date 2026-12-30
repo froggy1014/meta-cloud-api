@@ -90,7 +90,7 @@ wa.registration          // Phone registration
 wa.twoStepVerification   // 2FA management
 wa.encryption            // End-to-end encryption
 wa.blockUsers            // Block/unblock users
-wa.contactBook           // Delete a BSUID contact book entry
+wa.contactBook           // Check or delete a BSUID contact book entry
 wa.threadControl         // Conversation Routing: pass, release, take threads
 wa.waba                  // WhatsApp Business Account management
 wa.business              // Business portfolio, pre-verified phone numbers, owned/client WABAs, credit lines

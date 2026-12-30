@@ -9,6 +9,7 @@ import type {
     InteractiveListReplyMessage,
     InteractiveMessage,
     InteractiveNfmReplyMessage,
+    InteractiveProductMessage,
     LocationMessage,
     OrderMessage,
     ReactionMessage,
@@ -88,6 +89,10 @@ export function isNfmReply(msg: WhatsAppMessage): msg is InteractiveNfmReplyMess
     return isInteractiveMessage(msg) && msg.interactive.type === 'nfm_reply';
 }
 
+export function isProductMessage(msg: WhatsAppMessage): msg is InteractiveProductMessage {
+    return isInteractiveMessage(msg) && msg.interactive.type === 'product';
+}
+
 // ============================================================================
 // Structured data extractors — type-safe parsed data from messages
 // ============================================================================
@@ -164,7 +169,7 @@ export type InteractiveReply = {
 
 /**
  * Extract the user's selection from interactive messages (button reply, list reply, nfm reply).
- * Returns null if not an interactive message.
+ * Returns null for non-interactive messages and for product messages, which are not replies.
  *
  * @example
  * ```ts

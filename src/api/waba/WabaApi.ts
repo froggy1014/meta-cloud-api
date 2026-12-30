@@ -90,8 +90,21 @@ export default class WabaApi extends BaseAPI implements waba.WABAClass {
 
     /**
      * Update WABA account fields such as name or timezone.
+     *
+     * Setting only `whatsapp_manager_marketing_messages_max_price_enroll_status`
+     * resolves with the WABA `id`, updates excluding it resolve with `success`,
+     * and generic `UpdateWabaAccountRequest` calls return the union.
      */
-    async updateWabaAccount(params: waba.UpdateWabaAccountRequest): Promise<ResponseSuccess> {
+    updateWabaAccount(
+        params: waba.UpdateWabaMaxPriceVisibilityRequest,
+    ): Promise<waba.UpdateWabaMaxPriceVisibilityResponse>;
+    updateWabaAccount(params: waba.UpdateWabaAccountFieldsRequest): Promise<ResponseSuccess>;
+    updateWabaAccount(
+        params: waba.UpdateWabaAccountRequest,
+    ): Promise<ResponseSuccess | waba.UpdateWabaMaxPriceVisibilityResponse>;
+    async updateWabaAccount(
+        params: waba.UpdateWabaAccountRequest,
+    ): Promise<ResponseSuccess | waba.UpdateWabaMaxPriceVisibilityResponse> {
         return this.sendJson(
             HttpMethodsEnum.Post,
             `${this.config[WabaConfigEnum.BusinessAcctId]}`,

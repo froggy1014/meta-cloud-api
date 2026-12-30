@@ -15,6 +15,8 @@ export * from './frameworks/nextjs-page';
 export type { NextJsWebhookConfig } from './frameworks/nextjs-page/nextjs-page';
 // Types
 export type {
+    InteractiveMessage,
+    InteractiveProductMessage,
     MessageStatus,
     MessageWebhookValue,
     NonMessageWebhookField,
@@ -57,6 +59,7 @@ export {
     isLocationMessage,
     isNfmReply,
     isOrderMessage,
+    isProductMessage,
     isReactionMessage,
     isStickerMessage,
     isSystemMessage,

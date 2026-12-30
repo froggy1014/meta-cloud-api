@@ -435,11 +435,15 @@
 ## August 31, 2026
 
 - [x] **#437** You can now switch eligible marketing message templates between rate card pricing and max price without creating a new template.
-- [ ] **#436** Documented a known issue where call recordings and transcripts can be cut short when a WhatsApp user changes networks.
+- [x] **#436** Documented a known issue where call recordings and transcripts can be cut short when a WhatsApp user changes networks.
+
+  SDK impact: None. Known issue documented in [Calling](docs/calling.md).
 
 ## August 29, 2026
 
-- [ ] **#435** Clarified when to send messaging_account_id on Messages API calls — the rule is now stated as a single ambiguity condition rather than a fixed list of scenarios.
+- [x] **#435** Clarified when to send messaging_account_id on Messages API calls — the rule is now stated as a single ambiguity condition rather than a fixed list of scenarios.
+
+  SDK impact: Added optional `messagingAccountId` to every `client.messages` send method, sent as `messaging_account_id`. `encrypted` is unchanged. Documented in [Messages](docs/messages.md#notes).
 
 ## August 25, 2026
 
@@ -447,7 +451,9 @@
 
 ## August 24, 2026
 
-- [ ] **#427** Added a read-only contact book membership check so you can confirm whether a phone number is stored for a business-scoped user ID without retrieving it.
+- [x] **#427** Added a read-only contact book membership check so you can confirm whether a phone number is stored for a business-scoped user ID without retrieving it.
+
+  SDK impact: Added `client.contactBook.checkEntry({ bsuid })` for `GET /{PHONE_NUMBER_ID}/contact_book`. Documented in [Contact Book](docs/contact-book.md).
 
 ## August 19, 2026
 
@@ -467,7 +473,9 @@
 
 ## August 5, 2026
 
-- [ ] **#432** You can now control whether the max price template experience appears in WhatsApp Manager for a WhatsApp Business Account.
+- [x] **#432** You can now control whether the max price template experience appears in WhatsApp Manager for a WhatsApp Business Account.
+
+  SDK impact: Typed `whatsapp_manager_marketing_messages_max_price_enroll_status` on `getWabaAccount` and `updateWabaAccount`. Documented in [WABA](docs/waba.md#notes).
 
 ## August 4, 2026
 
@@ -475,7 +483,9 @@
 
 ## August 3, 2026
 
-- [ ] **#431** Documented incoming product messages in the interactive messages webhook.
+- [x] **#431** Documented incoming product messages in the interactive messages webhook.
+
+  SDK impact: Added `InteractiveProductMessage` to the `InteractiveMessage` webhook union and the `isProductMessage` guard; `extractMessageText` returns the product title.
 
 ## July 31, 2026
 
@@ -492,7 +502,9 @@
 
 ## July 17, 2026
 
-- [ ] **#429** You can now duplicate an approved marketing template to run identical content at a different max price.
+- [x] **#429** You can now duplicate an approved marketing template to run identical content at a different max price.
+
+  SDK impact: Added `client.templates.duplicateTemplate({ source_template_id, name, optimization_spec })`. Documented in [Marketing Messages](docs/marketing-messages.md#max-price-optimization_spec).
 
 ## July 15, 2026
 
@@ -512,7 +524,9 @@
 
 ## June 28, 2026
 
-- [ ] **#428** The GET response for listing allowlisted end-businesses now includes end_business_name, the display name of each enrolled end-business, so Solution Partners no longer need a separate lookup per ID.
+- [x] **#428** The GET response for listing allowlisted end-businesses now includes end_business_name, the display name of each enrolled end-business, so Solution Partners no longer need a separate lookup per ID.
+
+  SDK impact: None. The SDK never wrapped the end-business allowlist, and Meta replaced it with a partner-level agreement on October 1, 2026.
 
 ## June 26, 2026
 
@@ -1565,4 +1579,4 @@
 
 ---
 
-**Progress: 517/524 (99%)**
+**Progress: 524/524 (100%)**

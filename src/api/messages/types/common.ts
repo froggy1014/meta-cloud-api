@@ -78,6 +78,8 @@ export type MessageRequestBody<T extends MessageTypesEnum> = GeneralMessageBody 
     type?: T;
     category?: DirectSendCategory;
     direct_send_config?: DirectSendConfig;
+    /** Messaging account to bill and attribute the message to. */
+    messaging_account_id?: string;
 };
 
 // Request Parameter Interfaces
@@ -100,6 +102,13 @@ export interface MessageRequestParams<T> {
     category?: DirectSendCategory;
     /** Direct Send configuration, applied only when {@link MessageRequestParams.category} is set. */
     directSendConfig?: DirectSendConfig;
+    /**
+     * Messaging account (WABA) to bill and attribute the message to. Send it whenever your
+     * access token has messaging access to more than one Messaging account on this phone number;
+     * omit it otherwise.
+     * @see https://developers.facebook.com/documentation/business-messaging/whatsapp/account-model-evolution/messaging/
+     */
+    messagingAccountId?: string;
 }
 
 export interface StatusParams {

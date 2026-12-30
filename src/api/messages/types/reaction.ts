@@ -18,4 +18,6 @@ export interface ReactionParams {
     /** Business-scoped user ID (BSUID) or parent BSUID; `to` takes precedence when both are set. */
     recipient?: string;
     recipientType?: MessageRecipientType;
+    /** Messaging account to bill and attribute the message to; see `MessageRequestParams.messagingAccountId`. */
+    messagingAccountId?: string;
 }
