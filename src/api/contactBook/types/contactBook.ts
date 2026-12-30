@@ -6,6 +6,30 @@
  */
 
 /**
+ * Parameters for checking a contact book entry.
+ */
+export type CheckContactBookEntryParams = {
+    /**
+     * Business-scoped user ID to check, in standard BSUID format
+     * (e.g. "US.13491208655302741918"). Parent BSUIDs are not supported.
+     */
+    bsuid: string;
+};
+
+/**
+ * Response for a contact book check. The phone number is never returned.
+ */
+export type CheckContactBookEntryResponse = {
+    messaging_product: 'whatsapp';
+    /** One result per requested BSUID; Meta currently accepts one BSUID per request. */
+    contacts: Array<{
+        bsuid: string;
+        /** `true` when a phone number is stored for the BSUID. */
+        present: boolean;
+    }>;
+};
+
+/**
  * Parameters for deleting a contact book entry.
  */
 export type DeleteContactBookEntryParams = {
@@ -35,5 +59,6 @@ export type DeleteContactBookEntryResponse = {
 };
 
 export interface ContactBookClass {
+    checkEntry(params: CheckContactBookEntryParams): Promise<CheckContactBookEntryResponse>;
     deleteEntry(params: DeleteContactBookEntryParams): Promise<DeleteContactBookEntryResponse>;
 }

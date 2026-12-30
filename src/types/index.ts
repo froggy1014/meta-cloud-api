@@ -54,6 +54,14 @@ export type {
     CommerceSettingsResponse,
     UpdateCommerceSettingsRequest,
 } from '../api/commerce/types';
+// Contact Book types
+export type {
+    CheckContactBookEntryParams,
+    CheckContactBookEntryResponse,
+    ContactBookClass,
+    DeleteContactBookEntryParams,
+    DeleteContactBookEntryResponse,
+} from '../api/contactBook/types';
 // Encryption types
 export type { EncryptionPublicKeyResponse } from '../api/encryption/types';
 export type {
@@ -277,6 +285,9 @@ export * from '../api/template/types';
 // Two Step Verification types
 export type { TwoStepVerificationClass, TwoStepVerificationRequest } from '../api/twoStepVerification/types';
 export type {
+    UpdateWabaAccountFieldsRequest,
+    UpdateWabaMaxPriceVisibilityRequest,
+    UpdateWabaMaxPriceVisibilityResponse,
     UpdateWabaSubscription,
     WABAClass,
     WabaAccount,
@@ -285,6 +296,7 @@ export type {
     WabaHealthStatus,
     WabaHealthStatusEntity,
     WabaHealthStatusError,
+    WabaMaxPriceEnrollStatus,
     WabaServicePricingPolicy,
     WabaServicePricingPolicyInfo,
     WabaSubscription,
@@ -309,6 +321,7 @@ export type {
     InteractiveButtonReplyMessage,
     InteractiveListReplyMessage,
     InteractiveMessage,
+    InteractiveProductMessage,
     LocationMessage,
     MarketingMessagesLinkClickData,
     // Webhook value types

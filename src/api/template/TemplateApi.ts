@@ -14,6 +14,8 @@ import { objectToQueryString } from '../../utils/objectToQueryString';
 import type {
     TemplateClass,
     TemplateDeleteParams,
+    TemplateDuplicateRequest,
+    TemplateDuplicateResponse,
     TemplateGetParams,
     TemplateRequestBody,
     TemplateResponse,
@@ -31,6 +33,7 @@ import type {
  * - `POST /{TEMPLATE_ID}` - Update an existing template ({@link TemplateApi.updateTemplate})
  * - `GET /{WABA_ID}/message_templates` - List all templates ({@link TemplateApi.getTemplates})
  * - `POST /{WABA_ID}/message_templates` - Create a new template ({@link TemplateApi.createTemplate})
+ * - `POST /{WABA_ID}/message_templates` - Duplicate a template at a new max price ({@link TemplateApi.duplicateTemplate})
  * - `DELETE /{WABA_ID}/message_templates` - Delete a template ({@link TemplateApi.deleteTemplate})
  *
  * @see {@link https://developers.facebook.com/docs/whatsapp/cloud-api/reference/message-templates | Message Templates API Reference}
@@ -204,6 +207,41 @@ export default class TemplateApi extends BaseAPI implements TemplateClass {
             `${this.config[WabaConfigEnum.BusinessAcctId]}/${this.endpoint}`,
             this.config[WabaConfigEnum.RequestTimeout],
             JSON.stringify(template),
+        );
+    }
+
+    /**
+     * Duplicates an approved marketing template to run identical content at a different max price.
+     *
+     * The duplicate is created as `APPROVED` without another review. Meta caps duplicates per
+     * source template by business trust level (25 at most), and deleting the source also removes
+     * its duplicates. The WABA must be enrolled in the max price feature.
+     *
+     * **Endpoint:** `POST /{WABA_ID}/message_templates`
+     *
+     * @param params - The duplication parameters
+     * @param params.source_template_id - ID of the approved marketing template to clone
+     * @param params.name - Unique name for the duplicate
+     * @param params.optimization_spec - Max price for the duplicate
+     * @returns A promise resolving to the duplicate's `id`, `status`, and `category`
+     *
+     * @see {@link https://developers.facebook.com/documentation/business-messaging/whatsapp/marketing-messages/pricing/duplicate-templates | Duplicate a template with a new max price}
+     *
+     * @example
+     * ```ts
+     * const duplicate = await client.templates.duplicateTemplate({
+     *   source_template_id: '1234567890123456',
+     *   name: 'seasonal_sale_promo_high_intent',
+     *   optimization_spec: { bid_strategy: 'LOWEST_COST_WITH_BID_CAP', bid_amount: 87000 },
+     * });
+     * ```
+     */
+    async duplicateTemplate(params: TemplateDuplicateRequest): Promise<TemplateDuplicateResponse> {
+        return this.sendJson(
+            HttpMethodsEnum.Post,
+            `${this.config[WabaConfigEnum.BusinessAcctId]}/${this.endpoint}`,
+            this.config[WabaConfigEnum.RequestTimeout],
+            JSON.stringify(params),
         );
     }
 

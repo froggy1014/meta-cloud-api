@@ -56,6 +56,7 @@ const SPEC_ALLOWLIST: Record<string, string> = {
     // Resumable Upload API (Graph API, `app/uploads`) is used for profile pictures; not in the snapshot.
     'POST app/uploads': 'Graph Resumable Upload API session, not in v23 snapshot',
     // Business-scoped user IDs / usernames (2026 changelog), newer than the snapshot.
+    'GET {PHONE_NUMBER_ID}/contact_book': 'Contact book (BSUID) API, added after v23 snapshot',
     'DELETE {PHONE_NUMBER_ID}/contact_book': 'Contact book (BSUID) API, added after v23 snapshot',
     'GET {PHONE_NUMBER_ID}/username': 'Business username API, added after v23 snapshot',
     'POST {PHONE_NUMBER_ID}/username': 'Business username API, added after v23 snapshot',

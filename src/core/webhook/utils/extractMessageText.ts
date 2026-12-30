@@ -48,6 +48,9 @@ export function extractMessageText(message: WhatsAppMessage): string {
             if (interactive.type === 'nfm_reply') {
                 return interactive.nfm_reply.body || interactive.nfm_reply.name || '[Form Reply]';
             }
+            if (interactive.type === 'product') {
+                return interactive.product.title || '[Product]';
+            }
             return '[Interactive]';
         }
 

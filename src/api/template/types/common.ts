@@ -232,6 +232,30 @@ export type TemplateRequestBody = GeneralRequestBody & {
     bid_spec?: TemplateBidSpec;
 };
 
+/**
+ * Request for duplicating an approved marketing template at a different max price.
+ * Components, category, and language are cloned from the source and cannot be overridden.
+ *
+ * @see https://developers.facebook.com/documentation/business-messaging/whatsapp/marketing-messages/pricing/duplicate-templates
+ */
+export type TemplateDuplicateRequest = {
+    /** ID of the source template. Must be an `APPROVED` marketing template on the same WABA. */
+    source_template_id: string;
+    /** Name of the duplicate. Must be unique within the WABA. */
+    name: string;
+    /** Max price for the duplicate. */
+    optimization_spec: TemplateOptimizationSpec;
+};
+
+export type TemplateDuplicateResponse = {
+    id: string;
+    /** `APPROVED` right away: the duplicate is not reviewed again. */
+    status: string;
+    category: CategoryEnum;
+    /** Template the duplicate was cloned from. */
+    source_template_id?: string;
+};
+
 export type TemplateResponse = {
     id: string;
     status: string;
@@ -241,6 +265,8 @@ export type TemplateResponse = {
     components: ComponentTypes[];
     /** Max price configuration, returned for templates created with one. */
     optimization_spec?: TemplateOptimizationSpec;
+    /** Source template ID, present on templates created via duplication. */
+    source_template_id?: string;
 };
 
 export type TemplateGetParams = {
@@ -261,5 +287,6 @@ export declare class TemplateClass {
     updateTemplate(templateId: string, template: Partial<TemplateRequestBody>): Promise<ResponseSuccess>;
     getTemplates(params?: TemplateGetParams): Promise<ResponsePagination<TemplateResponse>>;
     createTemplate(template: TemplateRequestBody): Promise<TemplateResponse>;
+    duplicateTemplate(params: TemplateDuplicateRequest): Promise<TemplateDuplicateResponse>;
     deleteTemplate(params: TemplateDeleteParams): Promise<ResponseSuccess>;
 }

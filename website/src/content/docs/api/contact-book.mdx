@@ -1,27 +1,50 @@
 ---
 title: Contact Book API
-description: Delete a business-scoped user ID entry from the Meta-hosted WhatsApp contact book
+description: Check or delete a business-scoped user ID entry in the Meta-hosted WhatsApp contact book
 ---
 
-Use `client.contactBook` to delete a user's phone-number-to-business-scoped-user-ID (BSUID) mapping from the Meta-hosted contact book.
+Use `client.contactBook` to check or delete a user's phone-number-to-business-scoped-user-ID (BSUID) mapping in the Meta-hosted contact book.
 
 **Official Documentation**: [WhatsApp Business-Scoped User IDs](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-scoped-user-ids/)
 
 ## Overview
 
+- **Check an Entry**: Learn whether a phone number is stored for a BSUID with `checkEntry(params)`.
 - **Delete an Entry**: Remove a contact book entry by BSUID with `deleteEntry(params)`.
 - **Check the Result**: Inspect `deleted` to determine whether an entry was removed.
 - **Business Portfolio Scope**: The contact book is shared across business phone numbers in the same business portfolio, not limited to the phone number used to make the request.
 
-The SDK currently exposes deletion only, not contact book listing or creation. Meta populates the contact book from interactions with users.
+Contact book listing and creation are not available. Meta populates the contact book from interactions with users.
 
 ## Endpoint
 
 ```text
+GET /{PHONE_NUMBER_ID}/contact_book?messaging_product=whatsapp&bsuid={BSUID}
 DELETE /{PHONE_NUMBER_ID}/contact_book?messaging_product=whatsapp&bsuid={BSUID}
 ```
 
 The SDK supplies the configured phone number ID and `messaging_product=whatsapp` automatically.
+
+## Check a Contact Book Entry
+
+`checkEntry()` is read-only and never returns the phone number:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+});
+
+const { contacts } = await client.contactBook.checkEntry({
+    bsuid: 'US.13491208655302741918',
+});
+
+console.log(contacts[0]?.present);
+```
+
+`present` is `false` when there is no entry, including for a BSUID that is no longer valid or belongs to another business portfolio. Parent BSUIDs (`US.ENT...`) are not supported and fail with an API error.
 
 ## Delete a Contact Book Entry
 

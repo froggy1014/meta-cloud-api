@@ -1,6 +1,7 @@
 // Docs: https://developers.facebook.com/documentation/business-messaging/whatsapp/business-scoped-user-ids/
 
 // Endpoints:
+// - GET /{PHONE_NUMBER_ID}/contact_book?messaging_product=whatsapp&bsuid={BSUID}
 // - DELETE /{PHONE_NUMBER_ID}/contact_book?messaging_product=whatsapp&bsuid={BSUID}
 
 import { WHATSAPP_MESSAGING_PRODUCT } from '../../config/defaults';
@@ -23,12 +24,52 @@ import type * as contactBook from './types/contactBook';
  * onward — there is no historical backfill.
  *
  * Endpoints covered:
+ * - `GET /{PHONE_NUMBER_ID}/contact_book` - Check whether a user has a contact book entry
  * - `DELETE /{PHONE_NUMBER_ID}/contact_book` - Delete a user's contact book entry
  *
  * @see https://developers.facebook.com/documentation/business-messaging/whatsapp/business-scoped-user-ids/
  */
 export default class ContactBookApi extends BaseAPI implements contactBook.ContactBookClass {
     private readonly endpoint = 'contact_book';
+
+    /**
+     * Check whether a phone number is stored in your contact book for a user.
+     *
+     * Read-only: the phone number itself is never returned. `present` is `false`
+     * whenever there is no entry, including for a BSUID that is no longer valid
+     * (it is regenerated when the user changes their phone number) or that belongs
+     * to another business portfolio.
+     *
+     * @param params - Check parameters.
+     * @param params.bsuid - BSUID to check (e.g. "US.13491208655302741918"). Parent BSUIDs
+     *   ("US.ENT....") are not supported; Meta rejects them with an error.
+     * @returns Response whose `contacts` array holds a single `{ bsuid, present }` entry.
+     * @see https://developers.facebook.com/documentation/business-messaging/whatsapp/business-scoped-user-ids/#check-a-contact-book-entry
+     *
+     * @example
+     * ```typescript
+     * const result = await client.contactBook.checkEntry({ bsuid: 'US.13491208655302741918' });
+     * console.log(result.contacts[0]?.present);
+     * ```
+     */
+    async checkEntry(
+        params: contactBook.CheckContactBookEntryParams,
+    ): Promise<contactBook.CheckContactBookEntryResponse> {
+        if (!params?.bsuid) {
+            throw new WhatsAppValidationError('"bsuid" is required to check a contact book entry.');
+        }
+
+        const query = objectToQueryString({
+            messaging_product: WHATSAPP_MESSAGING_PRODUCT,
+            bsuid: params.bsuid,
+        });
+
+        return await this.sendJson<contactBook.CheckContactBookEntryResponse>(
+            HttpMethodsEnum.Get,
+            `${this.config[WabaConfigEnum.PhoneNumberId]}/${this.endpoint}${query}`,
+            this.config[WabaConfigEnum.RequestTimeout],
+        );
+    }
 
     /**
      * Delete a user's entry from your contact book.

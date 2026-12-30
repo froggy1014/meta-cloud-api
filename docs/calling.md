@@ -14,6 +14,7 @@ Configure calling, check permissions, and control call sessions.
 - `session` must include `sdp_type` and `sdp`.
 - `biz_opaque_callback_data` is optional for tracking.
 - `initiateCall` and `acceptCall` accept optional per-call `recording` and `transcription` configs (`status`, `purpose`, `announcement_language`). Results arrive via the `call_recording_available` / `call_transcription_available` webhook events on the `calls` field.
+- Known issue (documented August 31, 2026): a recording or transcript can be cut short when the WhatsApp user changes networks during the call. Meta is rolling out a fix, so do not assume either covers the whole call.
 - `announcement_language` accepts Indonesian (`'id'`) for call recording and transcription announcements (December 23, 2026) and for voicemail presets (December 17, 2026).
 - SIP-enabled numbers receive `call_created` and `terminate` call webhooks; SIP webhooks omit the `session` object since signaling is handled via SIP.
 - SIP mutual TLS (clarified September 22, 2026): Meta presents a client certificate when it acts as the TLS client — subject `client.sip.fbclientcerts.com`, issued by the Meta outbound API certificate authority — but does not support mTLS when it acts as the TLS server. Configure this on your SIP server; no SDK change. See Meta's [SIP security guidance](https://developers.facebook.com/documentation/business-messaging/whatsapp/calling/sip#security).
