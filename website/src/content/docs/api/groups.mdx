@@ -310,12 +310,17 @@ console.log('Join request rejected');
 async function approveAllPendingRequests(groupId: string) {
     const requests = await client.groups.getJoinRequests(groupId);
 
-    await client.groups.approveJoinRequests(
+    const result = await client.groups.approveJoinRequests(
         groupId,
         requests.data.map(request => request.join_request_id),
     );
 
-    console.log(`Approved ${requests.data.length} join requests`);
+    console.log(`Approved ${result.approved_join_requests?.length ?? 0} of ${requests.data.length} join requests`);
+
+    // Some requests can fail while the others go through
+    for (const failure of result.failed_join_requests ?? []) {
+        console.error('Could not approve', failure);
+    }
 }
 ```
 

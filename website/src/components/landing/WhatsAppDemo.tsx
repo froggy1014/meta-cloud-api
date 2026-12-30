@@ -197,7 +197,12 @@ function pointAt(pane: HTMLElement, step: string) {
     const first = lines[start];
     if (!first) return;
     let end = start;
-    while (lines[end + 1]?.dataset.step === step) end++;
+    // A blank line inside a step carries no step name; it ends at the first line of another step.
+    for (let i = start + 1; i < lines.length; i++) {
+        const name = lines[i]?.dataset.step;
+        if (name === step) end = i;
+        else if (name) break;
+    }
     const last = lines[end] ?? first;
     lines.forEach((line, i) => {
         line.classList.toggle('active', i >= start && i <= end);
@@ -281,6 +286,8 @@ export default function WhatsAppDemo({ scenarios, ...slots }: Props) {
     const appRef = React.useRef<HTMLDivElement>(null);
     const latest = React.useRef(chats);
     latest.current = chats;
+    const shown = React.useRef(openId);
+    shown.current = openId;
     const logRef = React.useRef<HTMLDivElement>(null);
     const codeRef = React.useRef<HTMLDivElement>(null);
     const headRef = React.useRef<HTMLDivElement>(null);
@@ -317,7 +324,7 @@ export default function WhatsAppDemo({ scenarios, ...slots }: Props) {
         let visible = false;
         const seen = new IntersectionObserver(
             ([e]) => {
-                visible = !!e?.isIntersecting;
+                visible = (e?.intersectionRatio ?? 0) >= 0.35;
             },
             { threshold: 0.35 },
         );
@@ -338,10 +345,10 @@ export default function WhatsAppDemo({ scenarios, ...slots }: Props) {
                     const found = findReply(latest.current[id], title);
                     if (!found) break;
                     const button = actions.current.findButton(found.button);
-                    button?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
                     button?.classList.add('wa-tap');
-                    if (!(await wait(420))) return;
+                    const playing = await wait(420);
                     button?.classList.remove('wa-tap');
+                    if (!playing) return;
                     await actions.current.send(title, found.quote, found.reply, id);
                     if (!(await wait(1500))) return;
                 }
@@ -351,11 +358,17 @@ export default function WhatsAppDemo({ scenarios, ...slots }: Props) {
         const takeOver = () => setTouring(false);
         app.addEventListener('pointerdown', takeOver, true);
         app.addEventListener('keydown', takeOver, true);
+        // Tabbing in from outside: the keydown happens elsewhere, and the tour must not hide what has focus.
+        app.addEventListener('focusin', takeOver);
+        const motion = matchMedia('(prefers-reduced-motion: reduce)');
+        motion.addEventListener('change', takeOver);
         return () => {
             live = false;
             seen.disconnect();
             app.removeEventListener('pointerdown', takeOver, true);
             app.removeEventListener('keydown', takeOver, true);
+            app.removeEventListener('focusin', takeOver);
+            motion.removeEventListener('change', takeOver);
         };
     }, [touring]);
 
@@ -397,7 +410,7 @@ export default function WhatsAppDemo({ scenarios, ...slots }: Props) {
     }
 
     async function send(text: string, quote?: string, reply?: Reply, id: string = openId) {
-        const answers = scenarios.find((s) => s.id === id)?.answers ?? {};
+        const { answers = {}, first, opening } = scenarios.find((s) => s.id === id) ?? {};
         const run = (runs.current[id] ?? 0) + 1;
         runs.current[id] = run;
         const reduced = still();
@@ -414,6 +427,7 @@ export default function WhatsAppDemo({ scenarios, ...slots }: Props) {
         const receive = (message: BotMessage) =>
             update(id, (c) => ({
                 clock: c.clock + 1,
+                unread: shown.current === id ? 0 : c.unread + 1,
                 entries: [...c.entries, { id: nextId++, from: 'bot', time: clockTime(c.clock + 1), message }],
             }));
 
@@ -426,26 +440,28 @@ export default function WhatsAppDemo({ scenarios, ...slots }: Props) {
             ],
         }));
         trace(id, false, 'webhook', reply?.event ?? 'text');
-        if (!reply) {
+        // Chats that open with the customer's text have an onText handler, so any text runs it again.
+        const next = reply ?? (opening && first ? { step: first.step } : undefined);
+        if (!next) {
             if (!(await wait(500))) return;
             mark({ status: 'delivered' });
-            receive({ kind: 'system', text: 'This demo only answers the buttons. Tap one to go on.' });
+            receive({ kind: 'system', text: 'The code of this bot only handles button taps. Tap one to go on.' });
             return;
         }
 
-        const tapped = findButton(reply.title) ?? logRef.current?.lastElementChild;
+        const tapped = (reply && findButton(reply.title)) ?? logRef.current?.lastElementChild;
         update(id, () => ({ step: 'hook' }));
-        requestAnimationFrame(() => spark(appRef.current, tapped, activeLine()));
+        requestAnimationFrame(() => shown.current === id && spark(appRef.current, tapped, activeLine()));
         if (!(await wait(520))) return;
         mark({ status: 'delivered' });
         if (!(await wait(350))) return;
         mark({ status: 'read' });
-        update(id, () => ({ step: reply.step, typing: true }));
+        update(id, () => ({ step: next.step, typing: true }));
         if (!(await wait(700))) return;
-        spark(appRef.current, activeLine(), logRef.current?.lastElementChild);
+        if (shown.current === id) spark(appRef.current, activeLine(), logRef.current?.lastElementChild);
         if (!(await wait(480))) return;
         update(id, () => ({ typing: false }));
-        for (const message of answers[reply.step] ?? []) {
+        for (const message of (reply ? answers[reply.step] : first?.messages) ?? []) {
             trace(id, true, ...calls[message.kind]);
             if (message.kind === 'reaction') mark({ reaction: message.emoji });
             else receive('text' in message ? { ...message, text: message.text.replace('{reply}', text) } : message);

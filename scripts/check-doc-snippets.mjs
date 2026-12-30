@@ -119,6 +119,9 @@ function addAmbientDeclarations(code, fileTypes) {
     return `${result}\n${[...imports, ...declarations].join('\n')}\nexport {};\n`;
 }
 
+/** Fragments that already did not parse when this check was added. Lower it when one is fixed. */
+const MAX_SKIPPED = 53;
+
 const outDir = join(root, apiOnly ? '.doc-snippets-api' : '.doc-snippets');
 rmSync(outDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
@@ -218,6 +221,10 @@ function checkApiUsage() {
     const checked = sources.length - skipped.length;
     console.log(`Checked ${checked} snippet(s) from ${files.length} file(s), skipped ${skipped.length} unparseable.`);
     for (const location of skipped) console.log(`  skipped ${location}`);
+    if (skipped.length > MAX_SKIPPED) {
+        console.error(`\nMore than ${MAX_SKIPPED} blocks do not parse. Fix the new one, or mark it as another language.`);
+        process.exit(1);
+    }
     if (checked === 0) {
         console.error('Nothing was checked.');
         process.exit(1);

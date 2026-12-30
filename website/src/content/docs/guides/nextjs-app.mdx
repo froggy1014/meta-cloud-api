@@ -200,6 +200,29 @@ function processCommand(text: string): string | null {
 }
 ```
 
+#### Image Handler (`lib/whatsapp/handlers/image.ts`)
+
+```typescript
+import type { WhatsApp, ImageProcessedMessage } from 'meta-cloud-api';
+
+export async function handleImageMessage(
+    whatsapp: WhatsApp,
+    { message }: ImageProcessedMessage
+) {
+    if (!message.image) return;
+
+    // The media URL expires after a few minutes, so download the file right away
+    const media = await whatsapp.media.getMediaById(message.image.id);
+    console.log(`Image from ${message.from}: ${media.url}`);
+
+    await whatsapp.messages.text({
+        to: message.from,
+        body: 'Image received!',
+        replyMessageId: message.id,
+    });
+}
+```
+
 #### Interactive Handler (`lib/whatsapp/handlers/interactive.ts`)
 
 ```typescript
@@ -313,6 +336,14 @@ async function sendProductList(whatsapp: WhatsApp, to: string) {
         },
     });
 }
+```
+
+#### Export the Handlers (`lib/whatsapp/handlers/index.ts`)
+
+```typescript
+export { handleTextMessage } from './text';
+export { handleImageMessage } from './image';
+export { handleInteractiveMessage } from './interactive';
 ```
 
 ## Server Actions

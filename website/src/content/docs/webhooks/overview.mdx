@@ -193,36 +193,33 @@ To receive webhooks, you need to:
 ## Webhook Processing Flow
 
 ```typescript
-import { WebhookProcessor } from 'meta-cloud-api';
+import express from 'express';
+import { expressWebhookHandler } from 'meta-cloud-api';
 
-// 1. Create processor
-const processor = new WebhookProcessor({
+// 1. Create the handler
+const whatsapp = expressWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WHATSAPP_PHONE_NUMBER_ID),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
-    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
 });
 
 // 2. Register handlers
-processor.onText(async (whatsapp, { message }) => {
-    console.log('Received text:', message.text.body);
-    await whatsapp.messages.text({
+whatsapp.processor.onText(async (client, { message }) => {
+    await client.messages.text({
         to: message.from,
-        body: 'Echo: ' + message.text.body,
+        body: `Echo: ${message.text?.body}`,
     });
 });
 
-// 3. Process webhooks
-app.post('/webhook', async (req, res) => {
-    const result = await processor.processWebhook(
-        new Request(req.url, {
-            method: 'POST',
-            headers: req.headers,
-            body: JSON.stringify(req.body),
-        })
-    );
-    res.status(result.status).send(result.body);
-});
+// 3. Process webhooks. Keep the raw body: signatures are computed over the exact bytes Meta sent.
+const app = express();
+app.get('/webhook', whatsapp.GET);
+app.post(
+    '/webhook',
+    express.json({ verify: (req, _res, buf) => Object.assign(req, { rawBody: buf }) }),
+    whatsapp.POST,
+);
 ```
 
 ## Best Practices
