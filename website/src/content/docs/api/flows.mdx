@@ -98,7 +98,7 @@ const jsonFile = new File(
     { type: 'application/json' }
 );
 
-await client.flows.uploadFlowJson(flow.id, jsonFile);
+await client.flows.updateFlowJson(flow.id, { file: jsonFile });
 
 // Publish the flow
 await client.flows.publishFlow(flow.id);
@@ -111,11 +111,11 @@ Create a new flow in draft mode.
 ### Basic Flow Creation
 
 ```typescript
-import { FlowCategoryEnum } from 'meta-cloud-api/enums';
+import { FlowCategoryEnum } from 'meta-cloud-api';
 
 const flow = await client.flows.createFlow('WABA_ID', {
     name: 'appointment_booking',
-    categories: [FlowCategoryEnum.Appointment],
+    categories: [FlowCategoryEnum.AppointmentBooking],
     endpoint_uri: 'https://api.example.com/flows/appointment',
     publish: false, // Keep as draft
 });
@@ -171,9 +171,7 @@ console.log(flow);
 ### Get Specific Fields
 
 ```typescript
-const flow = await client.flows.getFlow('FLOW_ID', {
-    fields: ['name', 'status', 'validation_errors', 'json_version'],
-});
+const flow = await client.flows.getFlow('FLOW_ID', 'name,status,validation_errors,json_version');
 ```
 
 ## Update Flow Metadata
@@ -254,7 +252,7 @@ const jsonFile = new File(
 );
 
 // Upload
-await client.flows.uploadFlowJson('FLOW_ID', jsonFile);
+await client.flows.updateFlowJson('FLOW_ID', { file: jsonFile });
 ```
 
 ### Multi-Screen Flow
@@ -325,7 +323,7 @@ const file = new File(
     { type: 'application/json' }
 );
 
-await client.flows.uploadFlowJson('FLOW_ID', file);
+await client.flows.updateFlowJson('FLOW_ID', { file });
 ```
 
 ## Get Flow Assets
@@ -333,7 +331,7 @@ await client.flows.uploadFlowJson('FLOW_ID', file);
 Retrieve uploaded flow JSON.
 
 ```typescript
-const assets = await client.flows.getFlowAssets('FLOW_ID');
+const assets = await client.flows.listAssets('FLOW_ID');
 
 console.log(assets);
 // {
@@ -356,7 +354,9 @@ await client.flows.publishFlow('FLOW_ID');
 
 // Verify publication
 const flow = await client.flows.getFlow('FLOW_ID');
-console.log(flow.status); // 'PUBLISHED'
+if ('status' in flow) {
+    console.log(flow.status); // 'PUBLISHED'
+}
 ```
 
 :::caution[Publishing Requirements]
@@ -392,7 +392,8 @@ Copy flows from one WABA to another.
 
 ```typescript
 await client.flows.migrateFlows('DESTINATION_WABA_ID', {
-    flow_ids: ['FLOW_ID_1', 'FLOW_ID_2'],
+    source_waba_id: 'SOURCE_WABA_ID',
+    source_flow_names: ['appointment_booking', 'customer_survey'],
 });
 ```
 
@@ -403,20 +404,22 @@ Use flows in interactive messages.
 ```typescript
 await client.messages.interactive({
     to: '15551234567',
-    type: 'flow',
     body: {
-        text: 'Please fill out our survey',
-    },
-    action: {
-        name: 'flow',
-        parameters: {
-            flow_message_version: '3',
-            flow_token: 'UNIQUE_FLOW_TOKEN',
-            flow_id: 'FLOW_ID',
-            flow_cta: 'Start Survey',
-            flow_action: 'navigate',
-            flow_action_payload: {
-                screen: 'WELCOME',
+        type: 'flow',
+        body: {
+            text: 'Please fill out our survey',
+        },
+        action: {
+            name: 'flow',
+            parameters: {
+                flow_message_version: '3',
+                flow_token: 'UNIQUE_FLOW_TOKEN',
+                flow_id: 'FLOW_ID',
+                flow_cta: 'Start Survey',
+                flow_action: 'navigate',
+                flow_action_payload: {
+                    screen: 'WELCOME',
+                },
             },
         },
     },
@@ -502,11 +505,13 @@ app.post('/flow-webhook', async (req, res) => {
 ## Error Handling
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
 try {
     await client.flows.publishFlow('FLOW_ID');
 } catch (error) {
-    if (error.response) {
-        const { code, message } = error.response.data.error;
+    if (error instanceof WhatsAppApiError) {
+        const { code, message } = error.error;
 
         switch (code) {
             case 100:
@@ -575,7 +580,7 @@ try {
 ## Related Documentation
 
 - [Messages API](/api/messages) - Send flow messages
-- [Interactive Messages](/guides/interactive-messages) - Build interactive experiences
+- [Appointment Booking](/use-cases/appointment-booking) - A complete booking example
 - [Webhooks](/webhooks/overview) - Handle flow submissions
 - [Flow Builder](https://developers.facebook.com/docs/whatsapp/flows) - Official Flow documentation
 

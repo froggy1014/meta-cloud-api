@@ -171,7 +171,7 @@ processor.onMessage(MessageTypesEnum['*'], async (whatsapp, { message }) => {
         console.log(`Voice: ${media.voice}`);          // audio only
 
         // Download the media
-        const url = await whatsapp.media.retrieveMediaUrl({ mediaId: media.id });
+        const url = await whatsapp.media.getMediaById(media.id);
     }
 });
 ```
@@ -318,7 +318,7 @@ processor.onMessage(MessageTypesEnum['*'], async (whatsapp, processed) => {
     // Download media if present
     const media = getMediaInfo(message);
     if (media) {
-        const url = await whatsapp.media.retrieveMediaUrl({ mediaId: media.id });
+        const url = await whatsapp.media.getMediaById(media.id);
         await downloadAndStore(url.url, media.mimeType);
     }
 

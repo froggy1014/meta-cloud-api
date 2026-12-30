@@ -79,9 +79,9 @@ import { ComponentTypesEnum, ParametersTypesEnum } from 'meta-cloud-api/enums';
 
 await client.messages.template({
     to: '15551234567',
-    template: {
+    body: {
         name: 'order_confirmation',
-        language: { code: 'en_US' },
+        language: { policy: 'deterministic', code: 'en_US' },
         components: [
             {
                 type: ComponentTypesEnum.Header,
@@ -183,33 +183,37 @@ import { InteractiveTypesEnum } from 'meta-cloud-api/enums';
 // Button interactive
 await client.messages.interactive({
     to: '15551234567',
-    type: InteractiveTypesEnum.Button,
-    body: { text: 'Choose an option:' },
-    action: {
-        buttons: [
-            { type: 'reply', reply: { id: 'yes', title: 'Yes' } },
-            { type: 'reply', reply: { id: 'no', title: 'No' } }
-        ]
-    }
+    body: {
+        type: InteractiveTypesEnum.Button,
+        body: { text: 'Choose an option:' },
+        action: {
+            buttons: [
+                { type: 'reply', reply: { id: 'yes', title: 'Yes' } },
+                { type: 'reply', reply: { id: 'no', title: 'No' } }
+            ]
+        },
+    },
 });
 
 // List interactive
 await client.messages.interactive({
     to: '15551234567',
-    type: InteractiveTypesEnum.List,
-    body: { text: 'Select a category:' },
-    action: {
-        button: 'View Options',
-        sections: [
-            {
-                title: 'Products',
-                rows: [
-                    { id: 'phone', title: 'Phones' },
-                    { id: 'laptop', title: 'Laptops' }
-                ]
-            }
-        ]
-    }
+    body: {
+        type: InteractiveTypesEnum.List,
+        body: { text: 'Select a category:' },
+        action: {
+            button: 'View Options',
+            sections: [
+                {
+                    title: 'Products',
+                    rows: [
+                        { id: 'phone', title: 'Phones' },
+                        { id: 'laptop', title: 'Laptops' }
+                    ]
+                }
+            ]
+        },
+    },
 });
 ```
 
@@ -265,7 +269,7 @@ enum CategoryEnum {
 ```typescript
 import { CategoryEnum } from 'meta-cloud-api/enums';
 
-await client.template.create({
+await client.templates.createTemplate({
     name: 'order_update',
     category: CategoryEnum.Utility,
     language: 'en_US',
@@ -290,9 +294,9 @@ enum TemplateStatusEnum {
 ```typescript
 import { TemplateStatusEnum } from 'meta-cloud-api/enums';
 
-const templates = await client.template.list();
+const templates = await client.templates.getTemplates();
 
-templates.forEach(template => {
+templates.data.forEach(template => {
     if (template.status === TemplateStatusEnum.Approved) {
         console.log(`${template.name} is ready to use`);
     }
@@ -316,7 +320,7 @@ enum StatusEnum {
 ```typescript
 import { StatusEnum } from 'meta-cloud-api/enums';
 
-processor.onStatus(async (status) => {
+processor.onStatus(async (whatsapp, { status }) => {
     if (status.status === StatusEnum.Read) {
         console.log('Message was read by user');
     }
@@ -435,7 +439,7 @@ import { LanguagesEnum } from 'meta-cloud-api/enums';
 
 await client.messages.template({
     to: '15551234567',
-    template: {
+    body: {
         name: 'greeting',
         language: {
             code: LanguagesEnum.Spanish_MEX,
@@ -684,7 +688,8 @@ enum BusinessVerticalEnum {
 ```typescript
 import { BusinessVerticalEnum } from 'meta-cloud-api/enums';
 
-await client.profile.update({
+await client.businessProfile.updateBusinessProfile({
+    messaging_product: 'whatsapp',
     vertical: BusinessVerticalEnum.RESTAURANT,
     about: 'Best pizza in town!',
     email: 'contact@restaurant.com'

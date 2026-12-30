@@ -48,10 +48,10 @@ const client = new WhatsApp({
 });
 
 // Get current settings
-const settings = await client.commerce.getCommerceSettings();
+const [settings] = (await client.commerce.getCommerceSettings()).data;
 
-console.log('Cart enabled:', settings.is_cart_enabled);
-console.log('Catalog visible:', settings.is_catalog_visible);
+console.log('Cart enabled:', settings?.is_cart_enabled);
+console.log('Catalog visible:', settings?.is_catalog_visible);
 
 // Enable cart and show catalog
 await client.commerce.updateCommerceSettings({
@@ -71,7 +71,7 @@ await client.commerce.updateCommerceSettings({
 Retrieve current commerce configuration.
 
 ```typescript
-const settings = await client.commerce.getCommerceSettings();
+const [settings] = (await client.commerce.getCommerceSettings()).data;
 
 console.log(settings);
 // {
@@ -84,13 +84,13 @@ console.log(settings);
 
 ```typescript
 async function checkCommerceStatus() {
-    const settings = await client.commerce.getCommerceSettings();
+    const [settings] = (await client.commerce.getCommerceSettings()).data;
 
-    if (!settings.is_catalog_visible) {
+    if (!settings?.is_catalog_visible) {
         console.log('Catalog is hidden from customers');
     }
 
-    if (!settings.is_cart_enabled) {
+    if (!settings?.is_cart_enabled) {
         console.log('Shopping cart is disabled');
     }
 
@@ -170,7 +170,7 @@ async function setupCommerce() {
     });
 
     // Step 3: Verify settings
-    const settings = await client.commerce.getCommerceSettings();
+    const [settings] = (await client.commerce.getCommerceSettings()).data;
 
     console.log('Commerce setup complete:', settings);
 }
@@ -285,8 +285,13 @@ async function checkInventoryLevels() {
 
 ```typescript
 {
-    is_cart_enabled: true,
-    is_catalog_visible: true
+    data: [
+        {
+            id: 'PHONE_NUMBER_ID',
+            is_cart_enabled: true,
+            is_catalog_visible: true
+        }
+    ]
 }
 ```
 
@@ -301,14 +306,16 @@ async function checkInventoryLevels() {
 ## Error Handling
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
 try {
     await client.commerce.updateCommerceSettings({
         is_cart_enabled: true,
         is_catalog_visible: true,
     });
 } catch (error) {
-    if (error.response) {
-        const { code, message } = error.response.data.error;
+    if (error instanceof WhatsAppApiError) {
+        const { code, message } = error.error;
 
         switch (code) {
             case 100:
@@ -411,10 +418,10 @@ try {
 5. **Monitor Settings**: Regular health checks
    ```typescript
    async function monitorCommerceHealth() {
-       const settings = await client.commerce.getCommerceSettings();
+       const [settings] = (await client.commerce.getCommerceSettings()).data;
 
        // Alert if unexpectedly disabled
-       if (!settings.is_cart_enabled || !settings.is_catalog_visible) {
+       if (!settings?.is_cart_enabled || !settings?.is_catalog_visible) {
            await alertTeam('Commerce settings disabled', settings);
        }
 
@@ -434,8 +441,8 @@ try {
            is_catalog_visible: true,
        });
 
-       const enabled = await client.commerce.getCommerceSettings();
-       console.assert(enabled.is_cart_enabled === true);
+       const [enabled] = (await client.commerce.getCommerceSettings()).data;
+       console.assert(enabled?.is_cart_enabled === true);
 
        // Test disable
        await client.commerce.updateCommerceSettings({
@@ -443,8 +450,8 @@ try {
            is_catalog_visible: false,
        });
 
-       const disabled = await client.commerce.getCommerceSettings();
-       console.assert(disabled.is_cart_enabled === false);
+       const [disabled] = (await client.commerce.getCommerceSettings()).data;
+       console.assert(disabled?.is_cart_enabled === false);
 
        console.log('Commerce settings test passed');
    }

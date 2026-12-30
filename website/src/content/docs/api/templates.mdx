@@ -47,6 +47,7 @@ Template operations use the **WABA Business Account ID**, not the phone number I
 ## Quick Start
 
 ```typescript
+import { CategoryEnum, LanguagesEnum } from 'meta-cloud-api';
 import WhatsApp from 'meta-cloud-api';
 
 const client = new WhatsApp({
@@ -64,8 +65,8 @@ const templates = await client.templates.getTemplates({
 // Create a new template
 const created = await client.templates.createTemplate({
     name: 'welcome_message',
-    category: 'MARKETING',
-    language: 'en_US',
+    category: CategoryEnum.Marketing,
+    language: LanguagesEnum.English_US,
     components: [
         {
             type: 'BODY',
@@ -97,12 +98,12 @@ Create a new message template with header, body, footer, and buttons.
 ### Basic Text Template
 
 ```typescript
-import { TemplateCategory } from 'meta-cloud-api/types';
+import { CategoryEnum, LanguagesEnum } from 'meta-cloud-api';
 
 await client.templates.createTemplate({
     name: 'appointment_reminder',
-    category: TemplateCategory.UTILITY,
-    language: 'en_US',
+    category: CategoryEnum.Utility,
+    language: LanguagesEnum.English_US,
     components: [
         {
             type: 'BODY',
@@ -115,10 +116,12 @@ await client.templates.createTemplate({
 ### Template with Header
 
 ```typescript
+import { CategoryEnum, LanguagesEnum } from 'meta-cloud-api';
+
 await client.templates.createTemplate({
     name: 'order_confirmation',
-    category: 'UTILITY',
-    language: 'en_US',
+    category: CategoryEnum.Utility,
+    language: LanguagesEnum.English_US,
     components: [
         {
             type: 'HEADER',
@@ -140,10 +143,12 @@ await client.templates.createTemplate({
 ### Template with Media Header
 
 ```typescript
+import { CategoryEnum, LanguagesEnum } from 'meta-cloud-api';
+
 await client.templates.createTemplate({
     name: 'promo_offer',
-    category: 'MARKETING',
-    language: 'en_US',
+    category: CategoryEnum.Marketing,
+    language: LanguagesEnum.English_US,
     components: [
         {
             type: 'HEADER',
@@ -166,10 +171,12 @@ await client.templates.createTemplate({
 ### Template with Buttons
 
 ```typescript
+import { CategoryEnum, LanguagesEnum } from 'meta-cloud-api';
+
 await client.templates.createTemplate({
     name: 'support_options',
-    category: 'UTILITY',
-    language: 'en_US',
+    category: CategoryEnum.Utility,
+    language: LanguagesEnum.English_US,
     components: [
         {
             type: 'BODY',
@@ -200,10 +207,12 @@ await client.templates.createTemplate({
 ### Authentication Template
 
 ```typescript
+import { CategoryEnum, LanguagesEnum } from 'meta-cloud-api';
+
 await client.templates.createTemplate({
     name: 'otp_verification',
-    category: 'AUTHENTICATION',
-    language: 'en_US',
+    category: CategoryEnum.Authentication,
+    language: LanguagesEnum.English_US,
     components: [
         {
             type: 'BODY',
@@ -219,7 +228,8 @@ await client.templates.createTemplate({
                     type: 'OTP',
                     otp_type: 'COPY_CODE',
                     text: 'Copy Code',
-                },
+                    // Cast: the SDK's OTPButton type only declares `type`.
+                } as any,
             ],
         },
     ],
@@ -250,25 +260,23 @@ const templates = await client.templates.getTemplates({
 ### Pagination
 
 ```typescript
-// Get first page
-const page1 = await client.templates.getTemplates({
+const page = await client.templates.getTemplates({
     limit: 20,
 });
 
-// Get next page using cursor
-if (page1.paging?.next) {
-    const page2 = await client.templates.getTemplates({
-        limit: 20,
-        after: page1.paging.cursors.after,
-    });
-}
+console.log(page.data.length);
+
+// getTemplates() does not accept a cursor yet; the next page URL is returned as-is
+console.log(page.paging?.next);
 ```
 
 ### Filter by Status
 
 ```typescript
+import { TemplateStatusEnum } from 'meta-cloud-api';
+
 const templates = await client.templates.getTemplates({
-    status: 'APPROVED',
+    status: TemplateStatusEnum.Approved,
     limit: 50,
 });
 ```
@@ -339,10 +347,12 @@ await client.templates.deleteTemplate({
 
 ### Delete Specific Language Version
 
+Each language version has its own template ID. Pass it as `hsm_id` together with the name.
+
 ```typescript
 await client.templates.deleteTemplate({
     name: 'welcome_message',
-    language: 'es_ES',
+    hsm_id: 'TEMPLATE_ID',
 });
 ```
 
@@ -391,16 +401,19 @@ await client.templates.deleteTemplate({
 ## Error Handling
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+import { CategoryEnum, LanguagesEnum } from 'meta-cloud-api';
+
 try {
     await client.templates.createTemplate({
         name: 'my_template',
-        category: 'UTILITY',
-        language: 'en_US',
+        category: CategoryEnum.Utility,
+        language: LanguagesEnum.English_US,
         components: [{ type: 'BODY', text: 'Hello!' }],
     });
 } catch (error) {
-    if (error.response) {
-        const { code, message } = error.response.data.error;
+    if (error instanceof WhatsAppApiError) {
+        const { code, message } = error.error;
 
         switch (code) {
             case 100:
@@ -457,28 +470,30 @@ try {
    category: 'AUTHENTICATION'
    ```
 
-4. **Monitor Quality Scores**: Keep templates at GREEN status
+4. **Monitor Template Status**: Watch for templates that stop being approved
    ```typescript
    const template = await client.templates.getTemplate(templateId);
 
-   if (template.quality_score.score !== 'GREEN') {
-       console.warn('Template quality degraded:', template.quality_score);
+   if (template.status !== 'APPROVED') {
+       console.warn('Template needs attention:', template.status);
    }
    ```
 
 5. **Handle Different Languages**: Create localized versions
    ```typescript
+   import { LanguagesEnum } from 'meta-cloud-api';
+
    // English version
    await client.templates.createTemplate({
        name: 'welcome',
-       language: 'en_US',
+       language: LanguagesEnum.English_US,
        // ...
    });
 
    // Spanish version
    await client.templates.createTemplate({
        name: 'welcome',
-       language: 'es_ES',
+       language: LanguagesEnum.Spanish_SPA,
        // ...
    });
    ```

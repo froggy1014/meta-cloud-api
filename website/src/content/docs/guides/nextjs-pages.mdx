@@ -113,7 +113,7 @@ export const whatsappClient = new WhatsApp({
 
 ```typescript
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { webhookHandler } from 'meta-cloud-api/webhook/nextjs-page';
+import { nextjsPagesWebhookHandler } from 'meta-cloud-api';
 import {
     handleTextMessage,
     handleImageMessage,
@@ -129,7 +129,7 @@ const whatsappConfig = {
 };
 
 // Create webhook handler
-const Whatsapp = webhookHandler(whatsappConfig);
+const Whatsapp = nextjsPagesWebhookHandler(whatsappConfig);
 
 // Register message handlers
 Whatsapp.processor.onText(handleTextMessage);
@@ -158,12 +158,12 @@ export default async function handler(
 #### Text Handler (`src/lib/whatsapp/handlers/text.ts`)
 
 ```typescript
-import type { WebhookMessage, WhatsApp } from 'meta-cloud-api';
+import type { WhatsApp, TextProcessedMessage } from 'meta-cloud-api';
 import { prisma } from '@/lib/db/prisma';
 
 export async function handleTextMessage(
     whatsapp: WhatsApp,
-    message: WebhookMessage
+    { message }: TextProcessedMessage
 ) {
     console.log(`📨 Text from ${message.from}: ${message.text?.body}`);
 
@@ -193,7 +193,7 @@ export async function handleTextMessage(
             await whatsapp.messages.text({
                 to: message.from,
                 body: `You said: "${message.text?.body}"\n\nType /menu for options.`,
-                context: { message_id: message.id },
+                replyMessageId: message.id,
             });
         }
 
@@ -209,23 +209,25 @@ export async function handleTextMessage(
 async function sendMenu(whatsapp: WhatsApp, to: string) {
     await whatsapp.messages.interactive({
         to,
-        type: 'button',
-        body: { text: 'Choose an option:' },
-        action: {
-            buttons: [
-                {
-                    type: 'reply',
-                    reply: { id: 'products', title: 'Products' },
-                },
-                {
-                    type: 'reply',
-                    reply: { id: 'support', title: 'Support' },
-                },
-                {
-                    type: 'reply',
-                    reply: { id: 'account', title: 'My Account' },
-                },
-            ],
+        body: {
+            type: 'button',
+            body: { text: 'Choose an option:' },
+            action: {
+                buttons: [
+                    {
+                        type: 'reply',
+                        reply: { id: 'products', title: 'Products' },
+                    },
+                    {
+                        type: 'reply',
+                        reply: { id: 'support', title: 'Support' },
+                    },
+                    {
+                        type: 'reply',
+                        reply: { id: 'account', title: 'My Account' },
+                    },
+                ],
+            },
         },
     });
 }
@@ -241,12 +243,12 @@ async function sendHelp(whatsapp: WhatsApp, to: string) {
 #### Interactive Handler (`src/lib/whatsapp/handlers/interactive.ts`)
 
 ```typescript
-import type { WebhookMessage, WhatsApp } from 'meta-cloud-api';
+import type { WhatsApp, InteractiveProcessedMessage } from 'meta-cloud-api';
 import { prisma } from '@/lib/db/prisma';
 
 export async function handleInteractiveMessage(
     whatsapp: WhatsApp,
-    message: WebhookMessage
+    { message }: InteractiveProcessedMessage
 ) {
     const interactive = message.interactive;
     if (!interactive) return;
@@ -286,20 +288,22 @@ async function handleButtonReply(
         'products': async () => {
             await whatsapp.messages.interactive({
                 to,
-                type: 'list',
-                body: { text: 'Our Products:' },
-                action: {
-                    button: 'View Products',
-                    sections: [
-                        {
-                            title: 'Categories',
-                            rows: [
-                                { id: 'electronics', title: 'Electronics' },
-                                { id: 'clothing', title: 'Clothing' },
-                                { id: 'books', title: 'Books' },
-                            ],
-                        },
-                    ],
+                body: {
+                    type: 'list',
+                    body: { text: 'Our Products:' },
+                    action: {
+                        button: 'View Products',
+                        sections: [
+                            {
+                                title: 'Categories',
+                                rows: [
+                                    { id: 'electronics', title: 'Electronics' },
+                                    { id: 'clothing', title: 'Clothing' },
+                                    { id: 'books', title: 'Books' },
+                                ],
+                            },
+                        ],
+                    },
                 },
             });
         },
@@ -389,7 +393,7 @@ export default async function handler(
             case 'image':
                 response = await whatsappClient.messages.image({
                     to,
-                    image: {
+                    body: {
                         link: content.url,
                         caption: content.caption,
                     },
@@ -399,16 +403,18 @@ export default async function handler(
             case 'button':
                 response = await whatsappClient.messages.interactive({
                     to,
-                    type: 'button',
-                    body: { text: content.text },
-                    action: {
-                        buttons: content.buttons.map((btn: any) => ({
-                            type: 'reply',
-                            reply: {
-                                id: btn.id,
-                                title: btn.title,
-                            },
-                        })),
+                    body: {
+                        type: 'button',
+                        body: { text: content.text },
+                        action: {
+                            buttons: content.buttons.map((btn: any) => ({
+                                type: 'reply',
+                                reply: {
+                                    id: btn.id,
+                                    title: btn.title,
+                                },
+                            })),
+                        },
                     },
                 });
                 break;
@@ -436,7 +442,7 @@ export default async function handler(
         console.error('Send message error:', error);
         res.status(500).json({
             error: 'Failed to send message',
-            details: error.response?.data || error.message,
+            details: error.error || error.message,
         });
     }
 }
@@ -910,6 +916,7 @@ export const getServerSideProps: GetServerSideProps<{
     messages: Message[];
 }> = async (context) => {
     // ...
+    return { props: { messages: [] } };
 };
 ```
 

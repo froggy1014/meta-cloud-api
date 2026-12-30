@@ -49,9 +49,9 @@ interface Order {
 async function sendOrderConfirmation(order: Order) {
     await client.messages.template({
         to: order.customerPhone,
-        template: {
+        body: {
             name: 'order_confirmation',
-            language: { code: LanguagesEnum.English_US },
+            language: { policy: 'deterministic', code: LanguagesEnum.English_US },
             components: [
                 {
                     type: ComponentTypesEnum.Body,
@@ -75,9 +75,9 @@ Notify customers when their order ships with tracking information.
 async function sendShippingUpdate(customerPhone: string, orderId: string, trackingUrl: string) {
     await client.messages.template({
         to: customerPhone,
-        template: {
+        body: {
             name: 'shipping_update',
-            language: { code: LanguagesEnum.English_US },
+            language: { policy: 'deterministic', code: LanguagesEnum.English_US },
             components: [
                 {
                     type: ComponentTypesEnum.Body,
@@ -101,7 +101,7 @@ async function sendDeliveryConfirmation(customerPhone: string, orderId: string, 
     if (photoUrl) {
         await client.messages.image({
             to: customerPhone,
-            image: {
+            body: {
                 link: photoUrl,
                 caption: `Your order ${orderId} has been delivered! Here is a photo of your package.`,
             },
@@ -110,15 +110,17 @@ async function sendDeliveryConfirmation(customerPhone: string, orderId: string, 
 
     await client.messages.interactive({
         to: customerPhone,
-        type: 'button',
         body: {
-            text: `Order ${orderId} has been delivered. How was your experience?`,
-        },
-        action: {
-            buttons: [
-                { type: 'reply', reply: { id: `rate_good_${orderId}`, title: 'Great!' } },
-                { type: 'reply', reply: { id: `rate_issue_${orderId}`, title: 'Had an issue' } },
-            ],
+            type: 'button',
+            body: {
+                text: `Order ${orderId} has been delivered. How was your experience?`,
+            },
+            action: {
+                buttons: [
+                    { type: 'reply', reply: { id: `rate_good_${orderId}`, title: 'Great!' } },
+                    { type: 'reply', reply: { id: `rate_issue_${orderId}`, title: 'Had an issue' } },
+                ],
+            },
         },
     });
 }
@@ -132,30 +134,32 @@ Let customers browse products through interactive list messages.
 async function sendProductCatalog(to: string) {
     await client.messages.interactive({
         to,
-        type: 'list',
-        header: { type: 'text', text: 'Our Products' },
         body: {
-            text: 'Browse our latest collection. Tap a product to learn more.',
-        },
-        action: {
-            button: 'View Products',
-            sections: [
-                {
-                    title: 'New Arrivals',
-                    rows: [
-                        { id: 'prod_wireless_earbuds', title: 'Wireless Earbuds', description: '$49.99 - Noise cancelling' },
-                        { id: 'prod_smart_watch', title: 'Smart Watch Pro', description: '$199.99 - Heart rate & GPS' },
-                        { id: 'prod_phone_case', title: 'Premium Phone Case', description: '$29.99 - Shock resistant' },
-                    ],
-                },
-                {
-                    title: 'Best Sellers',
-                    rows: [
-                        { id: 'prod_charger', title: 'Fast Charger 65W', description: '$34.99 - USB-C compatible' },
-                        { id: 'prod_backpack', title: 'Tech Backpack', description: '$79.99 - Laptop compartment' },
-                    ],
-                },
-            ],
+            type: 'list',
+            header: { type: 'text', text: 'Our Products' },
+            body: {
+                text: 'Browse our latest collection. Tap a product to learn more.',
+            },
+            action: {
+                button: 'View Products',
+                sections: [
+                    {
+                        title: 'New Arrivals',
+                        rows: [
+                            { id: 'prod_wireless_earbuds', title: 'Wireless Earbuds', description: '$49.99 - Noise cancelling' },
+                            { id: 'prod_smart_watch', title: 'Smart Watch Pro', description: '$199.99 - Heart rate & GPS' },
+                            { id: 'prod_phone_case', title: 'Premium Phone Case', description: '$29.99 - Shock resistant' },
+                        ],
+                    },
+                    {
+                        title: 'Best Sellers',
+                        rows: [
+                            { id: 'prod_charger', title: 'Fast Charger 65W', description: '$34.99 - USB-C compatible' },
+                            { id: 'prod_backpack', title: 'Tech Backpack', description: '$79.99 - Laptop compartment' },
+                        ],
+                    },
+                ],
+            },
         },
     });
 }
@@ -177,7 +181,7 @@ async function sendProductDetail(to: string, productId: string) {
 
     await client.messages.image({
         to,
-        image: {
+        body: {
             link: product.imageUrl,
             caption: `*${product.name}* - ${product.price}\n\n${product.description}`,
         },
@@ -185,13 +189,15 @@ async function sendProductDetail(to: string, productId: string) {
 
     await client.messages.interactive({
         to,
-        type: 'button',
-        body: { text: `Would you like to order ${product.name}?` },
-        action: {
-            buttons: [
-                { type: 'reply', reply: { id: `buy_${productId}`, title: 'Buy Now' } },
-                { type: 'reply', reply: { id: 'browse_more', title: 'Browse More' } },
-            ],
+        body: {
+            type: 'button',
+            body: { text: `Would you like to order ${product.name}?` },
+            action: {
+                buttons: [
+                    { type: 'reply', reply: { id: `buy_${productId}`, title: 'Buy Now' } },
+                    { type: 'reply', reply: { id: 'browse_more', title: 'Browse More' } },
+                ],
+            },
         },
     });
 }

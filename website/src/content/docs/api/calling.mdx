@@ -114,7 +114,7 @@ console.log('Calling disabled');
 await client.calling.updateCallingSettings({
     calling: {
         status: 'ENABLED',
-        call_icon_visibility: 'HIDDEN',
+        call_icon_visibility: 'DISABLE_ALL',
     },
 });
 ```
@@ -172,7 +172,7 @@ const settings = await client.calling.getCallingSettings({
     include_sip_credentials: true,
 });
 
-console.log('SIP credentials:', settings.sip_credentials);
+console.log('SIP servers:', settings.calling?.sip?.servers);
 ```
 
 ## Check Call Permissions
@@ -184,10 +184,12 @@ const permissions = await client.calling.getCallPermissions({
     userWaId: '15551234567',
 });
 
-if (permissions.can_call) {
+const canCall = permissions.actions?.find(a => a.action_name === 'start_call')?.can_perform_action;
+
+if (canCall) {
     console.log('User can receive calls');
 } else {
-    console.log('User cannot receive calls:', permissions.reason);
+    console.log('User cannot receive calls:', permissions.permission.status);
 }
 ```
 
@@ -200,7 +202,8 @@ async function checkBulkPermissions(phoneNumbers: string[]) {
             const permissions = await client.calling.getCallPermissions({
                 userWaId: number,
             });
-            return { number, canCall: permissions.can_call };
+            const startCall = permissions.actions?.find(a => a.action_name === 'start_call');
+            return { number, canCall: startCall?.can_perform_action ?? false };
         })
     );
 
@@ -258,8 +261,9 @@ async function makeCall(phoneNumber: string) {
             userWaId: phoneNumber,
         });
 
-        if (!permissions.can_call) {
-            throw new Error(`Cannot call user: ${permissions.reason}`);
+        const startCall = permissions.actions?.find(a => a.action_name === 'start_call');
+        if (!startCall?.can_perform_action) {
+            throw new Error(`Cannot call user: ${permissions.permission.status}`);
         }
 
         // Initiate call
@@ -343,7 +347,8 @@ class CallManager {
             userWaId: phoneNumber,
         });
 
-        if (!permissions.can_call) {
+        const startCall = permissions.actions?.find(a => a.action_name === 'start_call');
+        if (!startCall?.can_perform_action) {
             throw new Error('User cannot receive calls');
         }
 
@@ -420,35 +425,33 @@ class CallManager {
 Process call-related webhook events.
 
 ```typescript
-import { WebhookProcessor } from 'meta-cloud-api/webhook';
+import { WebhookProcessor } from 'meta-cloud-api';
 
 const webhook = new WebhookProcessor({
-    verifyToken: process.env.WEBHOOK_VERIFY_TOKEN!,
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFY_TOKEN!,
 });
 
-webhook.on('call', async (call, metadata) => {
-    console.log('Call event:', call);
+webhook.onCalls(async (whatsapp, { value }) => {
+    for (const call of value.calls) {
+        console.log('Call event:', call.event);
 
-    switch (call.status) {
-        case 'ringing':
-            console.log('Call is ringing');
-            // Auto-accept or route to agent
-            break;
+        switch (call.event) {
+            case 'connect':
+                console.log('Call connected');
+                // Auto-accept or route to agent, start call timer
+                break;
 
-        case 'connected':
-            console.log('Call connected');
-            // Start call timer
-            break;
+            case 'call_status':
+                console.log('Call status:', call.call_status); // 'ringing' | 'accepted'
+                break;
 
-        case 'ended':
-            console.log('Call ended');
-            // Log call duration, update records
-            break;
-
-        case 'failed':
-            console.log('Call failed:', call.reason);
-            // Handle failure, retry if needed
-            break;
+            case 'terminate':
+                console.log('Call ended:', call.status, call.duration);
+                // Log call duration, update records
+                break;
+        }
     }
 });
 ```
@@ -459,14 +462,8 @@ webhook.on('call', async (call, metadata) => {
 
 ```typescript
 {
-    calls: [
-        {
-            id: 'CALL_ID',
-            from_phone_number_id: '1234567890',
-            to: '15551234567',
-            status: 'initiated'
-        }
-    ]
+    messaging_product: 'whatsapp',
+    calls: [{ id: 'CALL_ID' }]
 }
 ```
 
@@ -474,8 +471,17 @@ webhook.on('call', async (call, metadata) => {
 
 ```typescript
 {
-    can_call: true,
-    reason: null // or reason if cannot call
+    messaging_product: 'whatsapp',
+    permission: {
+        status: 'temporary',
+        expiration_time: 1745343479
+    },
+    actions: [
+        {
+            action_name: 'start_call',
+            can_perform_action: true
+        }
+    ]
 }
 ```
 
@@ -486,10 +492,6 @@ webhook.on('call', async (call, metadata) => {
     calling: {
         status: 'ENABLED',
         call_icon_visibility: 'DEFAULT'
-    },
-    sip_credentials: {
-        username: 'sip_user',
-        password: 'sip_pass'
     }
 }
 ```
@@ -497,14 +499,16 @@ webhook.on('call', async (call, metadata) => {
 ## Error Handling
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
 try {
     await client.calling.initiateCall({
         to: '15551234567',
         session: { sdp_type: 'offer', sdp: 'v=0...' },
     });
 } catch (error) {
-    if (error.response) {
-        const { code, message } = error.response.data.error;
+    if (error instanceof WhatsAppApiError) {
+        const { code, message } = error.error;
 
         switch (code) {
             case 131053:
@@ -531,7 +535,11 @@ try {
        userWaId: phoneNumber,
    });
 
-   if (permissions.can_call) {
+   const canCall = permissions.actions?.some(
+       (action) => action.action_name === 'start_call' && action.can_perform_action,
+   );
+
+   if (canCall) {
        await client.calling.initiateCall({ to: phoneNumber, ... });
    }
    ```
@@ -636,7 +644,6 @@ a=rtpmap:8 PCMA/8000`;
 - [Phone Numbers API](/api/phone-numbers) - Manage phone numbers
 - [Webhooks](/webhooks/overview) - Handle call events
 - [Messages API](/api/messages) - Send messages
-- [SIP Integration Guide](/guides/sip-integration) - Detailed SIP setup
 
 ## Source Code
 

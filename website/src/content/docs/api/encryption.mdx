@@ -303,11 +303,13 @@ setInterval(rotateEncryptionKeys, 90 * 24 * 60 * 60 * 1000);
 ## Error Handling
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
 try {
     await client.encryption.setEncryptionPublicKey(publicKey);
 } catch (error) {
-    if (error.response) {
-        const { code, message } = error.response.data.error;
+    if (error instanceof WhatsAppApiError) {
+        const { code, message } = error.error;
 
         switch (code) {
             case 131031:
@@ -462,7 +464,7 @@ async function setEncryptionKey(publicKey: string, userId: string) {
 
 - [Flows API](/api/flows) - Create and manage Flows
 - [Webhooks](/webhooks/overview) - Handle Flow submissions
-- [Security Guide](/guides/security) - Comprehensive security practices
+- [Authentication](/core-concepts/authentication) - Tokens and webhook signatures
 - [Flow Builder](https://developers.facebook.com/docs/whatsapp/flows) - Official Flow documentation
 
 ## Source Code

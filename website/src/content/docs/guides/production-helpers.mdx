@@ -32,7 +32,7 @@ const lastInboundAt = await db.getLastInbound(to);
 if (canSendFreeformMessage(lastInboundAt)) {
     await client.messages.text({ to, body: 'Your order shipped!' });
 } else {
-    await client.messages.template({ to, body: { name: 'order_shipped', language: { code: 'en' } } });
+    await client.messages.template({ to, body: { name: 'order_shipped', language: { policy: 'deterministic', code: 'en' } } });
 }
 
 const { isOpen, expiresAt, remainingMs } = getCustomerServiceWindow(lastInboundAt);

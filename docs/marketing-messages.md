@@ -117,7 +117,7 @@ await client.marketingMessages.sendTemplateMessage({
   to: '15551234567',
   template: {
     name: 'promo_template',
-    language: { code: LanguagesEnum.English_US },
+    language: { policy: 'deterministic', code: LanguagesEnum.English_US },
   },
   message_activity_sharing: true,
 });
@@ -127,7 +127,7 @@ await client.marketingMessages.sendTemplateMessage({
   to: '15551234567',
   template: {
     name: 'promo_template',
-    language: { code: LanguagesEnum.English_US },
+    language: { policy: 'deterministic', code: LanguagesEnum.English_US },
   },
   bid_spec: { per_message_bid_multiplier: 0.5 },
 });
@@ -137,7 +137,7 @@ await client.marketingMessages.sendTemplateMessage({
   recipient: 'US.13491208655302741918',
   template: {
     name: 'promo_template',
-    language: { code: LanguagesEnum.English_US },
+    language: { policy: 'deterministic', code: LanguagesEnum.English_US },
   },
 });
 ```

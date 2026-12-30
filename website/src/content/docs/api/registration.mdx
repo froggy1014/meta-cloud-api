@@ -53,7 +53,7 @@ await client.registration.register('123456');
 // Register with data localization
 await client.registration.register(
     '123456',
-    DataLocalizationRegionEnum.Asia
+    DataLocalizationRegionEnum.SG
 );
 
 // Deregister phone number
@@ -79,10 +79,10 @@ console.log('Phone number registered successfully');
 ```typescript
 import { DataLocalizationRegionEnum } from 'meta-cloud-api/enums';
 
-// Register for Asia-Pacific region
+// Keep data at rest in Singapore
 await client.registration.register(
     '123456',
-    DataLocalizationRegionEnum.Asia
+    DataLocalizationRegionEnum.SG
 );
 ```
 
@@ -128,9 +128,9 @@ Available data storage regions:
 import { DataLocalizationRegionEnum } from 'meta-cloud-api/enums';
 
 // Available regions
-DataLocalizationRegionEnum.Asia          // Asia-Pacific
-DataLocalizationRegionEnum.Europe        // Europe
-DataLocalizationRegionEnum.LatinAmerica  // Latin America
+DataLocalizationRegionEnum.SG  // Singapore
+DataLocalizationRegionEnum.DE  // EU (Germany)
+DataLocalizationRegionEnum.BR  // Brazil
 ```
 
 ### When to Use Data Localization
@@ -139,19 +139,19 @@ DataLocalizationRegionEnum.LatinAmerica  // Latin America
 // India - requires Asia region
 await client.registration.register(
     '123456',
-    DataLocalizationRegionEnum.Asia
+    DataLocalizationRegionEnum.SG
 );
 
-// EU - requires Europe region
+// EU - keep data in Germany
 await client.registration.register(
     '123456',
-    DataLocalizationRegionEnum.Europe
+    DataLocalizationRegionEnum.DE
 );
 
-// Brazil - requires Latin America region
+// Brazil - keep data in Brazil
 await client.registration.register(
     '123456',
-    DataLocalizationRegionEnum.LatinAmerica
+    DataLocalizationRegionEnum.BR
 );
 ```
 
@@ -188,7 +188,7 @@ async function setupPhoneNumber(pin: string, region?: string) {
         const verificationCode = '123456'; // From user input
 
         console.log('Verifying code...');
-        await client.phoneNumbers.verifyCode(verificationCode);
+        await client.phoneNumbers.verifyCode({ code: verificationCode });
 
         // Step 4: Set up two-step verification
         console.log('Setting up two-step verification...');
@@ -202,7 +202,7 @@ async function setupPhoneNumber(pin: string, region?: string) {
 }
 
 // Usage
-await setupPhoneNumber('123456', 'ASIA');
+await setupPhoneNumber('123456', 'SG');
 ```
 
 ## Response Format
@@ -226,11 +226,13 @@ await setupPhoneNumber('123456', 'ASIA');
 ## Error Handling
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
 try {
     await client.registration.register('123456');
 } catch (error) {
-    if (error.response) {
-        const { code, message } = error.response.data.error;
+    if (error instanceof WhatsAppApiError) {
+        const { code, message } = error.error;
 
         switch (code) {
             case 133010:
@@ -255,7 +257,7 @@ try {
    ```typescript
    // ✅ Good - use environment variables or secrets manager
    const pin = process.env.WA_REGISTRATION_PIN;
-   await client.registration.register(pin);
+   await client.registration.register(pin!);
 
    // ❌ Bad - hardcoded PIN
    await client.registration.register('123456');
@@ -371,21 +373,21 @@ try {
 
 ### When is Data Localization Required?
 
-- **India**: Must use Asia region
-- **European Union**: Should use Europe region for GDPR compliance
-- **Brazil**: Should use Latin America region
+- **India**: Use `IN`
+- **European Union**: Use `DE` for GDPR compliance
+- **Brazil**: Use `BR`
 
 ### Checking Requirements
 
 ```typescript
 function getRequiredRegion(countryCode: string): DataLocalizationRegionEnum | undefined {
     const regionMap: Record<string, DataLocalizationRegionEnum> = {
-        'IN': DataLocalizationRegionEnum.Asia,        // India
-        'BR': DataLocalizationRegionEnum.LatinAmerica, // Brazil
+        'IN': DataLocalizationRegionEnum.IN,        // India
+        'BR': DataLocalizationRegionEnum.BR, // Brazil
         // Add EU countries
-        'DE': DataLocalizationRegionEnum.Europe,
-        'FR': DataLocalizationRegionEnum.Europe,
-        'IT': DataLocalizationRegionEnum.Europe,
+        'DE': DataLocalizationRegionEnum.DE,
+        'FR': DataLocalizationRegionEnum.DE,
+        'IT': DataLocalizationRegionEnum.DE,
         // ... other EU countries
     };
 
@@ -406,7 +408,7 @@ if (region) {
 - [Phone Numbers API](/api/phone-numbers) - Verify phone numbers
 - [Two-Step Verification](/api/two-step-verification) - Secure your number
 - [WABA API](/api/waba) - Manage business accounts
-- [Setup Guide](/guides/getting-started) - Complete setup process
+- [Quick Start](/getting-started/quick-start) - Send your first message
 
 ## Source Code
 

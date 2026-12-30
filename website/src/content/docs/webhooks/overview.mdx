@@ -197,14 +197,14 @@ import { WebhookProcessor } from 'meta-cloud-api';
 
 // 1. Create processor
 const processor = new WebhookProcessor({
-    accessToken: process.env.WHATSAPP_ACCESS_TOKEN,
-    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WHATSAPP_PHONE_NUMBER_ID),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN,
 });
 
 // 2. Register handlers
-processor.onText(async (whatsapp, message) => {
+processor.onText(async (whatsapp, { message }) => {
     console.log('Received text:', message.text.body);
     await whatsapp.messages.text({
         to: message.from,
@@ -236,7 +236,7 @@ Respond to webhook requests within 20 seconds to avoid timeouts.
 WhatsApp expects a 200 OK response quickly. For long-running operations:
 
 ```typescript
-processor.onText(async (whatsapp, message) => {
+processor.onText(async (whatsapp, { message }) => {
     // Acknowledge immediately
     setImmediate(async () => {
         // Process in background
@@ -263,7 +263,7 @@ The default store is in memory and only fits a single instance. See [Deduplicati
 Handle errors gracefully to avoid webhook delivery failures:
 
 ```typescript
-processor.onText(async (whatsapp, message) => {
+processor.onText(async (whatsapp, { message }) => {
     try {
         await processMessage(message);
     } catch (error) {
@@ -282,7 +282,7 @@ import pLimit from 'p-limit';
 
 const limit = pLimit(10); // Max 10 concurrent requests
 
-processor.onText(async (whatsapp, message) => {
+processor.onText(async (whatsapp, { message }) => {
     await limit(() => whatsapp.messages.text({
         to: message.from,
         body: 'Response',

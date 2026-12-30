@@ -24,12 +24,12 @@ pnpm add meta-cloud-api express
 ```typescript
 // server.ts
 import express from 'express';
-import { webhookHandler } from 'meta-cloud-api/webhook/express';
+import { expressWebhookHandler } from 'meta-cloud-api';
 
 const app = express();
 
 // Create webhook handler
-const whatsapp = webhookHandler({
+const whatsapp = expressWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -37,7 +37,7 @@ const whatsapp = webhookHandler({
 });
 
 // Register a text message handler
-whatsapp.processor.onText(async (client, message) => {
+whatsapp.processor.onText(async (client, { message }) => {
     console.log('Received:', message.text.body);
 
     await client.messages.text({
@@ -58,7 +58,7 @@ app.listen(PORT, () => {
 ```
 
 <Aside type="tip">
-The `webhookHandler` returns an object with `GET`, `POST`, `webhook`, and `processor` properties for flexible routing.
+The `expressWebhookHandler` returns an object with `GET`, `POST`, `webhook`, and `processor` properties for flexible routing.
 </Aside>
 
 ## Handler Registration Patterns
@@ -75,7 +75,7 @@ app.get('/webhook', GET);
 app.post('/webhook', express.json(), POST);
 
 // Register handlers on processor
-processor.onText(async (client, message) => {
+processor.onText(async (client, { message }) => {
     // Handle text messages
 });
 ```
@@ -89,7 +89,7 @@ const { webhook, processor } = whatsapp;
 app.use('/webhook', express.json());
 app.all('/webhook', webhook);
 
-processor.onText(async (client, message) => {
+processor.onText(async (client, { message }) => {
     // Handle text messages
 });
 ```
@@ -101,7 +101,7 @@ processor.onText(async (client, message) => {
 app.get('/webhook', whatsapp.GET);
 app.post('/webhook', express.json(), whatsapp.POST);
 
-whatsapp.processor.onText(async (client, message) => {
+whatsapp.processor.onText(async (client, { message }) => {
     // Handle text messages
 });
 ```
@@ -113,7 +113,7 @@ The SDK provides type-safe handlers for all message types:
 ### Text Messages
 
 ```typescript
-processor.onText(async (whatsapp, message) => {
+processor.onText(async (whatsapp, { message }) => {
     console.log(`From: ${message.from}`);
     console.log(`Text: ${message.text.body}`);
 
@@ -130,7 +130,7 @@ processor.onText(async (whatsapp, message) => {
 <TabItem label="Images">
 
 ```typescript
-processor.onImage(async (whatsapp, message) => {
+processor.onImage(async (whatsapp, { message }) => {
     const { id, mime_type, caption } = message.image;
 
     console.log(`Received image: ${id} (${mime_type})`);
@@ -139,7 +139,7 @@ processor.onImage(async (whatsapp, message) => {
     }
 
     // Download the image
-    const mediaUrl = await whatsapp.media.retrieveMediaUrl({ mediaId: id });
+    const mediaUrl = await whatsapp.media.getMediaById(id);
 
     await whatsapp.messages.text({
         to: message.from,
@@ -152,7 +152,7 @@ processor.onImage(async (whatsapp, message) => {
 <TabItem label="Videos">
 
 ```typescript
-processor.onVideo(async (whatsapp, message) => {
+processor.onVideo(async (whatsapp, { message }) => {
     const { id, mime_type } = message.video;
 
     await whatsapp.messages.text({
@@ -166,7 +166,7 @@ processor.onVideo(async (whatsapp, message) => {
 <TabItem label="Audio">
 
 ```typescript
-processor.onAudio(async (whatsapp, message) => {
+processor.onAudio(async (whatsapp, { message }) => {
     const { id, voice } = message.audio;
 
     const messageType = voice ? 'voice message' : 'audio file';
@@ -182,7 +182,7 @@ processor.onAudio(async (whatsapp, message) => {
 <TabItem label="Documents">
 
 ```typescript
-processor.onDocument(async (whatsapp, message) => {
+processor.onDocument(async (whatsapp, { message }) => {
     const { id, filename, mime_type } = message.document;
 
     console.log(`Received document: ${filename}`);
@@ -201,7 +201,7 @@ processor.onDocument(async (whatsapp, message) => {
 
 ```typescript
 // Handle button responses
-processor.onInteractive(async (whatsapp, message) => {
+processor.onInteractive(async (whatsapp, { message }) => {
     const { interactive } = message;
 
     if (interactive.type === 'button_reply') {
@@ -235,7 +235,7 @@ processor.onInteractive(async (whatsapp, message) => {
 ### Location Messages
 
 ```typescript
-processor.onLocation(async (whatsapp, message) => {
+processor.onLocation(async (whatsapp, { message }) => {
     const { latitude, longitude, name, address } = message.location;
 
     console.log(`Location: ${latitude}, ${longitude}`);
@@ -251,7 +251,7 @@ processor.onLocation(async (whatsapp, message) => {
 ### Contact Messages
 
 ```typescript
-processor.onContacts(async (whatsapp, message) => {
+processor.onContacts(async (whatsapp, { message }) => {
     const contacts = message.contacts;
 
     for (const contact of contacts) {
@@ -274,7 +274,7 @@ processor.onContacts(async (whatsapp, message) => {
 ### Reaction Messages
 
 ```typescript
-processor.onReaction(async (whatsapp, message) => {
+processor.onReaction(async (whatsapp, { message }) => {
     const { message_id, emoji } = message.reaction;
 
     if (emoji) {
@@ -290,7 +290,7 @@ processor.onReaction(async (whatsapp, message) => {
 Track message delivery status:
 
 ```typescript
-processor.onStatus(async (whatsapp, status) => {
+processor.onStatus(async (whatsapp, { status }) => {
     console.log(`Message ${status.id}: ${status.status}`);
 
     switch (status.status) {
@@ -317,12 +317,12 @@ Handle non-message webhook events:
 ### Account Updates
 
 ```typescript
-processor.onAccountUpdate(async (whatsapp, update) => {
-    console.log('Account updated:', update);
+processor.onAccountUpdate(async (whatsapp, { wabaId, value }) => {
+    console.log('Account updated:', value.event);
 
     // Handle account changes
-    if (update.account) {
-        console.log('Account ID:', update.account.id);
+    if (value.waba_info) {
+        console.log('Account ID:', value.waba_info.waba_id, wabaId);
     }
 });
 ```
@@ -330,10 +330,10 @@ processor.onAccountUpdate(async (whatsapp, update) => {
 ### Template Updates
 
 ```typescript
-processor.onMessageTemplateStatusUpdate(async (whatsapp, update) => {
-    console.log('Template status:', update);
+processor.onMessageTemplateStatusUpdate(async (whatsapp, { value }) => {
+    console.log('Template status:', value);
 
-    const { event, message_template_id, message_template_name, reason } = update;
+    const { event, message_template_id, message_template_name, reason } = value;
 
     if (event === 'APPROVED') {
         console.log(`Template ${message_template_name} was approved!`);
@@ -346,10 +346,10 @@ processor.onMessageTemplateStatusUpdate(async (whatsapp, update) => {
 ### Phone Number Quality
 
 ```typescript
-processor.onPhoneNumberQualityUpdate(async (whatsapp, update) => {
-    console.log('Quality rating:', update);
+processor.onPhoneNumberQualityUpdate(async (whatsapp, { value }) => {
+    console.log('Quality rating:', value);
 
-    const { current_limit, event } = update;
+    const { current_limit, event } = value;
 
     if (event === 'FLAGGED') {
         console.warn('Phone number flagged! Current limit:', current_limit);
@@ -365,13 +365,13 @@ Here's a full-featured Express webhook server:
 // server.ts
 import 'dotenv/config';
 import express from 'express';
-import { webhookHandler } from 'meta-cloud-api/webhook/express';
+import { expressWebhookHandler } from 'meta-cloud-api';
 import { MessageTypesEnum } from 'meta-cloud-api/enums';
 
 const app = express();
 
 // Configuration
-const whatsapp = webhookHandler({
+const whatsapp = expressWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -379,7 +379,7 @@ const whatsapp = webhookHandler({
 });
 
 // Text message handler
-whatsapp.processor.onText(async (client, message) => {
+whatsapp.processor.onText(async (client, { message }) => {
     const text = message.text.body.toLowerCase();
 
     // Mark as read
@@ -392,13 +392,15 @@ whatsapp.processor.onText(async (client, message) => {
     if (text === 'menu') {
         await client.messages.interactive({
             to: message.from,
-            type: 'button',
-            body: { text: 'Choose an option:' },
-            action: {
-                buttons: [
-                    { type: 'reply', reply: { id: 'help', title: 'Help' } },
-                    { type: 'reply', reply: { id: 'about', title: 'About' } },
-                ],
+            body: {
+                type: 'button',
+                body: { text: 'Choose an option:' },
+                action: {
+                    buttons: [
+                        { type: 'reply', reply: { id: 'help', title: 'Help' } },
+                        { type: 'reply', reply: { id: 'about', title: 'About' } },
+                    ],
+                },
             },
         });
         return;
@@ -412,7 +414,7 @@ whatsapp.processor.onText(async (client, message) => {
 });
 
 // Interactive message handler
-whatsapp.processor.onInteractive(async (client, message) => {
+whatsapp.processor.onInteractive(async (client, { message }) => {
     if (message.interactive.type === 'button_reply') {
         const buttonId = message.interactive.button_reply.id;
 
@@ -431,7 +433,7 @@ whatsapp.processor.onInteractive(async (client, message) => {
 });
 
 // Image handler
-whatsapp.processor.onImage(async (client, message) => {
+whatsapp.processor.onImage(async (client, { message }) => {
     await client.messages.text({
         to: message.from,
         body: 'Thanks for the image!',
@@ -439,7 +441,7 @@ whatsapp.processor.onImage(async (client, message) => {
 });
 
 // Status handler
-whatsapp.processor.onStatus(async (client, status) => {
+whatsapp.processor.onStatus(async (client, { status }) => {
     console.log(`[${status.timestamp}] ${status.id}: ${status.status}`);
 });
 
@@ -466,7 +468,7 @@ Handle errors gracefully:
 
 ```typescript
 // Global error handler
-processor.onText(async (whatsapp, message) => {
+processor.onText(async (whatsapp, { message }) => {
     try {
         await processMessage(message);
     } catch (error) {
@@ -555,7 +557,7 @@ PORT=3000
 For long-running operations, process in the background:
 
 ```typescript
-processor.onText(async (whatsapp, message) => {
+processor.onText(async (whatsapp, { message }) => {
     // Acknowledge immediately
     setImmediate(async () => {
         await performLongOperation(message);
@@ -587,7 +589,7 @@ import morgan from 'morgan';
 
 app.use(morgan('combined'));
 
-processor.onText(async (whatsapp, message) => {
+processor.onText(async (whatsapp, { message }) => {
     console.log('[TEXT]', {
         from: message.from,
         text: message.text.body,
@@ -598,12 +600,12 @@ processor.onText(async (whatsapp, message) => {
 
 ## Singleton Caching
 
-The webhook handler factory uses singleton caching per `phoneNumberId`. Calling `webhookHandler()` (or `expressWebhookHandler()`) multiple times with the same config returns the same instance. This prevents duplicate handler registration during HMR re-evaluation in development frameworks like Next.js or Vite.
+The webhook handler factory uses singleton caching per `phoneNumberId`. Calling `expressWebhookHandler()` multiple times with the same config returns the same instance. This prevents duplicate handler registration during HMR re-evaluation in development frameworks like Next.js or Vite.
 
 ```typescript
 // Both calls return the same instance
-const handler1 = webhookHandler({ phoneNumberId: 123, /* ... */ });
-const handler2 = webhookHandler({ phoneNumberId: 123, /* ... */ });
+const handler1 = expressWebhookHandler({ accessToken, phoneNumberId: 123, /* ... */ });
+const handler2 = expressWebhookHandler({ accessToken, phoneNumberId: 123, /* ... */ });
 // handler1 === handler2 ✓
 ```
 
@@ -612,14 +614,14 @@ const handler2 = webhookHandler({ phoneNumberId: 123, /* ... */ });
 Use `destroy()` to clear the cache and remove all handlers. This is useful in tests or when you need to reinitialize:
 
 ```typescript
-const whatsapp = webhookHandler({ /* ... */ });
+const whatsapp = expressWebhookHandler({ accessToken /* , ... */ });
 
 // Register handlers
-whatsapp.processor.onText(async (client, message) => { /* ... */ });
+whatsapp.processor.onText(async (client, { message }) => { /* ... */ });
 
 // Later: clean up
 whatsapp.destroy();
-// Next call to webhookHandler() creates a fresh instance
+// Next call to expressWebhookHandler() creates a fresh instance
 ```
 
 ## Deployment

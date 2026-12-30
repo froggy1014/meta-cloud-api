@@ -73,35 +73,25 @@ Create a utility to parse and classify errors:
 
 ```typescript
 // lib/errors/parser.ts
-import type { AxiosError } from 'axios';
+import { WhatsAppApiError, WhatsAppNetworkError } from 'meta-cloud-api';
 
 export function parseWhatsAppError(error: any): WhatsAppError {
-    // Handle Axios errors
-    if (error.response) {
-        const { data, status } = error.response;
-        const apiError = data?.error;
-
-        if (!apiError) {
-            return {
-                category: ErrorCategory.ServerError,
-                code: status,
-                message: 'Unknown server error',
-                retryable: status >= 500,
-            };
-        }
+    // Errors returned by the Graph API
+    if (error instanceof WhatsAppApiError) {
+        const { code, error_subcode, message, fbtrace_id } = error.error;
 
         return {
-            category: categorizeError(apiError.code, apiError.error_subcode),
-            code: apiError.code,
-            subcode: apiError.error_subcode,
-            message: apiError.message,
-            retryable: isRetryable(apiError.code, apiError.error_subcode),
-            fbtrace_id: apiError.fbtrace_id,
+            category: categorizeError(code, error_subcode),
+            code,
+            subcode: error_subcode,
+            message,
+            retryable: isRetryable(code, error_subcode),
+            fbtrace_id,
         };
     }
 
     // Handle network errors
-    if (error.request) {
+    if (error instanceof WhatsAppNetworkError) {
         return {
             category: ErrorCategory.NetworkError,
             code: 0,
@@ -577,7 +567,7 @@ export function initializeErrorTracking() {
     }
 }
 
-export function trackError(error: Error, context?: Record<string, any>) {
+export function trackError(error: unknown, context?: Record<string, any>) {
     // Log to console
     logger.error('Error occurred', error, context);
 
@@ -713,15 +703,16 @@ export function formatErrorResponse(error: any) {
 
 ```typescript
 // lib/webhook/error-handler.ts
-import type { WebhookMessage, WhatsApp } from 'meta-cloud-api';
+import type { WhatsApp, ProcessedMessage } from 'meta-cloud-api';
 
 export async function safeHandleWebhook(
-    handler: (whatsapp: WhatsApp, message: WebhookMessage) => Promise<void>,
+    handler: (whatsapp: WhatsApp, processed: ProcessedMessage) => Promise<void>,
     whatsapp: WhatsApp,
-    message: WebhookMessage
+    processed: ProcessedMessage
 ) {
+    const { message } = processed;
     try {
-        await handler(whatsapp, message);
+        await handler(whatsapp, processed);
     } catch (error) {
         logger.error('Webhook handler failed', error as Error, {
             messageId: message.id,
@@ -894,7 +885,7 @@ export class ResilientWhatsAppClient {
             'sendImage',
             () => whatsappClient.messages.image({
                 to,
-                image: { link: imageUrl, caption },
+                body: { link: imageUrl, caption },
             }),
             { to, imageUrl }
         );

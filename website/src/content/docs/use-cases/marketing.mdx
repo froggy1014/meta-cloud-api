@@ -38,11 +38,13 @@ const client = new WhatsApp({
 Before sending campaigns, create and submit a template for approval.
 
 ```typescript
+import { CategoryEnum, LanguagesEnum } from 'meta-cloud-api';
+
 async function createCampaignTemplate() {
     const result = await client.templates.createTemplate({
         name: 'seasonal_promo',
-        category: 'MARKETING',
-        language: 'en_US',
+        category: CategoryEnum.Marketing,
+        language: LanguagesEnum.English_US,
         components: [
             {
                 type: 'HEADER',
@@ -115,14 +117,15 @@ async function sendCampaign(campaign: Campaign): Promise<CampaignResult> {
         try {
             await client.messages.template({
                 to: subscriber.phone,
-                template: {
+                body: {
                     name: campaign.templateName,
-                    language: { code: LanguagesEnum.English_US },
+                    language: { policy: 'deterministic', code: LanguagesEnum.English_US },
                     components: [
                         {
                             type: ComponentTypesEnum.Header,
                             parameters: [
-                                { type: 'image', image: { link: campaign.imageUrl } },
+                                // Cast: the SDK type does not model the nested media object yet.
+                                { type: ParametersTypesEnum.Image, image: { link: campaign.imageUrl } } as any,
                             ],
                         },
                         {

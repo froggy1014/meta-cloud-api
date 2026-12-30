@@ -164,11 +164,13 @@ function generateSecurePIN(): string {
 ## Error Handling
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
 try {
     await client.twoStepVerification.setTwoStepVerificationCode('123456');
 } catch (error) {
-    if (error.response) {
-        const { code, message } = error.response.data.error;
+    if (error instanceof WhatsAppApiError) {
+        const { code, message } = error.error;
 
         switch (code) {
             case 133016:
@@ -423,7 +425,7 @@ async function troubleshootPIN(pin: string) {
 
    // ✅ Good
    const pin = process.env.WA_2SV_PIN;
-   await client.twoStepVerification.setTwoStepVerificationCode(pin);
+   await client.twoStepVerification.setTwoStepVerificationCode(pin!);
    ```
 
 2. **Use Environment Variables or Secrets Manager**
@@ -454,7 +456,7 @@ async function troubleshootPIN(pin: string) {
 
 - [Registration API](/api/registration) - Register phone numbers
 - [Phone Numbers API](/api/phone-numbers) - Verify phone numbers
-- [Security Best Practices](/guides/security) - Comprehensive security guide
+- [Authentication](/core-concepts/authentication) - Tokens and webhook signatures
 - [WABA API](/api/waba) - Manage business accounts
 
 ## Source Code

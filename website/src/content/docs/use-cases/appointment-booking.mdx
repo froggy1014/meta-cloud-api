@@ -41,29 +41,31 @@ When a customer initiates a booking, present the service menu.
 async function sendServiceMenu(to: string) {
     await client.messages.interactive({
         to,
-        type: 'list',
-        header: { type: 'text', text: 'Book an Appointment' },
         body: {
-            text: 'Select the service you would like to book. We will then show you available dates and times.',
-        },
-        action: {
-            button: 'View Services',
-            sections: [
-                {
-                    title: 'Consultations',
-                    rows: [
-                        { id: 'svc_general', title: 'General Consultation', description: '30 min - $50' },
-                        { id: 'svc_followup', title: 'Follow-Up Visit', description: '15 min - $30' },
-                    ],
-                },
-                {
-                    title: 'Specialized',
-                    rows: [
-                        { id: 'svc_specialist', title: 'Specialist Consultation', description: '45 min - $100' },
-                        { id: 'svc_assessment', title: 'Full Assessment', description: '60 min - $150' },
-                    ],
-                },
-            ],
+            type: 'list',
+            header: { type: 'text', text: 'Book an Appointment' },
+            body: {
+                text: 'Select the service you would like to book. We will then show you available dates and times.',
+            },
+            action: {
+                button: 'View Services',
+                sections: [
+                    {
+                        title: 'Consultations',
+                        rows: [
+                            { id: 'svc_general', title: 'General Consultation', description: '30 min - $50' },
+                            { id: 'svc_followup', title: 'Follow-Up Visit', description: '15 min - $30' },
+                        ],
+                    },
+                    {
+                        title: 'Specialized',
+                        rows: [
+                            { id: 'svc_specialist', title: 'Specialist Consultation', description: '45 min - $100' },
+                            { id: 'svc_assessment', title: 'Full Assessment', description: '60 min - $150' },
+                        ],
+                    },
+                ],
+            },
         },
     });
 }
@@ -98,18 +100,20 @@ async function sendTimeSlots(to: string, serviceId: string) {
 
     await client.messages.interactive({
         to,
-        type: 'list',
         body: {
-            text: 'Choose your preferred date and time from the available slots below.',
-        },
-        action: {
-            button: 'View Times',
-            sections: [
-                {
-                    title: 'Available Slots',
-                    rows: slots.slice(0, 10), // WhatsApp allows up to 10 rows per section
-                },
-            ],
+            type: 'list',
+            body: {
+                text: 'Choose your preferred date and time from the available slots below.',
+            },
+            action: {
+                button: 'View Times',
+                sections: [
+                    {
+                        title: 'Available Slots',
+                        rows: slots.slice(0, 10), // WhatsApp allows up to 10 rows per section
+                    },
+                ],
+            },
         },
     });
 }
@@ -132,9 +136,9 @@ interface Appointment {
 async function confirmBooking(appointment: Appointment) {
     await client.messages.template({
         to: appointment.customerPhone,
-        template: {
+        body: {
             name: 'appointment_confirmation',
-            language: { code: LanguagesEnum.English_US },
+            language: { policy: 'deterministic', code: LanguagesEnum.English_US },
             components: [
                 {
                     type: ComponentTypesEnum.Body,
@@ -152,13 +156,15 @@ async function confirmBooking(appointment: Appointment) {
     // Follow up with reschedule/cancel options
     await client.messages.interactive({
         to: appointment.customerPhone,
-        type: 'button',
-        body: { text: 'Need to make changes to your appointment?' },
-        action: {
-            buttons: [
-                { type: 'reply', reply: { id: `reschedule_${appointment.id}`, title: 'Reschedule' } },
-                { type: 'reply', reply: { id: `cancel_${appointment.id}`, title: 'Cancel' } },
-            ],
+        body: {
+            type: 'button',
+            body: { text: 'Need to make changes to your appointment?' },
+            action: {
+                buttons: [
+                    { type: 'reply', reply: { id: `reschedule_${appointment.id}`, title: 'Reschedule' } },
+                    { type: 'reply', reply: { id: `cancel_${appointment.id}`, title: 'Cancel' } },
+                ],
+            },
         },
     });
 }
@@ -174,9 +180,9 @@ async function sendReminder(appointment: Appointment, hoursUntil: number) {
 
     await client.messages.template({
         to: appointment.customerPhone,
-        template: {
+        body: {
             name: 'appointment_reminder',
-            language: { code: LanguagesEnum.English_US },
+            language: { policy: 'deterministic', code: LanguagesEnum.English_US },
             components: [
                 {
                     type: ComponentTypesEnum.Body,

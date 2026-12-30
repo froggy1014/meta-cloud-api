@@ -47,9 +47,9 @@ const client = new WhatsApp({
 
 // Each property is a fully initialized API module
 await client.messages.text({ to: '15551234567', body: 'Hello!' });
-await client.media.upload({ file: './image.jpg' });
-await client.templates.list();
-await client.businessProfile.get(['about', 'description']);
+await client.media.uploadMedia(new Blob([imageBytes], { type: 'image/jpeg' }));
+await client.templates.getTemplates();
+await client.businessProfile.getBusinessProfile(['about', 'description']);
 ```
 
 Under the hood, the constructor creates a shared `Requester` instance and passes it along with the resolved configuration to every API module:
@@ -60,17 +60,19 @@ class WhatsApp {
     messages: MessageApi;
     media: MediaApi;
     // ... 15 more modules
+    private config: WabaConfigType;
+    private requester: Requester;
 
     constructor(config?: WhatsAppConfig) {
         this.config = importConfig(config);
 
         // Single HTTP client shared across all modules
         this.requester = new Requester(
-            this.config.apiVersion,
-            this.config.phoneNumberId,
-            this.config.accessToken,
-            this.config.businessAcctId,
-            this.getUserAgent(),
+            this.config[WabaConfigEnum.APIVersion],
+            this.config[WabaConfigEnum.PhoneNumberId],
+            this.config[WabaConfigEnum.AccessToken],
+            this.config[WabaConfigEnum.BusinessAcctId],
+            getUserAgent(),
         );
 
         // Each module receives config + requester
@@ -109,12 +111,20 @@ export class BaseAPI {
 Each API module then builds on this foundation. For example, a simplified `MessageApi` would look like:
 
 ```typescript
+// Inside the SDK (src/api/messages/MessageApi.ts)
+// BaseAPI is internal to the SDK; its shape is:
+declare class BaseAPI {
+    protected config: Record<string, any>;
+    protected sendJson<T>(...args: unknown[]): Promise<T>;
+}
+import { HttpMethodsEnum, WabaConfigEnum } from '../../types/enums';
+
 class MessageApi extends BaseAPI {
     async text(params: { to: string; body: string }) {
         return this.sendJson(
             HttpMethodsEnum.Post,
-            `/${this.config.phoneNumberId}/messages`,
-            this.config.requestTimeout,
+            `/${this.config[WabaConfigEnum.PhoneNumberId]}/messages`,
+            this.config[WabaConfigEnum.RequestTimeout],
             {
                 messaging_product: 'whatsapp',
                 to: params.to,

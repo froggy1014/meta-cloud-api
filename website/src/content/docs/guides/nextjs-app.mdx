@@ -109,7 +109,7 @@ export type WhatsAppClient = typeof whatsappClient;
 ### Webhook API Route (`app/api/webhook/route.ts`)
 
 ```typescript
-import { webhookHandler } from 'meta-cloud-api/webhook/nextjs-app';
+import { nextjsAppWebhookHandler } from 'meta-cloud-api';
 import {
     handleTextMessage,
     handleImageMessage,
@@ -125,7 +125,7 @@ const whatsappConfig = {
 };
 
 // Create webhook handler
-const Whatsapp = webhookHandler(whatsappConfig);
+const Whatsapp = nextjsAppWebhookHandler(whatsappConfig);
 
 // Register message handlers
 Whatsapp.processor.onText(handleTextMessage);
@@ -141,12 +141,12 @@ export const { GET, POST } = Whatsapp.webhook;
 #### Text Handler (`lib/whatsapp/handlers/text.ts`)
 
 ```typescript
-import type { WebhookMessage, WhatsApp } from 'meta-cloud-api';
+import type { WhatsApp, TextProcessedMessage } from 'meta-cloud-api';
 import { prisma } from '@/lib/db/prisma';
 
 export async function handleTextMessage(
     whatsapp: WhatsApp,
-    message: WebhookMessage
+    { message }: TextProcessedMessage
 ) {
     console.log(`📨 Text from ${message.from}: ${message.text?.body}`);
 
@@ -172,7 +172,7 @@ export async function handleTextMessage(
             await whatsapp.messages.text({
                 to: message.from,
                 body: response,
-                context: { message_id: message.id },
+                replyMessageId: message.id,
             });
         }
 
@@ -203,12 +203,12 @@ function processCommand(text: string): string | null {
 #### Interactive Handler (`lib/whatsapp/handlers/interactive.ts`)
 
 ```typescript
-import type { WebhookMessage, WhatsApp } from 'meta-cloud-api';
+import type { WhatsApp, InteractiveProcessedMessage } from 'meta-cloud-api';
 import { prisma } from '@/lib/db/prisma';
 
 export async function handleInteractiveMessage(
     whatsapp: WhatsApp,
-    message: WebhookMessage
+    { message }: InteractiveProcessedMessage
 ) {
     const interactive = message.interactive;
     if (!interactive) return;
@@ -287,27 +287,29 @@ async function handleListReply(whatsapp: WhatsApp, to: string, listId: string) {
 async function sendProductList(whatsapp: WhatsApp, to: string) {
     await whatsapp.messages.interactive({
         to,
-        type: 'list',
-        body: { text: 'Choose a product:' },
-        action: {
-            button: 'View Products',
-            sections: [
-                {
-                    title: 'Popular Products',
-                    rows: [
-                        {
-                            id: 'product_1',
-                            title: 'Product 1',
-                            description: 'Description here',
-                        },
-                        {
-                            id: 'product_2',
-                            title: 'Product 2',
-                            description: 'Description here',
-                        },
-                    ],
-                },
-            ],
+        body: {
+            type: 'list',
+            body: { text: 'Choose a product:' },
+            action: {
+                button: 'View Products',
+                sections: [
+                    {
+                        title: 'Popular Products',
+                        rows: [
+                            {
+                                id: 'product_1',
+                                title: 'Product 1',
+                                description: 'Description here',
+                            },
+                            {
+                                id: 'product_2',
+                                title: 'Product 2',
+                                description: 'Description here',
+                            },
+                        ],
+                    },
+                ],
+            },
         },
     });
 }
@@ -377,7 +379,7 @@ export async function sendTextMessage(
         console.error('Send text error:', error);
         return {
             success: false,
-            error: error.response?.data?.error?.message || error.message,
+            error: error.message,
         };
     }
 }
@@ -391,7 +393,7 @@ export async function sendImageMessage(
     try {
         const response = await whatsappClient.messages.image({
             to,
-            image: {
+            body: {
                 link: imageUrl,
                 caption,
             },
@@ -416,7 +418,7 @@ export async function sendImageMessage(
         console.error('Send image error:', error);
         return {
             success: false,
-            error: error.response?.data?.error?.message || error.message,
+            error: error.message,
         };
     }
 }
@@ -430,16 +432,18 @@ export async function sendButtonMessage(
     try {
         const response = await whatsappClient.messages.interactive({
             to,
-            type: 'button',
-            body: { text },
-            action: {
-                buttons: buttons.map(btn => ({
-                    type: 'reply',
-                    reply: {
-                        id: btn.id,
-                        title: btn.title,
-                    },
-                })),
+            body: {
+                type: 'button',
+                body: { text },
+                action: {
+                    buttons: buttons.map(btn => ({
+                        type: 'reply',
+                        reply: {
+                            id: btn.id,
+                            title: btn.title,
+                        },
+                    })),
+                },
             },
         });
 
@@ -462,7 +466,7 @@ export async function sendButtonMessage(
         console.error('Send button error:', error);
         return {
             success: false,
-            error: error.response?.data?.error?.message || error.message,
+            error: error.message,
         };
     }
 }

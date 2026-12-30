@@ -29,8 +29,10 @@ await client.messages.text({ to: '15551234567', body: 'Hello!' });
 // Send a template message
 await client.messages.template({
     to: '15551234567',
-    name: 'hello_world',
-    language: { code: 'en_US' },
+    body: {
+        name: 'hello_world',
+        language: { code: 'en_US' },
+    },nistic', code: 'en_US' },
 });
 ```
 

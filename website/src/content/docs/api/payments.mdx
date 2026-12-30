@@ -69,7 +69,7 @@ const configs = await client.payments.listPaymentConfigurations('WABA_ID');
 await client.payments.createPaymentConfiguration('WABA_ID', {
     configuration_name: 'primary_upi',
     provider_name: 'upi_vpa',
-    upi_vpa: 'business@paytm',
+    merchant_vpa: 'business@paytm',
 });
 
 // Generate OAuth link for gateway
@@ -91,7 +91,7 @@ Retrieve all payment configurations for your WABA.
 ```typescript
 const configs = await client.payments.listPaymentConfigurations('WABA_ID');
 
-configs.data.forEach(config => {
+configs.data.flatMap(d => d.payment_configurations).forEach(config => {
     console.log(`${config.configuration_name}: ${config.provider_name}`);
 });
 ```
@@ -110,7 +110,7 @@ console.log(config);
 // {
 //     configuration_name: 'primary_upi',
 //     provider_name: 'upi_vpa',
-//     upi_vpa: 'business@paytm',
+//     merchant_vpa: 'business@paytm',
 //     status: 'ACTIVE'
 // }
 ```
@@ -125,7 +125,7 @@ Set up a new payment provider configuration.
 await client.payments.createPaymentConfiguration('WABA_ID', {
     configuration_name: 'primary_upi',
     provider_name: 'upi_vpa',
-    upi_vpa: 'yourbusiness@upi',
+    merchant_vpa: 'yourbusiness@upi',
 });
 
 console.log('UPI VPA configured');
@@ -182,7 +182,7 @@ Modify existing payment configuration settings.
 
 ```typescript
 await client.payments.updatePaymentConfiguration('WABA_ID', 'primary_upi', {
-    upi_vpa: 'newbusiness@upi',
+    merchant_vpa: 'newbusiness@upi',
 });
 
 console.log('Payment configuration updated');
@@ -228,7 +228,7 @@ app.get('/oauth-callback', async (req, res) => {
         state as string
     );
 
-    if (config.status === 'ACTIVE') {
+    if (config.data[0]?.payment_configurations[0]?.status === 'Active') {
         res.send('Payment configuration authorized successfully!');
     } else {
         res.send('Please contact support if issues persist.');
@@ -253,7 +253,9 @@ console.log('Payment configuration deleted');
 Example of complete payment configuration process:
 
 ```typescript
-async function setupPayments(wabaId: string, provider: string) {
+import type { PaymentConfigurationProvider } from 'meta-cloud-api';
+
+async function setupPayments(wabaId: string, provider: PaymentConfigurationProvider) {
     console.log(`Setting up ${provider} payment configuration...`);
 
     if (provider === 'upi_vpa') {
@@ -261,7 +263,7 @@ async function setupPayments(wabaId: string, provider: string) {
         await client.payments.createPaymentConfiguration(wabaId, {
             configuration_name: 'upi_primary',
             provider_name: 'upi_vpa',
-            upi_vpa: process.env.UPI_VPA!,
+            merchant_vpa: process.env.UPI_VPA!,
         });
 
         console.log('UPI VPA configured successfully');
@@ -301,7 +303,7 @@ async function setupMultiplePaymentMethods(wabaId: string) {
     await client.payments.createPaymentConfiguration(wabaId, {
         configuration_name: 'primary_upi',
         provider_name: 'upi_vpa',
-        upi_vpa: 'business@paytm',
+        merchant_vpa: 'business@paytm',
     });
 
     // Backup: Razorpay (for card payments)
@@ -321,7 +323,7 @@ async function setupMultiplePaymentMethods(wabaId: string) {
 
     // List all configurations
     const allConfigs = await client.payments.listPaymentConfigurations(wabaId);
-    console.log('Configured payment methods:', allConfigs.data.length);
+    console.log('Configured payment methods:', allConfigs.data.flatMap(d => d.payment_configurations).length);
 }
 ```
 
@@ -333,15 +335,18 @@ async function setupMultiplePaymentMethods(wabaId: string) {
 {
     data: [
         {
-            configuration_name: 'primary_upi',
-            provider_name: 'upi_vpa',
-            upi_vpa: 'business@paytm',
-            status: 'ACTIVE'
-        },
-        {
-            configuration_name: 'razorpay_primary',
-            provider_name: 'razorpay',
-            status: 'PENDING_AUTHORIZATION'
+            payment_configurations: [
+                {
+                    configuration_name: 'primary_upi',
+                    provider_name: 'upi_vpa',
+                    status: 'Active'
+                },
+                {
+                    configuration_name: 'razorpay_primary',
+                    provider_name: 'razorpay',
+                    status: 'Needs_Connecting'
+                }
+            ]
         }
     ]
 }
@@ -351,10 +356,17 @@ async function setupMultiplePaymentMethods(wabaId: string) {
 
 ```typescript
 {
-    configuration_name: 'primary_upi',
-    provider_name: 'upi_vpa',
-    upi_vpa: 'business@paytm',
-    status: 'ACTIVE'
+    data: [
+        {
+            payment_configurations: [
+                {
+                    configuration_name: 'primary_upi',
+                    provider_name: 'upi_vpa',
+                    status: 'Active'
+                }
+            ]
+        }
+    ]
 }
 ```
 
@@ -363,13 +375,15 @@ async function setupMultiplePaymentMethods(wabaId: string) {
 ```typescript
 {
     oauth_url: 'https://razorpay.com/oauth/authorize?...',
-    configuration_name: 'razorpay_primary'
+    expiration: 1754000000
 }
 ```
 
 ## Error Handling
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
 try {
     await client.payments.createPaymentConfiguration('WABA_ID', {
         configuration_name: 'test_config',
@@ -377,8 +391,8 @@ try {
         redirect_url: 'https://example.com/callback',
     });
 } catch (error) {
-    if (error.response) {
-        const { code, message } = error.response.data.error;
+    if (error instanceof WhatsAppApiError) {
+        const { code, message } = error.error;
 
         switch (code) {
             case 100:
@@ -418,7 +432,7 @@ try {
    async function validateAndCreate(wabaId: string, config: any) {
        // Check if name already exists
        const existing = await client.payments.listPaymentConfigurations(wabaId);
-       const nameExists = existing.data.some(
+       const nameExists = existing.data.flatMap(d => d.payment_configurations).some(
            c => c.configuration_name === config.configuration_name
        );
 
@@ -460,14 +474,14 @@ try {
    async function ensureBackupPaymentMethod(wabaId: string) {
        const configs = await client.payments.listPaymentConfigurations(wabaId);
 
-       if (configs.data.length < 2) {
+       if (configs.data.flatMap(d => d.payment_configurations).length < 2) {
            console.warn('Only one payment method configured - consider adding backup');
 
            // Add backup UPI
            await client.payments.createPaymentConfiguration(wabaId, {
                configuration_name: 'backup_upi',
                provider_name: 'upi_vpa',
-               upi_vpa: process.env.BACKUP_UPI!,
+               merchant_vpa: process.env.BACKUP_UPI!,
            });
        }
    }
@@ -478,8 +492,8 @@ try {
    async function checkPaymentHealth(wabaId: string) {
        const configs = await client.payments.listPaymentConfigurations(wabaId);
 
-       for (const config of configs.data) {
-           if (config.status !== 'ACTIVE') {
+       for (const config of configs.data.flatMap(d => d.payment_configurations)) {
+           if (config.status !== 'Active') {
                await alertTeam(
                    `Payment config ${config.configuration_name} is ${config.status}`
                );

@@ -219,7 +219,7 @@ async function getAllBlockedUsers(): Promise<string[]> {
             after,
         });
 
-        allUsers.push(...response.data.map(u => u.phone_number));
+        allUsers.push(...response.data.flatMap(page => page.block_users.map(u => u.wa_id)));
 
         after = response.paging?.cursors?.after;
     } while (after);
@@ -244,9 +244,9 @@ async function findBlockedUser(searchNumber: string) {
             after,
         });
 
-        const found = response.data.find(
-            u => u.phone_number === searchNumber
-        );
+        const found = response.data
+            .flatMap(page => page.block_users)
+            .find(u => u.wa_id === searchNumber);
 
         if (found) {
             return found;
@@ -264,15 +264,17 @@ async function findBlockedUser(searchNumber: string) {
 ### Automatic Spam Blocking
 
 ```typescript
-import { WebhookProcessor } from 'meta-cloud-api/webhook';
+import { WebhookProcessor } from 'meta-cloud-api';
 
 const webhook = new WebhookProcessor({
-    verifyToken: process.env.WEBHOOK_VERIFY_TOKEN!,
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFY_TOKEN!,
 });
 
-webhook.on('message', async (message, metadata) => {
+webhook.onText(async (whatsapp, { message }) => {
     // Check for spam indicators
-    const isSpam = detectSpam(message.text?.body);
+    const isSpam = detectSpam(message.text.body);
 
     if (isSpam) {
         // Block the user
@@ -281,7 +283,7 @@ webhook.on('message', async (message, metadata) => {
         console.log(`Blocked spam user: ${message.from}`);
 
         // Log for review
-        await logSpamBlock(message.from, message.text?.body);
+        await logSpamBlock(message.from, message.text.body);
     }
 });
 
@@ -445,12 +447,10 @@ async function getBlockSummary(): Promise<BlockSummary> {
 {
     data: [
         {
-            phone_number: '15551234567',
-            blocked_at: '2024-01-15T10:30:00Z'
-        },
-        {
-            phone_number: '15559876543',
-            blocked_at: '2024-01-14T15:45:00Z'
+            block_users: [
+                { input: '15551234567', wa_id: '15551234567' },
+                { input: '15559876543', wa_id: '15559876543' }
+            ]
         }
     ],
     paging: {
@@ -466,11 +466,13 @@ async function getBlockSummary(): Promise<BlockSummary> {
 ## Error Handling
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
 try {
     await client.blockUsers.block(['15551234567']);
 } catch (error) {
-    if (error.response) {
-        const { code, message } = error.response.data.error;
+    if (error instanceof WhatsAppApiError) {
+        const { code, message } = error.error;
 
         switch (code) {
             case 131026:
@@ -599,7 +601,6 @@ Use E.164 format without the + symbol:
 - [Messages API](/api/messages) - Handle incoming messages
 - [Webhooks](/webhooks/overview) - Receive message notifications
 - [Phone Numbers API](/api/phone-numbers) - Manage phone numbers
-- [Moderation Guide](/guides/content-moderation) - Content moderation strategies
 
 ## Source Code
 
