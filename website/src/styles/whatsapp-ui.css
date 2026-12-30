@@ -1,0 +1,44 @@
+/* Tailwind for the wa-ui components on the landing page, and nothing else on the site.
+   Unlayered, because Starlight's own CSS is unlayered and would win over any layer. */
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css" source(none);
+@import "../components/ui/whatsapp/styles/whatsapp.css";
+
+@source "../components/ui";
+@source "../components/landing";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* The part of Tailwind's reset the components rely on. Sheets are portaled to <body>. */
+:where(.wa-app, .wa-wall, .wa-command, [data-base-ui-portal]),
+:where(.wa-app, .wa-wall, .wa-command, [data-base-ui-portal]) :where(*) {
+    border: 0 solid;
+}
+:where(.wa-app, .wa-wall, .wa-command, [data-base-ui-portal]) :where(button) {
+    padding: 0;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+
+/* WhatsApp's light greens and greys sit below 4.5:1 on white; these are its own darker steps. */
+[data-theme="light"] {
+    --wa-emerald-500: #008069;
+    --wa-unread-marker: #1b8755;
+    --wa-text-secondary: #5b6b74;
+    --wa-bubble-meta: rgb(17 27 33 / 0.62);
+}
+[data-theme="dark"] {
+    --wa-emerald-500: #21c08b;
+    --wa-text-secondary: #9aabb5;
+    --wa-unread-marker: #0a8268;
+}
+/* The marker green carries white digits in the badge, so it is too dark for the time next to it. */
+[data-theme="dark"] .text-wa-unread-marker {
+    color: var(--wa-emerald-500);
+}
+
+/* Base UI moves focus to the sheet itself; its rows keep their own ring. */
+[data-base-ui-portal] [role="dialog"]:focus-visible {
+    outline: 0;
+}

@@ -1,0 +1,45 @@
+---
+const names = ['meta-cloud-api', '@kapso/whatsapp-cloud-api', 'whatsapp-api-js'];
+const rows: [string, ...(string | boolean)[]][] = [
+    ['Messages, media, signed webhooks', true, true, true],
+    ['Template management', true, true, false],
+    ['Flows: create and publish', true, true, false],
+    ['Flows: encrypted data endpoint', true, true, false],
+    ['Calling', true, true, true],
+    ['Groups, QR codes, blocked users', true, false, true],
+    ['Marketing Messages API', true, false, false],
+    ['Payments in India, commerce settings', true, false, false],
+    ['Thread control, contact book', true, false, false],
+    ['Webhook deduplication', true, false, false],
+    ['Hosted inbox and phone numbers', false, 'With a Kapso account', false],
+    ['Framework and runtime adapters', '4 frameworks', 'Bring your own', '11 targets'],
+    ['Runtime dependencies', 'None', 'zod', 'None'],
+    ['Minimum Node.js', '20.12', '20.19', '22.13'],
+];
+---
+
+<div class="lp-table" role="region" aria-label="SDK comparison" tabindex="0">
+    <table>
+        <thead>
+            <tr><th scope="col"><span class="sr-only">Feature</span></th>{names.map((n) => <th scope="col">{n}</th>)}</tr>
+        </thead>
+        <tbody>
+            {
+                rows.map(([feature, ...cells]) => (
+                    <tr>
+                        <th scope="row">{feature}</th>
+                        {cells.map((cell) => (
+                            <td class:list={{ no: cell === false }}>{cell === true ? 'Yes' : cell === false ? 'No' : cell}</td>
+                        ))}
+                    </tr>
+                ))
+            }
+        </tbody>
+    </table>
+</div>
+<p class="lp-note">
+    Read from the published npm packages on 31 December 2026: meta-cloud-api 3.16.0, @kapso/whatsapp-cloud-api 0.4.0,
+    whatsapp-api-js 6.4.1. “No” means the endpoint does not appear in the package. Found a mistake? <a
+        href="https://github.com/froggy1014/meta-cloud-api/issues">Tell us</a>. <a href="/getting-started/why-meta-cloud-api"
+        >Compare with the archived official SDK</a>.
+</p>

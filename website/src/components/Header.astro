@@ -7,6 +7,8 @@ import Search from 'virtual:starlight/components/Search';
 import SiteTitle from 'virtual:starlight/components/SiteTitle';
 // @ts-expect-error
 import SocialIcons from 'virtual:starlight/components/SocialIcons';
+// @ts-expect-error
+import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
 import config from 'virtual:starlight/user-config';
 import type { Props } from '@astrojs/starlight/props';
 
@@ -20,18 +22,16 @@ const shouldRenderSearch = config.pagefind || config.components.Search !== '@ast
 	<div class="sl-flex">
 		{shouldRenderSearch && <Search {...Astro.props} />}
 	</div>
+	<nav class="links" aria-label="Site">
+		<a href="/getting-started/introduction">Docs</a>
+		<a href="/api/messages" class="wide">API</a>
+		<a href="https://playground.meta-cloud-api.site" class="wide">Playground</a>
+	</nav>
 	<div class="sl-hidden md:sl-flex right-group">
-		<a
-			href="https://playground.meta-cloud-api.site"
-			target="_blank"
-			rel="noopener noreferrer"
-			class="playground-btn"
-		>
-			Playground
-		</a>
 		<div class="sl-flex social-icons">
 			<SocialIcons {...Astro.props} />
 		</div>
+		<ThemeSelect {...Astro.props} />
 		<LanguageSelect {...Astro.props} />
 	</div>
 </div>
@@ -57,22 +57,28 @@ const shouldRenderSearch = config.pagefind || config.components.Search !== '@ast
 		align-items: center;
 	}
 
-	.playground-btn {
-		display: inline-flex;
+	.links {
+		display: flex;
 		align-items: center;
-		gap: 0.375rem;
-		padding: 0.375rem 0.875rem;
-		font-size: 0.8125rem;
-		font-weight: 600;
-		color: #fff;
-		background: #25D366;
-		border-radius: 0.5rem;
-		text-decoration: none;
-		transition: background 0.15s;
+		gap: 1.5rem;
+		font-size: 0.9375rem;
 	}
 
-	.playground-btn:hover {
-		background: #20bd5a;
+	.links a {
+		color: var(--sl-color-gray-1);
+		text-decoration: none;
+	}
+
+	.links a:hover {
+		color: var(--sl-color-white);
+		text-decoration: underline;
+		text-underline-offset: 0.3em;
+	}
+
+	@media (max-width: 49.99rem) {
+		.links .wide {
+			display: none;
+		}
 	}
 
 	@media (min-width: 50rem) {
@@ -98,6 +104,7 @@ const shouldRenderSearch = config.pagefind || config.components.Search !== '@ast
 					auto
 				)
 				1fr
+				auto
 				auto;
 			align-content: center;
 		}

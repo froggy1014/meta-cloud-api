@@ -1,21 +1,26 @@
 import react from '@astrojs/react';
 import sitemap from '@astrojs/sitemap';
 import starlight from '@astrojs/starlight';
+import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
 import starlightLlmsTxt from 'starlight-llms-txt';
 
 // https://astro.build/config
 export default defineConfig({
     site: 'https://meta-cloud-api.site',
+    vite: { plugins: [tailwindcss()] },
     integrations: [
         react(),
         sitemap(),
         starlight({
             title: 'meta-cloud-api',
-            description: 'WhatsApp TypeScript SDK',
+            description: 'Open-source TypeScript SDK for the official WhatsApp Cloud API',
             plugins: [
                 starlightLlmsTxt({
                     projectName: 'meta-cloud-api',
+                    description:
+                        'Open-source TypeScript SDK for the official WhatsApp Cloud API: typed messages, templates, Flows, calls and webhooks. Install with `npm install meta-cloud-api`.',
+                    exclude: ['index'],
                 }),
             ],
             logo: {
@@ -126,12 +131,25 @@ export default defineConfig({
                     autogenerate: { directory: 'types' },
                 },
             ],
-            customCss: ['./src/styles/custom.css'],
+            customCss: [
+                '@fontsource-variable/mona-sans/standard.css',
+                '@fontsource/jetbrains-mono/latin-400.css',
+                '@fontsource/jetbrains-mono/latin-500.css',
+                './src/styles/custom.css',
+            ],
+            expressiveCode: {
+                themes: ['github-dark', 'github-light'],
+                styleOverrides: {
+                    borderRadius: '0.625rem',
+                    borderColor: 'var(--line)',
+                    codeFontSize: '0.84375rem',
+                    frames: { shadowColor: 'transparent' },
+                },
+            },
             components: {
                 Head: './src/components/Head.astro',
                 Header: './src/components/Header.astro',
                 Hero: './src/components/Hero.astro',
-                ThemeProvider: './src/components/ThemeProvider.astro',
             },
         }),
     ],

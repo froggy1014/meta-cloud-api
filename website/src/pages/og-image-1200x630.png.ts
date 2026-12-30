@@ -10,20 +10,11 @@ export const prerender = true;
 const WIDTH = 1200;
 const HEIGHT = 630;
 
-/**
- * Hardcoded colors — the image renders outside the document, so CSS variables resolve to nothing.
- * Accent is TypeScript blue, the word "WhatsApp" uses WhatsApp green; neutrals mirror the dark theme tokens in src/styles/custom.css.
- */
-const BRAND = {
-    accent: '#3178c6', // TypeScript brand blue
-    accentHigh: '#5ea2ef',
-    whatsapp: '#25d366', // WhatsApp brand green
-    bg: '#0d0f12', // --sl-color-black
-    fg: '#f2f2f2', // --sl-color-white
-    muted: '#9ea3ad', // --sl-color-gray-2
-    terminalBg: '#0a0c0f', // --terminal-bg
-    terminalBorder: '#2a2e33', // --terminal-border
-} as const;
+/** Literal colours: the image renders outside the document. They match the light theme in src/styles/custom.css. */
+const FIELD = '#25d366';
+const INK = '#0b1f17';
+const PAPER = '#ffffff';
+const SENT = '#e7ffdb';
 
 /** WhatsApp glyph, 24x24 viewBox. Satori can't render raw <path> children, so it's embedded as a data URI. */
 const LOGO_PATH =
@@ -44,115 +35,79 @@ function h(type: string, props: Record<string, unknown>, ...children: (Node | st
 const require = createRequire(import.meta.url);
 const font = (path: string) => readFileSync(require.resolve(path));
 
-const sdkVersion: string = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf-8')).version;
+/** The chat wallpaper drawn in ink over the field, like the hero of the landing page. */
+async function wallpaper() {
+    const tile = await sharp('public/wa-wallpaper.png')
+        .resize(412)
+        .extract({ left: 0, top: 0, width: 412, height: HEIGHT })
+        .linear([1, 1, 1, 0.12], [0, 0, 0, 0])
+        .png()
+        .toBuffer();
+    const image = await sharp({ create: { width: WIDTH, height: HEIGHT, channels: 4, background: FIELD } })
+        .composite([{ input: tile, tile: true, blend: 'over', gravity: 'northwest' }])
+        .png()
+        .toBuffer();
+    return `data:image/png;base64,${image.toString('base64')}`;
+}
 
 export const GET: APIRoute = async () => {
-    const headline = { fontSize: 76, fontWeight: 700, lineHeight: 1.08, letterSpacing: '-0.03em' };
+    const bubble = (text: string, sent: boolean) =>
+        h(
+            'div',
+            {
+                style: {
+                    display: 'flex',
+                    alignSelf: sent ? 'flex-end' : 'flex-start',
+                    padding: '18px 24px',
+                    borderRadius: 16,
+                    background: sent ? SENT : PAPER,
+                    color: INK,
+                    fontFamily: sent ? 'Inter' : 'JetBrains Mono',
+                    fontSize: 26,
+                },
+            },
+            text,
+        );
 
     const tree = h(
         'div',
-        {
-            style: {
-                width: '100%',
-                height: '100%',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                padding: 72,
-                background: BRAND.bg,
-                fontFamily: 'Inter',
+        { style: { width: '100%', height: '100%', display: 'flex', fontFamily: 'Inter', color: INK } },
+        h('img', { src: await wallpaper(), width: WIDTH, height: HEIGHT, style: { position: 'absolute' } }),
+        h(
+            'div',
+            {
+                style: {
+                    width: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    padding: 72,
+                },
             },
-        },
-        // Accent glow — mirrors the hero glow on the landing page
-        h('div', {
-            style: {
-                position: 'absolute',
-                top: -260,
-                left: 300,
-                width: 800,
-                height: 520,
-                background: `radial-gradient(circle, ${BRAND.accent}40 0%, ${BRAND.bg}00 70%)`,
-            },
-        }),
-        // Wordmark
-        h(
-            'div',
-            { style: { display: 'flex', alignItems: 'center', gap: 18 } },
+            h(
+                'div',
+                { style: { display: 'flex', alignItems: 'center', gap: 18, fontSize: 34, fontWeight: 700 } },
+                h('img', { src: logoDataUri(48, INK), width: 48, height: 48 }),
+                'meta-cloud-api',
+            ),
             h(
                 'div',
                 {
                     style: {
                         display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        width: 64,
-                        height: 64,
-                        borderRadius: 16,
-                        background: BRAND.accent,
+                        fontSize: 82,
+                        fontWeight: 700,
+                        lineHeight: 1.04,
+                        letterSpacing: '-0.04em',
                     },
                 },
-                h('img', { src: logoDataUri(38), width: 38, height: 38 }),
-            ),
-            h('div', { style: { fontSize: 34, fontWeight: 700, color: BRAND.fg } }, 'meta-cloud-api'),
-            h(
-                'div',
-                {
-                    style: {
-                        display: 'flex',
-                        padding: '8px 18px',
-                        marginLeft: 6,
-                        borderRadius: 999,
-                        border: `1px solid ${BRAND.accent}66`,
-                        background: `${BRAND.accent}1a`,
-                        color: BRAND.accentHigh,
-                        fontSize: 22,
-                        fontWeight: 400,
-                    },
-                },
-                `v${sdkVersion}`,
-            ),
-        ),
-        // Headline
-        h(
-            'div',
-            { style: { display: 'flex', flexDirection: 'column' } },
-            h(
-                'div',
-                { style: { ...headline, display: 'flex', color: BRAND.fg } },
-                h('span', { style: { color: BRAND.accentHigh, marginRight: '0.25em' } }, 'TypeScript'),
-                h('span', {}, 'SDK for the'),
+                'The WhatsApp Cloud API, typed end to end',
             ),
             h(
                 'div',
-                { style: { ...headline, display: 'flex', color: BRAND.fg } },
-                h('span', { style: { color: BRAND.whatsapp, marginRight: '0.25em' } }, 'WhatsApp'),
-                h('span', {}, 'Cloud API'),
-            ),
-            h(
-                'div',
-                { style: { marginTop: 26, fontSize: 30, color: BRAND.muted, lineHeight: 1.4 } },
-                'Type-safe messaging, webhooks, and framework adapters.',
-            ),
-        ),
-        // Install command
-        h(
-            'div',
-            { style: { display: 'flex' } },
-            h(
-                'div',
-                {
-                    style: {
-                        display: 'flex',
-                        padding: '18px 26px',
-                        borderRadius: 14,
-                        border: `1px solid ${BRAND.terminalBorder}`,
-                        background: BRAND.terminalBg,
-                        fontFamily: 'JetBrains Mono',
-                        fontSize: 26,
-                    },
-                },
-                h('span', { style: { color: BRAND.muted, marginRight: 14 } }, '$'),
-                h('span', { style: { color: BRAND.accentHigh } }, 'pnpm add meta-cloud-api'),
+                { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
+                bubble('npm install meta-cloud-api', false),
+                bubble('TypeScript, no dependencies', true),
             ),
         ),
     );
