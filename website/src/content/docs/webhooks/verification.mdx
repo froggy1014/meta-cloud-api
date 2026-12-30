@@ -63,11 +63,11 @@ The `WebhookProcessor` handles verification automatically. All framework adapter
 
 ```typescript
 import express from 'express';
-import { webhookHandler } from 'meta-cloud-api/webhook/express';
+import { expressWebhookHandler } from 'meta-cloud-api';
 
 const app = express();
 
-const whatsapp = webhookHandler({
+const whatsapp = expressWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -88,9 +88,9 @@ app.listen(3000);
 
 ```typescript
 // app/api/webhook/route.ts
-import { webhookHandler } from 'meta-cloud-api/webhook/nextjs-app';
+import { nextjsAppWebhookHandler } from 'meta-cloud-api';
 
-const whatsapp = webhookHandler({
+const whatsapp = nextjsAppWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -106,7 +106,7 @@ export const { GET, POST } = whatsapp.webhook;
 
 ```typescript
 // pages/api/webhook.ts
-import { nextjsWebhookHandler } from 'meta-cloud-api';
+import { nextjsPagesWebhookHandler } from 'meta-cloud-api';
 
 export const config = {
     api: {
@@ -114,7 +114,7 @@ export const config = {
     },
 };
 
-const whatsapp = nextjsWebhookHandler({
+const whatsapp = nextjsPagesWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,

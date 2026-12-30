@@ -114,18 +114,10 @@ const group = await client.groups.createGroup({
 ### Group with Profile Picture
 
 ```typescript
-import fs from 'fs';
-
-const imageBuffer = fs.readFileSync('/path/to/group-icon.jpg');
-const imageFile = new File([imageBuffer], 'icon.jpg', {
-    type: 'image/jpeg'
-});
-
 const group = await client.groups.createGroup({
     subject: 'Team Chat',
     description: 'Internal team communication',
     join_approval_mode: 'auto_approve',
-    profile_picture: imageFile,
 });
 ```
 
@@ -136,9 +128,9 @@ Retrieve all groups managed by your phone number.
 ### Get All Groups
 
 ```typescript
-const groups = await client.groups.listGroups();
+const groups = await client.groups.getActiveGroups();
 
-groups.data.forEach(group => {
+groups.data.groups.forEach(group => {
     console.log(`${group.subject} (${group.id})`);
 });
 ```
@@ -147,11 +139,11 @@ groups.data.forEach(group => {
 
 ```typescript
 // Get first page
-const page1 = await client.groups.listGroups({ limit: 20 });
+const page1 = await client.groups.getActiveGroups({ limit: 20 });
 
 // Get next page
 if (page1.paging?.cursors?.after) {
-    const page2 = await client.groups.listGroups({
+    const page2 = await client.groups.getActiveGroups({
         limit: 20,
         after: page1.paging.cursors.after,
     });
@@ -166,12 +158,12 @@ async function getAllGroups() {
     let after: string | undefined;
 
     do {
-        const response = await client.groups.listGroups({
+        const response = await client.groups.getActiveGroups({
             limit: 100,
             after,
         });
 
-        allGroups.push(...response.data);
+        allGroups.push(...response.data.groups);
         after = response.paging?.cursors?.after;
     } while (after);
 
@@ -187,12 +179,11 @@ Retrieve detailed information about a specific group.
 
 ```typescript
 const group = await client.groups.getGroupInfo(groupId, [
-    'id',
     'subject',
     'description',
     'participants',
-    'created_at',
-    'updated_at',
+    'creation_timestamp',
+    'total_participant_count',
 ]);
 
 console.log(group);
@@ -237,7 +228,7 @@ const imageFile = new File([imageBuffer], 'icon.jpg', {
 });
 
 await client.groups.updateGroupSettings(groupId, {
-    profile_picture: imageFile,
+    profilePictureFile: imageFile,
 });
 ```
 
@@ -247,7 +238,7 @@ await client.groups.updateGroupSettings(groupId, {
 await client.groups.updateGroupSettings(groupId, {
     subject: 'Product Announcements',
     description: 'Official product updates and news',
-    profile_picture: imageFile,
+    profilePictureFile: imageFile,
 });
 ```
 
@@ -261,13 +252,12 @@ Generate and revoke group invite links.
 const invite = await client.groups.getGroupInviteLink(groupId);
 
 console.log('Invite link:', invite.invite_link);
-console.log('Invite code:', invite.invite_code);
 ```
 
 ### Revoke and Generate New Link
 
 ```typescript
-const newInvite = await client.groups.revokeGroupInviteLink(groupId);
+const newInvite = await client.groups.resetGroupInviteLink(groupId);
 
 console.log('New invite link:', newInvite.invite_link);
 ```
@@ -301,7 +291,7 @@ requests.data.forEach(request => {
 ### Approve Join Request
 
 ```typescript
-await client.groups.approveJoinRequest(groupId, '15551234567');
+await client.groups.approveJoinRequests(groupId, ['JOIN_REQUEST_ID']);
 
 console.log('Join request approved');
 ```
@@ -309,7 +299,7 @@ console.log('Join request approved');
 ### Reject Join Request
 
 ```typescript
-await client.groups.rejectJoinRequest(groupId, '15551234567');
+await client.groups.rejectJoinRequests(groupId, ['JOIN_REQUEST_ID']);
 
 console.log('Join request rejected');
 ```
@@ -320,11 +310,17 @@ console.log('Join request rejected');
 async function approveAllPendingRequests(groupId: string) {
     const requests = await client.groups.getJoinRequests(groupId);
 
-    for (const request of requests.data) {
-        await client.groups.approveJoinRequest(groupId, request.wa_id);
-    }
+    const result = await client.groups.approveJoinRequests(
+        groupId,
+        requests.data.map(request => request.join_request_id),
+    );
 
-    console.log(`Approved ${requests.data.length} join requests`);
+    console.log(`Approved ${result.approved_join_requests?.length ?? 0} of ${requests.data.length} join requests`);
+
+    // Some requests can fail while the others go through
+    for (const failure of result.failed_join_requests ?? []) {
+        console.error('Could not approve', failure);
+    }
 }
 ```
 
@@ -444,14 +440,14 @@ class CommunityGroupManager {
             const isApproved = await this.checkUserEligibility(request.wa_id);
 
             if (isApproved) {
-                await this.client.groups.approveJoinRequest(
+                await this.client.groups.approveJoinRequests(
                     groupId,
-                    request.wa_id
+                    [request.join_request_id]
                 );
             } else {
-                await this.client.groups.rejectJoinRequest(
+                await this.client.groups.rejectJoinRequests(
                     groupId,
-                    request.wa_id
+                    [request.join_request_id]
                 );
             }
         }
@@ -495,6 +491,8 @@ async function setupVIPGroup() {
 ### Product Launch Group
 
 ```typescript
+import { ComponentTypesEnum, ParametersTypesEnum } from 'meta-cloud-api';
+
 async function createProductLaunchGroup(productName: string) {
     const group = await client.groups.createGroup({
         subject: `${productName} Launch`,
@@ -512,15 +510,15 @@ async function createProductLaunchGroup(productName: string) {
     for (const subscriber of subscribers) {
         await client.messages.template({
             to: subscriber.phoneNumber,
-            template: {
+            body: {
                 name: 'product_launch_invite',
-                language: { code: 'en_US' },
+                language: { policy: 'deterministic', code: 'en_US' },
                 components: [
                     {
-                        type: 'BODY',
+                        type: ComponentTypesEnum.Body,
                         parameters: [
-                            { type: 'TEXT', text: productName },
-                            { type: 'TEXT', text: invite.invite_link },
+                            { type: ParametersTypesEnum.Text, text: productName },
+                            { type: ParametersTypesEnum.Text, text: invite.invite_link },
                         ],
                     },
                 ],
@@ -538,8 +536,8 @@ async function createProductLaunchGroup(productName: string) {
 
 ```typescript
 {
+    messaging_product: 'whatsapp',
     id: 'GROUP_ID',
-    subject: 'Product Updates',
     invite_link: 'https://chat.whatsapp.com/...'
 }
 ```
@@ -548,21 +546,16 @@ async function createProductLaunchGroup(productName: string) {
 
 ```typescript
 {
+    messaging_product: 'whatsapp',
     id: 'GROUP_ID',
     subject: 'Customer Support',
     description: 'Get help from our support team',
     participants: [
-        {
-            wa_id: '15551234567',
-            is_admin: true
-        },
-        {
-            wa_id: '15559876543',
-            is_admin: false
-        }
+        { wa_id: '15551234567' },
+        { wa_id: '15559876543' }
     ],
-    created_at: '2024-01-15T10:30:00Z',
-    updated_at: '2024-01-20T15:45:00Z'
+    total_participant_count: 2,
+    creation_timestamp: 1705314600
 }
 ```
 
@@ -572,8 +565,9 @@ async function createProductLaunchGroup(productName: string) {
 {
     data: [
         {
+            join_request_id: 'JOIN_REQUEST_ID',
             wa_id: '15551234567',
-            requested_at: '2024-01-15T10:30:00Z'
+            creation_timestamp: 1705314600
         }
     ]
 }
@@ -582,6 +576,8 @@ async function createProductLaunchGroup(productName: string) {
 ## Error Handling
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
 try {
     await client.groups.createGroup({
         subject: 'New Group',
@@ -589,8 +585,8 @@ try {
         join_approval_mode: 'auto_approve',
     });
 } catch (error) {
-    if (error.response) {
-        const { code, message } = error.response.data.error;
+    if (error instanceof WhatsAppApiError) {
+        const { code, message } = error.error;
 
         switch (code) {
             case 131031:
@@ -664,9 +660,9 @@ try {
 5. **Automate Join Request Handling**: Reduce manual work
    ```typescript
    setInterval(async () => {
-       const groups = await client.groups.listGroups();
+       const groups = await client.groups.getActiveGroups();
 
-       for (const group of groups.data) {
+       for (const group of groups.data.groups) {
            await autoModerateJoinRequests(group.id);
        }
    }, 60 * 60 * 1000); // Every hour
@@ -677,7 +673,6 @@ try {
 - [Messages API](/api/messages) - Send group messages
 - [Webhooks](/webhooks/overview) - Receive group events
 - [Templates API](/api/templates) - Create group invite templates
-- [Community Management](/guides/community-management) - Best practices
 
 ## Source Code
 

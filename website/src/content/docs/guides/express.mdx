@@ -129,7 +129,7 @@ export const whatsappClient = new WhatsApp({
 export async function validateWhatsAppConfig() {
     try {
         // Test API connection by fetching phone number info
-        const phoneInfo = await whatsappClient.phone.get();
+        const phoneInfo = await whatsappClient.phoneNumbers.getPhoneNumberById();
         console.log('✅ WhatsApp API connected successfully');
         console.log(`📱 Phone Number: ${phoneInfo.display_phone_number}`);
         return true;
@@ -147,7 +147,7 @@ export async function validateWhatsAppConfig() {
 ```typescript
 import { Router } from 'express';
 import { whatsappClient } from '../config/whatsapp';
-import { MessageTypesEnum } from 'meta-cloud-api/enums';
+import { ComponentTypesEnum, MessageTypesEnum, ParametersTypesEnum } from 'meta-cloud-api/enums';
 
 const router = Router();
 
@@ -174,7 +174,7 @@ router.post('/messages/text', async (req, res) => {
     } catch (error: any) {
         res.status(500).json({
             error: 'Failed to send message',
-            details: error.response?.data || error.message,
+            details: error.error || error.message,
         });
     }
 });
@@ -192,7 +192,7 @@ router.post('/messages/image', async (req, res) => {
 
         const response = await whatsappClient.messages.image({
             to,
-            image: {
+            body: {
                 link: imageUrl,
                 caption: caption || undefined,
             },
@@ -205,7 +205,7 @@ router.post('/messages/image', async (req, res) => {
     } catch (error: any) {
         res.status(500).json({
             error: 'Failed to send image',
-            details: error.response?.data || error.message,
+            details: error.error || error.message,
         });
     }
 });
@@ -223,16 +223,18 @@ router.post('/messages/buttons', async (req, res) => {
 
         const response = await whatsappClient.messages.interactive({
             to,
-            type: 'button',
-            body: { text },
-            action: {
-                buttons: buttons.map((btn: any, idx: number) => ({
-                    type: 'reply',
-                    reply: {
-                        id: btn.id || `btn_${idx}`,
-                        title: btn.title,
-                    },
-                })),
+            body: {
+                type: 'button',
+                body: { text },
+                action: {
+                    buttons: buttons.map((btn: any, idx: number) => ({
+                        type: 'reply',
+                        reply: {
+                            id: btn.id || `btn_${idx}`,
+                            title: btn.title,
+                        },
+                    })),
+                },
             },
         });
 
@@ -243,7 +245,7 @@ router.post('/messages/buttons', async (req, res) => {
     } catch (error: any) {
         res.status(500).json({
             error: 'Failed to send button message',
-            details: error.response?.data || error.message,
+            details: error.error || error.message,
         });
     }
 });
@@ -261,16 +263,17 @@ router.post('/messages/template', async (req, res) => {
 
         const response = await whatsappClient.messages.template({
             to,
-            template: {
+            body: {
                 name: templateName,
                 language: {
+                    policy: 'deterministic',
                     code: languageCode || 'en_US',
                 },
                 components: parameters ? [
                     {
-                        type: 'body',
+                        type: ComponentTypesEnum.Body,
                         parameters: parameters.map((text: string) => ({
-                            type: 'text',
+                            type: ParametersTypesEnum.Text,
                             text,
                         })),
                     },
@@ -285,7 +288,7 @@ router.post('/messages/template', async (req, res) => {
     } catch (error: any) {
         res.status(500).json({
             error: 'Failed to send template',
-            details: error.response?.data || error.message,
+            details: error.error || error.message,
         });
     }
 });
@@ -299,7 +302,7 @@ export default router;
 
 ```typescript
 import { Router } from 'express';
-import { webhookHandler } from 'meta-cloud-api/webhook/express';
+import { expressWebhookHandler } from 'meta-cloud-api';
 
 // Import message handlers
 import {
@@ -323,7 +326,7 @@ const whatsappConfig = {
 };
 
 // Create webhook handler
-const Whatsapp = webhookHandler(whatsappConfig);
+const Whatsapp = expressWebhookHandler(whatsappConfig);
 
 // Register message handlers
 Whatsapp.processor.onText(handleTextMessage);
@@ -348,12 +351,12 @@ export default router;
 #### Text Message Handler (`src/handlers/messages/text.ts`)
 
 ```typescript
-import type { WebhookMessage, WhatsApp } from 'meta-cloud-api';
+import type { WhatsApp, TextProcessedMessage } from 'meta-cloud-api';
 import { saveMessageToDatabase } from '../../services/database';
 
 export async function handleTextMessage(
     whatsapp: WhatsApp,
-    message: WebhookMessage
+    { message }: TextProcessedMessage
 ) {
     console.log(`📨 Text from ${message.from}: ${message.text?.body}`);
 
@@ -382,7 +385,7 @@ export async function handleTextMessage(
         await whatsapp.messages.text({
             to: message.from,
             body: response,
-            context: { message_id: message.id }, // Reply to the message
+            replyMessageId: message.id, // Reply to the message
         });
 
         console.log(`✅ Response sent to ${message.from}`);
@@ -420,11 +423,11 @@ function processTextMessage(text: string): string {
 #### Interactive Message Handler (`src/handlers/messages/interactive.ts`)
 
 ```typescript
-import type { WebhookMessage, WhatsApp } from 'meta-cloud-api';
+import type { WhatsApp, InteractiveProcessedMessage } from 'meta-cloud-api';
 
 export async function handleInteractiveMessage(
     whatsapp: WhatsApp,
-    message: WebhookMessage
+    { message }: InteractiveProcessedMessage
 ) {
     const interactive = message.interactive;
 
@@ -491,11 +494,11 @@ async function handleListSelection(
 #### Image Message Handler (`src/handlers/messages/image.ts`)
 
 ```typescript
-import type { WebhookMessage, WhatsApp } from 'meta-cloud-api';
+import type { WhatsApp, ImageProcessedMessage } from 'meta-cloud-api';
 
 export async function handleImageMessage(
     whatsapp: WhatsApp,
-    message: WebhookMessage
+    { message }: ImageProcessedMessage
 ) {
     console.log(`📷 Image received from ${message.from}`);
 
@@ -510,14 +513,14 @@ export async function handleImageMessage(
         console.log(`Caption: ${image.caption || 'No caption'}`);
 
         // Optional: Download the actual image file
-        const mediaUrl = await whatsapp.media.getUrl({ mediaId: image.id });
+        const mediaUrl = await whatsapp.media.getMediaById(image.id);
         console.log(`Media URL: ${mediaUrl.url}`);
 
         // Send confirmation
         await whatsapp.messages.text({
             to: message.from,
             body: `✅ Image received! ${image.caption ? `Caption: "${image.caption}"` : ''}`,
-            context: { message_id: message.id },
+            replyMessageId: message.id,
         });
 
         await whatsapp.messages.markAsRead({ messageId: message.id });
@@ -1048,8 +1051,8 @@ try {
     console.log('Message sent:', response);
 } catch (error: any) {
     console.error('Send error:', {
-        status: error.response?.status,
-        data: error.response?.data,
+        status: error.statusCode,
+        data: error.error,
         message: error.message,
     });
 }
@@ -1064,7 +1067,7 @@ async function sendWithRetry(fn: () => Promise<any>, maxRetries = 3) {
         try {
             return await fn();
         } catch (error: any) {
-            if (error.response?.status === 429 && i < maxRetries - 1) {
+            if (error.statusCode === 429 && i < maxRetries - 1) {
                 const delay = Math.pow(2, i) * 1000;
                 console.log(`Rate limited, retrying in ${delay}ms...`);
                 await new Promise(resolve => setTimeout(resolve, delay));

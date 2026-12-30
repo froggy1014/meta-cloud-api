@@ -33,6 +33,7 @@ Brazilian merchants can add up to three `PAYMENT_REQUEST` buttons to a `UTILITY`
 
 ## Example
 ```ts
+import { CategoryEnum, LanguagesEnum } from 'meta-cloud-api';
 import WhatsApp from 'meta-cloud-api';
 
 const client = new WhatsApp({
@@ -48,8 +49,8 @@ const templates = await client.templates.getTemplates({
 
 const created = await client.templates.createTemplate({
   name: 'welcome_message',
-  category: 'MARKETING',
-  language: 'en_US',
+  category: CategoryEnum.Marketing,
+  language: LanguagesEnum.English_US,
   components: [
     { type: 'BODY', text: 'Hi {{1}}, welcome aboard!' },
   ],

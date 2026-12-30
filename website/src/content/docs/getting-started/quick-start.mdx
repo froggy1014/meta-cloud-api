@@ -85,7 +85,7 @@ Now that you've sent a basic text message, explore more features:
 // Send an image
 await client.messages.image({
     to: '15551234567',
-    image: {
+    body: {
         link: 'https://example.com/image.jpg',
         caption: 'Check out this image!',
     },
@@ -94,7 +94,7 @@ await client.messages.image({
 // Send a document
 await client.messages.document({
     to: '15551234567',
-    document: {
+    body: {
         link: 'https://example.com/document.pdf',
         filename: 'invoice.pdf',
         caption: 'Your invoice',
@@ -108,27 +108,29 @@ await client.messages.document({
 // Button message
 await client.messages.interactive({
     to: '15551234567',
-    type: 'button',
     body: {
-        text: 'Choose an option:',
-    },
-    action: {
-        buttons: [
-            {
-                type: 'reply',
-                reply: {
-                    id: 'option_1',
-                    title: 'Option 1',
+        type: 'button',
+        body: {
+            text: 'Choose an option:',
+        },
+        action: {
+            buttons: [
+                {
+                    type: 'reply',
+                    reply: {
+                        id: 'option_1',
+                        title: 'Option 1',
+                    },
                 },
-            },
-            {
-                type: 'reply',
-                reply: {
-                    id: 'option_2',
-                    title: 'Option 2',
+                {
+                    type: 'reply',
+                    reply: {
+                        id: 'option_2',
+                        title: 'Option 2',
+                    },
                 },
-            },
-        ],
+            ],
+        },
     },
 });
 ```
@@ -139,9 +141,10 @@ await client.messages.interactive({
 // Template with parameters
 await client.messages.template({
     to: '15551234567',
-    template: {
+    body: {
         name: 'hello_world',
         language: {
+            policy: 'deterministic',
             code: 'en_US',
         },
     },
@@ -155,15 +158,17 @@ await client.messages.template({
 Always wrap API calls in try-catch:
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
 try {
     await client.messages.text({
         to: '15551234567',
         body: 'Hello!',
     });
 } catch (error) {
-    if (error.response) {
+    if (error instanceof WhatsAppApiError) {
         // API error response
-        console.error('API Error:', error.response.data);
+        console.error('API Error:', error.error);
     } else {
         // Network or other error
         console.error('Error:', error.message);
@@ -184,7 +189,7 @@ const client = new WhatsApp({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
-    logLevel: isDev ? 'debug' : 'info',
+    debug: isDev,
 });
 ```
 
@@ -206,6 +211,7 @@ function sendWelcomeMessage(phoneNumber: string) {
         to: phoneNumber,
         body: 'Welcome!',
     });
+    // @ts-expect-error `response` is still a Promise here
     return response.messages[0].id; // Will fail!
 }
 ```
@@ -235,19 +241,21 @@ async function main() {
         // Send button message
         const buttonResponse = await client.messages.interactive({
             to: '15551234567',
-            type: 'button',
-            body: { text: 'Choose an action:' },
-            action: {
-                buttons: [
-                    {
-                        type: 'reply',
-                        reply: { id: 'help', title: 'Get Help' },
-                    },
-                    {
-                        type: 'reply',
-                        reply: { id: 'status', title: 'Check Status' },
-                    },
-                ],
+            body: {
+                type: 'button',
+                body: { text: 'Choose an action:' },
+                action: {
+                    buttons: [
+                        {
+                            type: 'reply',
+                            reply: { id: 'help', title: 'Get Help' },
+                        },
+                        {
+                            type: 'reply',
+                            reply: { id: 'status', title: 'Check Status' },
+                        },
+                    ],
+                },
             },
         });
         console.log('Button message sent:', buttonResponse.messages[0].id);

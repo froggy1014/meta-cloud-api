@@ -71,7 +71,7 @@ import type { RawBodyRequest } from '@nestjs/common';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { fastifyWebhookHandler } from 'meta-cloud-api';
 
-const wa = fastifyWebhookHandler({ /* same config */ });
+const wa = fastifyWebhookHandler(whatsappConfig); // same config as above
 
 @Controller('webhook')
 export class WhatsAppController {

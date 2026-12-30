@@ -88,7 +88,7 @@ await client.messages.template({
   to: '15551234567',
   body: {
     name: 'order_update',
-    language: { code: LanguagesEnum.English_US },
+    language: { policy: 'deterministic', code: LanguagesEnum.English_US },
     components: [
       {
         type: ComponentTypesEnum.Body,

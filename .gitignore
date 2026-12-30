@@ -45,3 +45,6 @@ yarn-error.log*
 
 # Docs snippet type check (scripts/check-doc-snippets.mjs)
 .doc-snippets/
+
+# API-only mode of the same script
+.doc-snippets-api/

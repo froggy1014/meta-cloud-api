@@ -74,8 +74,8 @@ const client = new WhatsApp({
 export const devConfig = {
     accessToken: process.env.DEV_CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.DEV_WA_PHONE_NUMBER_ID),
-    logLevel: 'debug' as const,
-    timeout: 60000,
+    debug: true,
+    requestTimeout: 60000,
 };
 ```
 
@@ -87,9 +87,8 @@ export const prodConfig = {
     accessToken: process.env.PROD_CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.PROD_WA_PHONE_NUMBER_ID),
     businessAcctId: process.env.PROD_WA_BUSINESS_ACCOUNT_ID,
-    logLevel: 'warn' as const,
-    timeout: 30000,
-    retries: 3,
+    requestTimeout: 30000,
+    retry: { maxAttempts: 3 },
 };
 ```
 
@@ -111,38 +110,12 @@ export function createWhatsAppClient() {
 
 ## Logging Configuration
 
-### Log Levels
+### Debug Logging
 
-Control SDK logging with the `logLevel` option:
+The SDK logs nothing by default. Set the `DEBUG` environment variable to `true` to print its debug output:
 
-```typescript
-// Debug: See all requests and responses
-const debugClient = new WhatsApp({
-    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
-    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
-    logLevel: 'debug',
-});
-
-// Info: Normal operation logs (default)
-const infoClient = new WhatsApp({
-    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
-    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
-    logLevel: 'info',
-});
-
-// Warn: Only warnings and errors
-const warnClient = new WhatsApp({
-    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
-    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
-    logLevel: 'warn',
-});
-
-// Error: Only errors
-const errorClient = new WhatsApp({
-    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
-    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
-    logLevel: 'error',
-});
+```bash
+DEBUG=true node index.js
 ```
 
 ### Custom Logger
@@ -238,7 +211,7 @@ Set request timeout to prevent hanging requests:
 const client = new WhatsApp({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
-    timeout: 45000, // 45 seconds
+    requestTimeout: 45000, // 45 seconds
 });
 ```
 
@@ -353,9 +326,8 @@ const ConfigSchema = z.object({
     phoneNumberId: z.number().positive('Phone number ID must be positive'),
     businessAcctId: z.string().optional(),
     apiVersion: z.string().default('v21.0'),
-    logLevel: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
-    timeout: z.number().positive().default(30000),
-    retries: z.number().min(0).max(10).default(3),
+    debug: z.boolean().default(false),
+    requestTimeout: z.number().positive().default(30000),
 });
 
 type Config = z.infer<typeof ConfigSchema>;
@@ -402,7 +374,7 @@ import type { WhatsAppConfig } from 'meta-cloud-api/types';
 const config: WhatsAppConfig = {
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
-    logLevel: 'info', // TypeScript ensures valid value
+    debug: false, // TypeScript rejects unknown options
 };
 
 const client = new WhatsApp(config);
@@ -418,8 +390,8 @@ export const whatsappConfig = {
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
-    logLevel: (process.env.LOG_LEVEL as any) || 'info',
-    timeout: Number(process.env.TIMEOUT) || 30000,
+    debug: process.env.DEBUG === 'true',
+    requestTimeout: Number(process.env.REQUEST_TIMEOUT) || 30000,
 };
 
 // Usage in multiple files

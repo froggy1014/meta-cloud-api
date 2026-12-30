@@ -73,7 +73,7 @@ await client.phoneNumbers.requestVerificationCode({
 });
 
 // Verify code
-await client.phoneNumbers.verifyCode('123456');
+await client.phoneNumbers.verifyCode({ code: '123456' });
 
 // Set up conversational automation
 await client.phoneNumbers.setConversationalAutomation({
@@ -188,7 +188,7 @@ await client.phoneNumbers.requestVerificationCode({
 
 ```typescript
 try {
-    await client.phoneNumbers.verifyCode('123456');
+    await client.phoneNumbers.verifyCode({ code: '123456' });
     console.log('Phone number verified successfully');
 } catch (error) {
     console.error('Verification failed:', error.message);
@@ -269,7 +269,7 @@ await client.phoneNumbers.setConversationalAutomation({
 ### Get Current Automation Settings
 
 ```typescript
-const settings = await client.phoneNumbers.getConversationalAutomationSettings();
+const settings = await client.phoneNumbers.getConversationalAutomation();
 
 console.log(settings);
 // {
@@ -288,17 +288,19 @@ const throughput = await client.phoneNumbers.getThroughput();
 
 console.log(throughput);
 // {
-//     level: 'STANDARD',
-//     max_messages_per_day: 1000
+//     throughput: { level: 'STANDARD' },
+//     id: '...'
 // }
 ```
 
 ### Throughput Tiers
 
 ```typescript
-const throughput = await client.phoneNumbers.getThroughput();
+const { messaging_limit_tier } = await client.phoneNumbers.getPhoneNumberById([
+    'messaging_limit_tier',
+]);
 
-switch (throughput.level) {
+switch (messaging_limit_tier) {
     case 'TIER_50':
         console.log('50 unique customers per day');
         break;
@@ -314,7 +316,7 @@ switch (throughput.level) {
     case 'TIER_100K':
         console.log('100,000 unique customers per day');
         break;
-    case 'UNLIMITED':
+    case 'TIER_UNLIMITED':
         console.log('Unlimited messaging');
         break;
 }
@@ -364,19 +366,23 @@ switch (throughput.level) {
 
 ```typescript
 {
-    level: 'TIER_1K',
-    max_messages_per_day: 1000
+    id: '1234567890',
+    throughput: {
+        level: 'STANDARD' // STANDARD, HIGH, NOT_APPLICABLE
+    }
 }
 ```
 
 ## Error Handling
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
 try {
-    await client.phoneNumbers.verifyCode('123456');
+    await client.phoneNumbers.verifyCode({ code: '123456' });
 } catch (error) {
-    if (error.response) {
-        const { code, message } = error.response.data.error;
+    if (error instanceof WhatsAppApiError) {
+        const { code, message } = error.error;
 
         switch (code) {
             case 368:
@@ -422,6 +428,7 @@ try {
    // ✅ Preferred method
    await client.phoneNumbers.requestVerificationCode({
        code_method: 'SMS',
+       language: 'en_US',
    });
    ```
 
@@ -448,9 +455,11 @@ try {
 
 6. **Monitor Throughput**: Plan for scaling
    ```typescript
-   const throughput = await client.phoneNumbers.getThroughput();
+   const { messaging_limit_tier } = await client.phoneNumbers.getPhoneNumberById([
+       'messaging_limit_tier',
+   ]);
 
-   if (throughput.level === 'TIER_50') {
+   if (messaging_limit_tier === 'TIER_50') {
        console.log('Starter tier - request upgrade if needed');
    }
    ```

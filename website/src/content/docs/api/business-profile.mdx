@@ -153,7 +153,7 @@ import { BusinessVerticalEnum } from 'meta-cloud-api/enums';
 
 await client.businessProfile.updateBusinessProfile({
     messaging_product: 'whatsapp',
-    vertical: BusinessVerticalEnum.ECOMMERCE,
+    vertical: BusinessVerticalEnum.RETAIL,
 });
 ```
 
@@ -168,7 +168,7 @@ await client.businessProfile.updateBusinessProfile({
     address: '789 Business Blvd, Suite 100, Austin, TX 78701',
     description: 'We specialize in providing top-tier customer service and quality products. Available 24/7 for your convenience.',
     email: 'hello@mybusiness.com',
-    vertical: BusinessVerticalEnum.PROFESSIONAL_SERVICES,
+    vertical: BusinessVerticalEnum.PROF_SERVICES,
     websites: [
         'https://mybusiness.com',
         'https://shop.mybusiness.com',
@@ -190,22 +190,16 @@ const imageBuffer = fs.readFileSync('/path/to/profile.jpg');
 const fileSize = imageBuffer.length;
 
 // Step 1: Create upload session
-const session = await client.businessProfile.createProfilePhotoUploadSession({
-    file_length: fileSize,
-    file_type: 'image/jpeg',
-    file_name: 'profile.jpg',
-});
-
-// Step 2: Upload file bytes
-await client.businessProfile.uploadProfilePhotoBytes(
-    session.id,
-    imageBuffer
+const session = await client.businessProfile.createUploadSession(
+    fileSize,
+    'image/jpeg',
+    'profile.jpg'
 );
 
-// Step 3: Get file handle
-const upload = await client.businessProfile.getProfilePhotoUpload(session.id);
+// Step 2: Upload file bytes, which returns the file handle
+const upload = await client.businessProfile.uploadMedia(session.id, imageBuffer);
 
-// Step 4: Update profile with new photo
+// Step 3: Update profile with new photo
 await client.businessProfile.updateBusinessProfile({
     messaging_product: 'whatsapp',
     profile_picture_handle: upload.h,
@@ -220,20 +214,14 @@ async function updateProfilePhoto(imagePath: string) {
     const mimeType = 'image/jpeg'; // or 'image/png'
 
     // Create session
-    const session = await client.businessProfile.createProfilePhotoUploadSession({
-        file_length: imageBuffer.length,
-        file_type: mimeType,
-        file_name: path.basename(imagePath),
-    });
-
-    // Upload bytes
-    await client.businessProfile.uploadProfilePhotoBytes(
-        session.id,
-        imageBuffer
+    const session = await client.businessProfile.createUploadSession(
+        imageBuffer.length,
+        mimeType,
+        path.basename(imagePath)
     );
 
-    // Get handle
-    const upload = await client.businessProfile.getProfilePhotoUpload(session.id);
+    // Upload bytes and get the handle
+    const upload = await client.businessProfile.uploadMedia(session.id, imageBuffer);
 
     // Set as profile photo
     await client.businessProfile.updateBusinessProfile({
@@ -251,13 +239,18 @@ async function updateProfilePhoto(imagePath: string) {
 
 ```typescript
 {
-    about: 'We provide quality service',
-    address: '123 Main St, San Francisco, CA',
-    description: 'Leading provider since 2020',
-    email: 'contact@example.com',
-    profile_picture_url: 'https://...',
-    vertical: 'RETAIL',
-    websites: ['https://example.com']
+    data: [
+        {
+            messaging_product: 'whatsapp',
+            about: 'We provide quality service',
+            address: '123 Main St, San Francisco, CA',
+            description: 'Leading provider since 2020',
+            email: 'contact@example.com',
+            profile_picture_url: 'https://...',
+            vertical: 'RETAIL',
+            websites: ['https://example.com']
+        }
+    ]
 }
 ```
 
@@ -293,33 +286,36 @@ Available business category options:
 import { BusinessVerticalEnum } from 'meta-cloud-api/enums';
 
 // Common verticals
-BusinessVerticalEnum.ECOMMERCE           // Online retail
-BusinessVerticalEnum.RETAIL              // Physical retail
-BusinessVerticalEnum.FOOD                // Food & beverage
-BusinessVerticalEnum.HEALTH              // Healthcare
-BusinessVerticalEnum.EDUCATION           // Education services
-BusinessVerticalEnum.ENTERTAINMENT       // Entertainment & media
-BusinessVerticalEnum.TRAVEL              // Travel & hospitality
-BusinessVerticalEnum.AUTOMOTIVE          // Automotive
-BusinessVerticalEnum.REAL_ESTATE         // Real estate
-BusinessVerticalEnum.PROFESSIONAL_SERVICES // Professional services
-BusinessVerticalEnum.BEAUTY              // Beauty & personal care
-BusinessVerticalEnum.NONPROFIT           // Non-profit organizations
-BusinessVerticalEnum.GOVERNMENT          // Government services
-BusinessVerticalEnum.OTHER               // Other categories
+BusinessVerticalEnum.RETAIL          // Retail
+BusinessVerticalEnum.GROCERY         // Grocery
+BusinessVerticalEnum.RESTAURANT      // Restaurants
+BusinessVerticalEnum.HEALTH          // Healthcare
+BusinessVerticalEnum.EDU             // Education services
+BusinessVerticalEnum.ENTERTAIN       // Entertainment & media
+BusinessVerticalEnum.TRAVEL          // Travel
+BusinessVerticalEnum.HOTEL           // Hotels & lodging
+BusinessVerticalEnum.AUTO            // Automotive
+BusinessVerticalEnum.FINANCE         // Finance
+BusinessVerticalEnum.PROF_SERVICES   // Professional services
+BusinessVerticalEnum.BEAUTY          // Beauty & personal care
+BusinessVerticalEnum.NONPROFIT       // Non-profit organizations
+BusinessVerticalEnum.GOVT            // Government services
+BusinessVerticalEnum.OTHER           // Other categories
 ```
 
 ## Error Handling
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
 try {
     await client.businessProfile.updateBusinessProfile({
         messaging_product: 'whatsapp',
         email: 'invalid-email',
     });
 } catch (error) {
-    if (error.response) {
-        const { code, message } = error.response.data.error;
+    if (error instanceof WhatsAppApiError) {
+        const { code, message } = error.error;
 
         switch (code) {
             case 100:
@@ -367,7 +363,7 @@ try {
 3. **Choose Accurate Vertical**: Select the best matching category
    ```typescript
    // ✅ Good - specific match
-   vertical: BusinessVerticalEnum.ECOMMERCE  // For online stores
+   vertical: BusinessVerticalEnum.RETAIL  // For online stores
 
    // ❌ Less ideal - too generic
    vertical: BusinessVerticalEnum.OTHER

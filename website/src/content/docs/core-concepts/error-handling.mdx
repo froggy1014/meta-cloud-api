@@ -118,12 +118,12 @@ try {
     });
     console.log('Message sent:', response.messages[0].id);
 } catch (error: any) {
-    const apiError = error.response?.data?.error;
+    const apiError = error.error;
 
     if (apiError) {
         console.error(`API Error [${apiError.code}]: ${apiError.message}`);
         console.error(`Trace ID: ${apiError.fbtrace_id}`);
-    } else if (error.request) {
+    } else if (error instanceof WhatsAppNetworkError) {
         // Network error -- no response received
         console.error('Network error:', error.message);
     } else {
@@ -149,7 +149,7 @@ async function withRetry<T>(
             return await fn();
         } catch (error: any) {
             lastError = error;
-            const code = error.response?.data?.error?.code;
+            const code = error.error?.code;
 
             // Do not retry non-retryable errors
             if (code === 100 || code === 190 || code === 131047) {

@@ -7,7 +7,16 @@
     },
     "files": {
         "ignoreUnknown": true,
-        "includes": ["src/**", "examples/**", "website/**", "packages/**", "*.ts", "*.js", "*.json"]
+        "includes": [
+            "src/**",
+            "examples/**",
+            "website/**",
+            "packages/**",
+            "*.ts",
+            "*.js",
+            "*.json",
+            "!website/src/components/ui"
+        ]
     },
     "formatter": {
         "enabled": true,

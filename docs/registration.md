@@ -44,7 +44,7 @@ const client = new WhatsApp({
   businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID!,
 });
 
-await client.registration.register('123456', DataLocalizationRegionEnum.Asia);
+await client.registration.register('123456', DataLocalizationRegionEnum.SG);
 await client.registration.deregister();
 ```
 

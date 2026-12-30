@@ -38,6 +38,13 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # Documentation code examples must match the SDK's API.
+      - name: Docs snippets
+        run: pnpm docs:check-snippets
+
+      - name: Docs API usage
+        run: pnpm docs:check-api
+
       # examples/express-production is the "production-ready" reference app.
       # Typecheck and test it against the SDK built above so it cannot rot.
       - name: Example (express-production)

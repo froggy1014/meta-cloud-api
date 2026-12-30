@@ -34,10 +34,10 @@ Create a webhook route handler in `app/api/webhook/route.ts`:
 
 ```typescript
 // app/api/webhook/route.ts
-import { webhookHandler } from 'meta-cloud-api/webhook/nextjs-app';
+import { nextjsAppWebhookHandler } from 'meta-cloud-api';
 
 // Create webhook handler
-const whatsapp = webhookHandler({
+const whatsapp = nextjsAppWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -45,7 +45,7 @@ const whatsapp = webhookHandler({
 });
 
 // Register message handlers
-whatsapp.processor.onText(async (client, message) => {
+whatsapp.processor.onText(async (client, { message }) => {
     console.log('Received:', message.text.body);
 
     await client.messages.text({
@@ -77,11 +77,11 @@ export * from './interactive';
 
 ```typescript
 // lib/messageHandlers/text.ts
-import type { WhatsApp, WebhookMessage } from 'meta-cloud-api';
+import type { WhatsApp, TextProcessedMessage } from 'meta-cloud-api';
 
 export async function handleTextMessage(
     whatsapp: WhatsApp,
-    message: WebhookMessage
+    { message }: TextProcessedMessage
 ) {
     const text = message.text?.body.toLowerCase();
 
@@ -92,13 +92,15 @@ export async function handleTextMessage(
     if (text === 'menu') {
         await whatsapp.messages.interactive({
             to: message.from,
-            type: 'button',
-            body: { text: 'Choose an option:' },
-            action: {
-                buttons: [
-                    { type: 'reply', reply: { id: 'help', title: 'Help' } },
-                    { type: 'reply', reply: { id: 'about', title: 'About' } },
-                ],
+            body: {
+                type: 'button',
+                body: { text: 'Choose an option:' },
+                action: {
+                    buttons: [
+                        { type: 'reply', reply: { id: 'help', title: 'Help' } },
+                        { type: 'reply', reply: { id: 'about', title: 'About' } },
+                    ],
+                },
             },
         });
         return;
@@ -114,11 +116,11 @@ export async function handleTextMessage(
 
 ```typescript
 // lib/messageHandlers/image.ts
-import type { WhatsApp, WebhookMessage } from 'meta-cloud-api';
+import type { WhatsApp, ImageProcessedMessage } from 'meta-cloud-api';
 
 export async function handleImageMessage(
     whatsapp: WhatsApp,
-    message: WebhookMessage
+    { message }: ImageProcessedMessage
 ) {
     const { id, mime_type, caption } = message.image!;
 
@@ -135,10 +137,10 @@ Import and register handlers in your route:
 
 ```typescript
 // app/api/webhook/route.ts
-import { webhookHandler } from 'meta-cloud-api/webhook/nextjs-app';
+import { nextjsAppWebhookHandler } from 'meta-cloud-api';
 import { handleTextMessage, handleImageMessage } from '@/lib/messageHandlers';
 
-const whatsapp = webhookHandler({
+const whatsapp = nextjsAppWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -156,7 +158,7 @@ export const { GET, POST } = whatsapp.webhook;
 
 ```typescript
 // app/api/webhook/route.ts
-import { webhookHandler } from 'meta-cloud-api/webhook/nextjs-app';
+import { nextjsAppWebhookHandler } from 'meta-cloud-api';
 import {
     handleTextMessage,
     handleImageMessage,
@@ -166,7 +168,7 @@ import {
     handleInteractiveMessage,
 } from '@/lib/messageHandlers';
 
-const whatsapp = webhookHandler({
+const whatsapp = nextjsAppWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -182,12 +184,12 @@ whatsapp.processor.onLocation(handleLocationMessage);
 whatsapp.processor.onInteractive(handleInteractiveMessage);
 
 // Register status handler
-whatsapp.processor.onStatus(async (client, status) => {
+whatsapp.processor.onStatus(async (client, { status }) => {
     console.log(`Message ${status.id}: ${status.status}`);
 });
 
 // Register webhook field handlers
-whatsapp.processor.onAccountUpdate(async (client, update) => {
+whatsapp.processor.onAccountUpdate(async (client, { value: update }) => {
     console.log('Account updated:', update);
 });
 
@@ -202,7 +204,7 @@ Create a webhook API route in `pages/api/webhook.ts`:
 
 ```typescript
 // pages/api/webhook.ts
-import { nextjsWebhookHandler } from 'meta-cloud-api';
+import { nextjsPagesWebhookHandler } from 'meta-cloud-api';
 
 // Disable body parser for webhook processing
 export const config = {
@@ -212,7 +214,7 @@ export const config = {
 };
 
 // Create webhook handler
-const whatsapp = nextjsWebhookHandler({
+const whatsapp = nextjsPagesWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -220,7 +222,7 @@ const whatsapp = nextjsWebhookHandler({
 });
 
 // Register message handlers
-whatsapp.processor.onText(async (client, message) => {
+whatsapp.processor.onText(async (client, { message }) => {
     console.log('Received:', message.text.body);
 
     await client.messages.text({
@@ -241,7 +243,7 @@ Important: Set `bodyParser: false` in the config to allow the SDK to handle raw 
 
 ```typescript
 // pages/api/webhook.ts
-import { nextjsWebhookHandler } from 'meta-cloud-api';
+import { nextjsPagesWebhookHandler } from 'meta-cloud-api';
 import {
     handleTextMessage,
     handleImageMessage,
@@ -254,7 +256,7 @@ export const config = {
     },
 };
 
-const whatsapp = nextjsWebhookHandler({
+const whatsapp = nextjsPagesWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -266,7 +268,7 @@ whatsapp.processor.onText(handleTextMessage);
 whatsapp.processor.onImage(handleImageMessage);
 whatsapp.processor.onInteractive(handleInteractiveMessage);
 
-whatsapp.processor.onStatus(async (client, status) => {
+whatsapp.processor.onStatus(async (client, { status }) => {
     console.log(`Status: ${status.id} - ${status.status}`);
 });
 
@@ -281,11 +283,11 @@ Handle button and list responses:
 
 ```typescript
 // lib/messageHandlers/interactive.ts
-import type { WhatsApp, WebhookMessage } from 'meta-cloud-api';
+import type { WhatsApp, InteractiveProcessedMessage } from 'meta-cloud-api';
 
 export async function handleInteractiveMessage(
     whatsapp: WhatsApp,
-    message: WebhookMessage
+    { message }: InteractiveProcessedMessage
 ) {
     const { interactive } = message;
 
@@ -343,11 +345,11 @@ export async function handleInteractiveMessage(
 
 ```typescript
 // lib/messageHandlers/location.ts
-import type { WhatsApp, WebhookMessage } from 'meta-cloud-api';
+import type { WhatsApp, LocationProcessedMessage } from 'meta-cloud-api';
 
 export async function handleLocationMessage(
     whatsapp: WhatsApp,
-    message: WebhookMessage
+    { message }: LocationProcessedMessage
 ) {
     const { latitude, longitude, name, address } = message.location!;
 
@@ -364,18 +366,18 @@ export async function handleLocationMessage(
 
 ```typescript
 // lib/messageHandlers/document.ts
-import type { WhatsApp, WebhookMessage } from 'meta-cloud-api';
+import type { WhatsApp, DocumentProcessedMessage } from 'meta-cloud-api';
 
 export async function handleDocumentMessage(
     whatsapp: WhatsApp,
-    message: WebhookMessage
+    { message }: DocumentProcessedMessage
 ) {
     const { id, filename, mime_type } = message.document!;
 
     console.log(`Document: ${filename} (${mime_type})`);
 
     // Download document
-    const mediaUrl = await whatsapp.media.retrieveMediaUrl({ mediaId: id });
+    const mediaUrl = await whatsapp.media.getMediaById(id);
 
     await whatsapp.messages.text({
         to: message.from,
@@ -388,13 +390,13 @@ export async function handleDocumentMessage(
 
 ```typescript
 // lib/messageHandlers/contact.ts
-import type { WhatsApp, WebhookMessage } from 'meta-cloud-api';
+import type { WhatsApp, ContactsProcessedMessage } from 'meta-cloud-api';
 
 export async function handleContactMessage(
     whatsapp: WhatsApp,
-    message: WebhookMessage
+    { message }: ContactsProcessedMessage
 ) {
-    const contacts = message.contacts!;
+    const contacts = message.contacts;
 
     for (const contact of contacts) {
         console.log(`Contact: ${contact.name.formatted_name}`);
@@ -412,18 +414,12 @@ export async function handleContactMessage(
 All handlers are fully typed:
 
 ```typescript
-import type {
-    WhatsApp,
-    WebhookMessage,
-    TextMessage,
-    ImageMessage,
-    InteractiveMessage,
-} from 'meta-cloud-api';
+import type { WhatsApp, TextMessage, ImageMessage, InteractiveMessage, ProcessedMessage } from 'meta-cloud-api';
 
 // Generic message handler
 type MessageHandler = (
     whatsapp: WhatsApp,
-    message: WebhookMessage
+    processed: ProcessedMessage
 ) => Promise<void>;
 
 // Type-safe text handler
@@ -489,7 +485,7 @@ curl "http://localhost:3000/api/webhook?hub.mode=subscribe&hub.verify_token=YOUR
 Wrap handlers in try-catch blocks:
 
 ```typescript
-whatsapp.processor.onText(async (client, message) => {
+whatsapp.processor.onText(async (client, { message }) => {
     try {
         await processMessage(message);
     } catch (error) {
@@ -509,7 +505,7 @@ whatsapp.processor.onText(async (client, message) => {
 For long operations, process asynchronously:
 
 ```typescript
-whatsapp.processor.onText(async (client, message) => {
+whatsapp.processor.onText(async (client, { message }) => {
     // Acknowledge immediately
     setImmediate(async () => {
         await performLongOperation(message);
@@ -522,7 +518,7 @@ whatsapp.processor.onText(async (client, message) => {
 Use Next.js logging best practices:
 
 ```typescript
-whatsapp.processor.onText(async (client, message) => {
+whatsapp.processor.onText(async (client, { message }) => {
     console.log({
         timestamp: new Date().toISOString(),
         type: 'text_message',
@@ -599,7 +595,8 @@ Both App Router and Pages Router adapters use singleton caching per `phoneNumber
 
 ```typescript
 // Safe to call multiple times — returns the same instance
-const whatsapp = webhookHandler({
+const whatsapp = nextjsAppWebhookHandler({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     // ...
 });
@@ -610,8 +607,8 @@ const whatsapp = webhookHandler({
 Use `destroy()` to clear the cache and remove all handlers (useful in tests):
 
 ```typescript
-const whatsapp = webhookHandler({ /* ... */ });
-whatsapp.processor.onText(async (client, msg) => { /* ... */ });
+const whatsapp = nextjsAppWebhookHandler({ accessToken /* , ... */ });
+whatsapp.processor.onText(async (client, { message: msg }) => { /* ... */ });
 
 // Clean up
 whatsapp.destroy();

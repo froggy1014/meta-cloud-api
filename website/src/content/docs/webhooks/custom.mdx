@@ -27,7 +27,7 @@ const processor = new WebhookProcessor({
 });
 
 // Register handlers
-processor.onText(async (whatsapp, message) => {
+processor.onText(async (whatsapp, { message }) => {
     console.log('Text message:', message.text.body);
 
     await whatsapp.messages.text({
@@ -429,94 +429,46 @@ processor.onUserPreferences(async (whatsapp, { value }) => {
 
 ## Creating Custom Framework Adapters
 
-Build adapters for any framework by extending `BaseWebhookHandler`:
+Build adapters for any framework on top of `WebhookProcessor`:
 
 ### Example: Fastify Adapter
 
 ```typescript
 // fastify-adapter.ts
-import { BaseWebhookHandler, WebhookResponse } from 'meta-cloud-api';
+import { constructFullUrl, WebhookProcessor } from 'meta-cloud-api';
+import type { WhatsAppConfig } from 'meta-cloud-api';
 import type { FastifyRequest, FastifyReply } from 'fastify';
 
-interface FastifyWebhookConfig {
-    accessToken: string;
-    phoneNumberId: number;
-    businessAcctId?: string;
-    webhookVerificationToken: string;
-}
+export function fastifyAdapter(config: WhatsAppConfig) {
+    const processor = new WebhookProcessor(config);
 
-class FastifyWebhookHandler extends BaseWebhookHandler<FastifyRequest, FastifyReply> {
-    constructor(config: FastifyWebhookConfig) {
-        super(config);
-    }
-
-    protected async handleGet(
-        req: FastifyRequest,
-        reply: FastifyReply
-    ): Promise<WebhookResponse> {
-        const { 'hub.mode': mode, 'hub.verify_token': token, 'hub.challenge': challenge } =
-            req.query as Record<string, string>;
-
-        const result = await this.processVerification(mode, token, challenge);
-
-        reply.code(result.status).headers(result.headers).send(result.body);
-        return result;
-    }
-
-    protected async handlePost(
-        req: FastifyRequest,
-        reply: FastifyReply
-    ): Promise<WebhookResponse> {
-        const fullUrl = this.constructFullUrl(req.headers as any, req.url);
-
-        const webRequest = new Request(fullUrl, {
-            method: 'POST',
-            headers: req.headers as HeadersInit,
-            body: JSON.stringify(req.body),
-        });
-
-        const result = await this.processWebhook(webRequest);
-
-        reply.code(result.status).headers(result.headers).send(result.body);
-        return result;
-    }
-
-    protected async handleFlow(
-        req: FastifyRequest,
-        reply: FastifyReply
-    ): Promise<WebhookResponse> {
-        const fullUrl = this.constructFullUrl(req.headers as any, req.url);
-
-        const webRequest = new Request(fullUrl, {
+    // The processor works with web `Request` objects
+    const toWebRequest = (req: FastifyRequest) =>
+        new Request(constructFullUrl(req.headers, req.url), {
             method: req.method,
             headers: req.headers as HeadersInit,
-            body: JSON.stringify(req.body),
+            // Signature verification needs the exact bytes Meta sent. Register a
+            // raw-body parser (for example `parseAs: 'string'`) so `req.body` is a string.
+            body: req.body as string,
         });
 
-        const result = await this.processFlow(webRequest);
-
-        reply.code(result.status).headers(result.headers).send(result.body);
-        return result;
-    }
-
-    getHandlers() {
-        return {
-            GET: (req: FastifyRequest, reply: FastifyReply) =>
-                this.handleGet(req, reply),
-            POST: (req: FastifyRequest, reply: FastifyReply) =>
-                this.handlePost(req, reply),
-            webhook: (req: FastifyRequest, reply: FastifyReply) =>
-                this.autoRoute(req, reply),
-            flow: (req: FastifyRequest, reply: FastifyReply) =>
-                this.handleFlow(req, reply),
-            processor: this.webhookProcessor,
-        };
-    }
-}
-
-export function fastifyWebhookHandler(config: FastifyWebhookConfig) {
-    const handler = new FastifyWebhookHandler(config);
-    return handler.getHandlers();
+    return {
+        GET: async (req: FastifyRequest, reply: FastifyReply) => {
+            const { 'hub.mode': mode, 'hub.verify_token': token, 'hub.challenge': challenge } =
+                req.query as Record<string, string>;
+            const result = await processor.processVerification(mode ?? null, token ?? null, challenge ?? null);
+            reply.code(result.status).headers(result.headers).send(result.body);
+        },
+        POST: async (req: FastifyRequest, reply: FastifyReply) => {
+            const result = await processor.processWebhook(toWebRequest(req));
+            reply.code(result.status).headers(result.headers).send(result.body);
+        },
+        flow: async (req: FastifyRequest, reply: FastifyReply) => {
+            const result = await processor.processFlow(toWebRequest(req));
+            reply.code(result.status).headers(result.headers).send(result.body);
+        },
+        processor,
+    };
 }
 ```
 
@@ -524,11 +476,16 @@ export function fastifyWebhookHandler(config: FastifyWebhookConfig) {
 
 ```typescript
 import Fastify from 'fastify';
-import { fastifyWebhookHandler } from './fastify-adapter';
+import { fastifyAdapter } from './fastify-adapter';
 
 const fastify = Fastify();
 
-const whatsapp = fastifyWebhookHandler({
+// Keep the body as a string for signature verification
+fastify.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) =>
+    done(null, body),
+);
+
+const whatsapp = fastifyAdapter({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -536,7 +493,7 @@ const whatsapp = fastifyWebhookHandler({
 });
 
 // Register handlers
-whatsapp.processor.onText(async (client, message) => {
+whatsapp.processor.onText(async (client, { message }) => {
     await client.messages.text({
         to: message.from,
         body: 'Hello from Fastify!',
@@ -558,7 +515,7 @@ Add middleware-like processing:
 
 ```typescript
 // Pre-process all messages
-processor.onMessagePreProcess(async (whatsapp, message) => {
+processor.onMessagePreProcess(async (whatsapp, { message }) => {
     console.log('Before processing:', message.id);
 
     // Add custom metadata
@@ -571,7 +528,7 @@ processor.onMessagePreProcess(async (whatsapp, message) => {
 });
 
 // Post-process all messages
-processor.onMessagePostProcess(async (whatsapp, message) => {
+processor.onMessagePostProcess(async (whatsapp, { message }) => {
     console.log('After processing:', message.id);
 
     // Logging to database
@@ -589,7 +546,7 @@ Build a command router:
 ```typescript
 type CommandHandler = (
     whatsapp: WhatsApp,
-    message: WebhookMessage,
+    processed: TextProcessedMessage,
     args: string[]
 ) => Promise<void>;
 
@@ -600,15 +557,15 @@ class CommandRouter {
         this.commands.set(command.toLowerCase(), handler);
     }
 
-    async route(whatsapp: WhatsApp, message: WebhookMessage) {
-        const text = message.text?.body.trim();
+    async route(whatsapp: WhatsApp, processed: TextProcessedMessage) {
+        const text = processed.message.text.body.trim();
         if (!text) return;
 
         const [command, ...args] = text.split(/\s+/);
         const handler = this.commands.get(command.toLowerCase());
 
         if (handler) {
-            await handler(whatsapp, message, args);
+            await handler(whatsapp, processed, args);
         }
     }
 }
@@ -616,22 +573,22 @@ class CommandRouter {
 // Usage
 const router = new CommandRouter();
 
-router.register('/start', async (whatsapp, message) => {
+router.register('/start', async (whatsapp, { message }) => {
     await whatsapp.messages.text({
         to: message.from,
         body: 'Welcome! Send /help for commands.',
     });
 });
 
-router.register('/help', async (whatsapp, message) => {
+router.register('/help', async (whatsapp, { message }) => {
     await whatsapp.messages.text({
         to: message.from,
         body: 'Available commands:\n/start - Get started\n/help - Show this help',
     });
 });
 
-processor.onText(async (whatsapp, message) => {
-    await router.route(whatsapp, message);
+processor.onText(async (whatsapp, processed) => {
+    await router.route(whatsapp, processed);
 });
 ```
 
@@ -664,7 +621,7 @@ class StateManager {
 // Usage
 const stateManager = new StateManager();
 
-processor.onText(async (whatsapp, message) => {
+processor.onText(async (whatsapp, { message }) => {
     const state = stateManager.getState(message.from);
     const text = message.text.body.toLowerCase();
 
@@ -712,7 +669,7 @@ processor.onText(async (whatsapp, message) => {
 Process messages asynchronously:
 
 ```typescript
-import { Queue } from 'bullmq';
+import { Queue, Worker } from 'bullmq';
 
 const messageQueue = new Queue('whatsapp-messages', {
     connection: {
@@ -721,7 +678,7 @@ const messageQueue = new Queue('whatsapp-messages', {
     },
 });
 
-processor.onText(async (whatsapp, message) => {
+processor.onText(async (whatsapp, { message }) => {
     // Add to queue
     await messageQueue.add('process-text', {
         message,
@@ -781,7 +738,7 @@ const tenant1 = multiTenant.registerTenant('account1', {
     webhookVerificationToken: process.env.ACCOUNT1_VERIFY_TOKEN!,
 });
 
-tenant1.onText(async (whatsapp, message) => {
+tenant1.onText(async (whatsapp, { message }) => {
     // Handle account1 messages
 });
 
@@ -809,7 +766,7 @@ class LoggingPlugin implements WebhookPlugin {
     name = 'logging';
 
     init(processor: WebhookProcessor) {
-        processor.onMessagePreProcess(async (whatsapp, message) => {
+        processor.onMessagePreProcess(async (whatsapp, { message }) => {
             console.log('[PLUGIN:LOGGING] Message received:', message.id);
         });
     }
@@ -819,7 +776,7 @@ class AnalyticsPlugin implements WebhookPlugin {
     name = 'analytics';
 
     init(processor: WebhookProcessor) {
-        processor.onMessagePostProcess(async (whatsapp, message) => {
+        processor.onMessagePostProcess(async (whatsapp, { message }) => {
             await trackEvent('message', { type: message.type });
         });
     }
@@ -852,9 +809,10 @@ plugins.initialize(processor);
 Handle WhatsApp Flows with custom logic:
 
 ```typescript
-import { FlowTypeEnum } from 'meta-cloud-api/enums';
+import { FlowTypeEnum } from 'meta-cloud-api';
 
-processor.onFlow(FlowTypeEnum.DataExchange, async (request, response, whatsapp) => {
+// FlowTypeEnum.Change handles `data_exchange` requests
+processor.onFlow(FlowTypeEnum.Change, async (whatsapp, request) => {
     const { screen, data, version, action, flow_token } = request;
 
     // Process flow data
@@ -863,22 +821,16 @@ processor.onFlow(FlowTypeEnum.DataExchange, async (request, response, whatsapp) 
         const errors = validateFormData(data);
 
         if (errors.length > 0) {
-            return response.error({
-                error_message: 'Validation failed',
-            });
+            return { screen, data: { error_message: 'Validation failed' } };
         }
 
         // Process successful submission
         await saveFormData(data);
 
-        return response.success({
-            next_screen: 'SUCCESS_SCREEN',
-        });
+        return { screen: 'SUCCESS_SCREEN', data: {} };
     }
 
-    return response.error({
-        error_message: 'Unknown screen',
-    });
+    return { screen: screen ?? 'FORM_SCREEN', data: { error_message: 'Unknown screen' } };
 });
 ```
 
@@ -978,7 +930,7 @@ Always handle errors gracefully and return 200 OK to WhatsApp to avoid delivery 
 ### Error Handling
 
 ```typescript
-processor.onText(async (whatsapp, message) => {
+processor.onText(async (whatsapp, { message }) => {
     try {
         await processMessage(message);
     } catch (error) {

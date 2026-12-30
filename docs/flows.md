@@ -35,7 +35,7 @@ const flows = await client.flows.listFlows('WABA_ID');
 
 const created = await client.flows.createFlow('WABA_ID', {
   name: 'support_flow',
-  categories: [FlowCategoryEnum.Support],
+  categories: [FlowCategoryEnum.CustomerSupport],
   endpoint_uri: 'https://example.com/flow',
   publish: false,
 });

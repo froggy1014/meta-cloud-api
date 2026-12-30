@@ -41,25 +41,27 @@ When a customer first messages you, greet them with an interactive button menu.
 async function sendWelcomeMenu(to: string) {
     await client.messages.interactive({
         to,
-        type: 'button',
         body: {
-            text: 'Welcome to Acme Support! How can we help you today?',
-        },
-        action: {
-            buttons: [
-                {
-                    type: 'reply',
-                    reply: { id: 'faq', title: 'FAQs' },
-                },
-                {
-                    type: 'reply',
-                    reply: { id: 'order_status', title: 'Order Status' },
-                },
-                {
-                    type: 'reply',
-                    reply: { id: 'talk_to_agent', title: 'Talk to Agent' },
-                },
-            ],
+            type: 'button',
+            body: {
+                text: 'Welcome to Acme Support! How can we help you today?',
+            },
+            action: {
+                buttons: [
+                    {
+                        type: 'reply',
+                        reply: { id: 'faq', title: 'FAQs' },
+                    },
+                    {
+                        type: 'reply',
+                        reply: { id: 'order_status', title: 'Order Status' },
+                    },
+                    {
+                        type: 'reply',
+                        reply: { id: 'talk_to_agent', title: 'Talk to Agent' },
+                    },
+                ],
+            },
         },
     });
 }
@@ -73,28 +75,30 @@ When the customer selects "FAQs", show a detailed list of help topics.
 async function sendFAQList(to: string) {
     await client.messages.interactive({
         to,
-        type: 'list',
         body: {
-            text: 'Browse our frequently asked questions below.',
-        },
-        action: {
-            button: 'View Topics',
-            sections: [
-                {
-                    title: 'Account',
-                    rows: [
-                        { id: 'faq_reset_password', title: 'Reset Password', description: 'How to reset your account password' },
-                        { id: 'faq_update_email', title: 'Update Email', description: 'Change your email address' },
-                    ],
-                },
-                {
-                    title: 'Orders',
-                    rows: [
-                        { id: 'faq_return_policy', title: 'Return Policy', description: '30-day return and refund policy' },
-                        { id: 'faq_shipping_times', title: 'Shipping Times', description: 'Estimated delivery windows' },
-                    ],
-                },
-            ],
+            type: 'list',
+            body: {
+                text: 'Browse our frequently asked questions below.',
+            },
+            action: {
+                button: 'View Topics',
+                sections: [
+                    {
+                        title: 'Account',
+                        rows: [
+                            { id: 'faq_reset_password', title: 'Reset Password', description: 'How to reset your account password' },
+                            { id: 'faq_update_email', title: 'Update Email', description: 'Change your email address' },
+                        ],
+                    },
+                    {
+                        title: 'Orders',
+                        rows: [
+                            { id: 'faq_return_policy', title: 'Return Policy', description: '30-day return and refund policy' },
+                            { id: 'faq_shipping_times', title: 'Shipping Times', description: 'Estimated delivery windows' },
+                        ],
+                    },
+                ],
+            },
         },
     });
 }
@@ -123,13 +127,15 @@ async function handleFAQSelection(to: string, selectionId: string) {
 async function sendFollowUp(to: string) {
     await client.messages.interactive({
         to,
-        type: 'button',
-        body: { text: 'Was this helpful?' },
-        action: {
-            buttons: [
-                { type: 'reply', reply: { id: 'helpful_yes', title: 'Yes, thanks!' } },
-                { type: 'reply', reply: { id: 'helpful_no', title: 'No, need more help' } },
-            ],
+        body: {
+            type: 'button',
+            body: { text: 'Was this helpful?' },
+            action: {
+                buttons: [
+                    { type: 'reply', reply: { id: 'helpful_yes', title: 'Yes, thanks!' } },
+                    { type: 'reply', reply: { id: 'helpful_no', title: 'No, need more help' } },
+                ],
+            },
         },
     });
 }
@@ -149,9 +155,9 @@ async function escalateToAgent(to: string) {
     // Send a template to notify the support team
     await client.messages.template({
         to: process.env.SUPPORT_TEAM_NUMBER!,
-        template: {
+        body: {
             name: 'agent_escalation',
-            language: { code: LanguagesEnum.English_US },
+            language: { policy: 'deterministic', code: LanguagesEnum.English_US },
             components: [
                 {
                     type: ComponentTypesEnum.Body,

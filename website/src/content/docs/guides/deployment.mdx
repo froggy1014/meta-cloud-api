@@ -740,7 +740,7 @@ router.get('/health', async (req, res) => {
 
     // Check WhatsApp API
     try {
-        await whatsappClient.phone.get();
+        await whatsappClient.phoneNumbers.getPhoneNumberById();
         health.checks.whatsapp = 'ok';
     } catch (error) {
         health.checks.whatsapp = 'error';

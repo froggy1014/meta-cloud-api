@@ -459,7 +459,12 @@ class BaseAPI implements BaseClass {
 All API classes extend `BaseAPI`:
 
 ```typescript
-import { BaseAPI } from '@shared/base';
+// Inside the SDK (src/api/messages/MessageApi.ts)
+// BaseAPI is internal to the SDK; its shape is:
+declare class BaseAPI {
+    protected config: Record<string, any>;
+    protected sendJson<T>(...args: unknown[]): Promise<T>;
+}
 
 class MessagesApi extends BaseAPI {
     async text(params: TextMessageParams) {

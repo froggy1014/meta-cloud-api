@@ -73,7 +73,7 @@ await client.qrCode.updateQrCode({
 });
 
 // Delete QR code
-await client.qrCode.deleteQrCode(qr.id);
+await client.qrCode.deleteQrCode(qr.code);
 ```
 
 ## Create QR Code
@@ -138,8 +138,8 @@ Retrieve all QR codes for your phone number.
 ```typescript
 const qrCodes = await client.qrCode.getQrCodes();
 
-qrCodes.forEach(qr => {
-    console.log(`ID: ${qr.id}`);
+qrCodes.data.forEach(qr => {
+    console.log(`Code: ${qr.code}`);
     console.log(`Message: ${qr.prefilled_message}`);
     console.log(`Link: ${qr.deep_link_url}`);
     console.log('---');
@@ -206,7 +206,7 @@ async function createProductQRCode(productId: string) {
 
     // Save QR code info to database
     await database.products.update(productId, {
-        qrCodeId: qr.id,
+        qrCodeId: qr.code,
         qrImageUrl: qr.qr_image_url,
     });
 
@@ -319,13 +319,11 @@ app.post('/webhook', async (req, res) => {
 {
     data: [
         {
-            id: '123',
             code: 'QR1',
             prefilled_message: 'Message 1',
             deep_link_url: 'https://wa.me/message/QR1'
         },
         {
-            id: '456',
             code: 'QR2',
             prefilled_message: 'Message 2',
             deep_link_url: 'https://wa.me/message/QR2'
@@ -338,7 +336,6 @@ app.post('/webhook', async (req, res) => {
 
 ```typescript
 {
-    id: '123',
     code: 'QRCODE123',
     prefilled_message: 'Hello!',
     deep_link_url: 'https://wa.me/message/QRCODE123',
@@ -349,14 +346,16 @@ app.post('/webhook', async (req, res) => {
 ## Error Handling
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
 try {
     await client.qrCode.createQrCode({
         prefilled_message: 'Hello',
         generate_qr_image: 'PNG',
     });
 } catch (error) {
-    if (error.response) {
-        const { code, message } = error.response.data.error;
+    if (error instanceof WhatsAppApiError) {
+        const { code, message } = error.error;
 
         switch (code) {
             case 131000:
@@ -411,7 +410,7 @@ try {
    }
 
    await database.qrCodes.insert({
-       qrCodeId: qr.id,
+       qrCodeId: qr.code,
        campaign: 'Summer Sale 2024',
        location: 'Store Front',
        createdAt: new Date(),
@@ -434,10 +433,10 @@ try {
    ```typescript
    async function cleanupOldQRCodes() {
        const allQRs = await client.qrCode.getQrCodes();
-       const oldQRs = allQRs.filter(isOlderThan90Days);
+       const oldQRs = allQRs.data.filter(isOlderThan90Days);
 
        for (const qr of oldQRs) {
-           await client.qrCode.deleteQrCode(qr.id);
+           await client.qrCode.deleteQrCode(qr.code);
        }
    }
    ```
@@ -463,8 +462,7 @@ try {
 
 - [Messages API](/api/messages) - Handle incoming messages from QR scans
 - [Webhooks](/webhooks/overview) - Receive QR code scan notifications
-- [Marketing Guide](/guides/marketing) - QR code marketing strategies
-- [Analytics](/guides/analytics) - Track QR code performance
+- [Marketing](/use-cases/marketing) - A complete marketing example
 
 ## Source Code
 

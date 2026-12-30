@@ -52,7 +52,7 @@ await client.marketingMessages.sendTemplateMessage({
     to: '15551234567',
     template: {
         name: 'summer_sale_2024',
-        language: { code: LanguagesEnum.English_US },
+        language: { policy: 'deterministic', code: LanguagesEnum.English_US },
     },
     message_activity_sharing: true,
 });
@@ -71,7 +71,7 @@ await client.marketingMessages.sendTemplateMessage({
     to: '15551234567',
     template: {
         name: 'promotional_offer',
-        language: { code: LanguagesEnum.English_US },
+        language: { policy: 'deterministic', code: LanguagesEnum.English_US },
     },
 });
 ```
@@ -85,7 +85,7 @@ await client.marketingMessages.sendTemplateMessage({
     to: '15551234567',
     template: {
         name: 'discount_code',
-        language: { code: LanguagesEnum.English_US },
+        language: { policy: 'deterministic', code: LanguagesEnum.English_US },
         components: [
             {
                 type: ComponentTypesEnum.Body,
@@ -108,7 +108,7 @@ await client.marketingMessages.sendTemplateMessage({
     to: '15551234567',
     template: {
         name: 'new_product_launch',
-        language: { code: LanguagesEnum.English_US },
+        language: { policy: 'deterministic', code: LanguagesEnum.English_US },
         components: [
             {
                 type: ComponentTypesEnum.Header,
@@ -118,7 +118,8 @@ await client.marketingMessages.sendTemplateMessage({
                         image: {
                             link: 'https://example.com/product-image.jpg',
                         },
-                    },
+                        // Cast: the SDK type does not model the nested media object yet.
+                    } as any,
                 ],
             },
             {
@@ -145,7 +146,7 @@ await client.marketingMessages.sendTemplateMessage({
     to: '15551234567',
     template: {
         name: 'campaign_template',
-        language: { code: LanguagesEnum.English_US },
+        language: { policy: 'deterministic', code: LanguagesEnum.English_US },
     },
     message_activity_sharing: true, // Enable insights
 });
@@ -158,7 +159,7 @@ await client.marketingMessages.sendTemplateMessage({
     to: '15551234567',
     template: {
         name: 'private_offer',
-        language: { code: LanguagesEnum.English_US },
+        language: { policy: 'deterministic', code: LanguagesEnum.English_US },
     },
     message_activity_sharing: false, // Disable insights
 });
@@ -189,7 +190,7 @@ async function sendCampaign(campaign: Campaign) {
                 to: recipient,
                 template: {
                     name: campaign.templateName,
-                    language: { code: LanguagesEnum.English_US },
+                    language: { policy: 'deterministic', code: LanguagesEnum.English_US },
                     components: params.length > 0 ? [
                         {
                             type: ComponentTypesEnum.Body,
@@ -252,7 +253,7 @@ async function sendSegmentedCampaign(segments: CustomerSegment[]) {
                 to: customer.phoneNumber,
                 template: {
                     name: templateName,
-                    language: { code: LanguagesEnum.English_US },
+                    language: { policy: 'deterministic', code: LanguagesEnum.English_US },
                     components: [
                         {
                             type: ComponentTypesEnum.Body,
@@ -309,7 +310,7 @@ async function sendToOptedInUsers(
             to: phoneNumber,
             template: {
                 name: templateName,
-                language: { code: LanguagesEnum.English_US },
+                language: { policy: 'deterministic', code: LanguagesEnum.English_US },
             },
             message_activity_sharing: true,
         });
@@ -359,7 +360,7 @@ async function sendWithFrequencyCap(
         to: phoneNumber,
         template: {
             name: templateName,
-            language: { code: LanguagesEnum.English_US },
+            language: { policy: 'deterministic', code: LanguagesEnum.English_US },
         },
         message_activity_sharing: true,
     });
@@ -376,14 +377,16 @@ async function sendWithFrequencyCap(
 ### Unsubscribe Handling
 
 ```typescript
-import { WebhookProcessor } from 'meta-cloud-api/webhook';
+import { WebhookProcessor } from 'meta-cloud-api';
 
 const webhook = new WebhookProcessor({
-    verifyToken: process.env.WEBHOOK_VERIFY_TOKEN!,
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFY_TOKEN!,
 });
 
-webhook.on('message', async (message, metadata) => {
-    const text = message.text?.body?.toLowerCase();
+webhook.onText(async (whatsapp, { message }) => {
+    const text = message.text.body.toLowerCase();
 
     // Check for opt-out keywords
     if (text && ['stop', 'unsubscribe', 'optout'].includes(text)) {
@@ -429,18 +432,20 @@ webhook.on('message', async (message, metadata) => {
 ## Error Handling
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
 try {
     await client.marketingMessages.sendTemplateMessage({
         to: '15551234567',
         template: {
             name: 'promo_template',
-            language: { code: LanguagesEnum.English_US },
+            language: { policy: 'deterministic', code: LanguagesEnum.English_US },
         },
         message_activity_sharing: true,
     });
 } catch (error) {
-    if (error.response) {
-        const { code, message } = error.response.data.error;
+    if (error instanceof WhatsAppApiError) {
+        const { code, message } = error.error;
 
         switch (code) {
             case 131047:
@@ -482,6 +487,7 @@ try {
        to: phoneNumber,
        template: {
            name: 'personalized_offer',
+           language: { policy: 'deterministic', code: LanguagesEnum.English_US },
            components: [{
                type: ComponentTypesEnum.Body,
                parameters: [

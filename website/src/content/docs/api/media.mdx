@@ -232,7 +232,7 @@ const upload = await client.media.uploadMedia(file);
 
 await client.messages.image({
     to: '15551234567',
-    image: { id: upload.id },
+    body: { id: upload.id },
 });
 
 // Clean up after sending
@@ -273,11 +273,13 @@ await client.media.deleteMedia(upload.id);
 ## Error Handling
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
 try {
     const result = await client.media.uploadMedia(file);
 } catch (error) {
-    if (error.response) {
-        const { code, message } = error.response.data.error;
+    if (error instanceof WhatsAppApiError) {
+        const { code, message } = error.error;
 
         switch (code) {
             case 131031:
@@ -305,9 +307,9 @@ try {
    const upload = await client.media.uploadMedia(file);
 
    // Send to multiple recipients
-   await client.messages.image({ to: '1111', image: { id: upload.id } });
-   await client.messages.image({ to: '2222', image: { id: upload.id } });
-   await client.messages.image({ to: '3333', image: { id: upload.id } });
+   await client.messages.image({ to: '1111', body: { id: upload.id } });
+   await client.messages.image({ to: '2222', body: { id: upload.id } });
+   await client.messages.image({ to: '3333', body: { id: upload.id } });
    ```
 
 2. **Validate Before Upload**: Check file size and type before uploading
@@ -363,7 +365,7 @@ try {
 
 - [Messages API](/api/messages) - Send media messages using uploaded media IDs
 - [Webhooks](/webhooks/overview) - Receive and download incoming media
-- [Interactive Messages](/guides/interactive-messages) - Add media to interactive messages
+- [Messages API](/api/messages) - Send media and interactive messages
 
 ## Source Code
 

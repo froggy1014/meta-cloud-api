@@ -1,0 +1,20 @@
+---
+import { Code } from 'astro:components';
+import type { Sample } from '../../landing/code';
+
+interface Props {
+    sample: Sample;
+    label: string;
+}
+const { sample, label } = Astro.props;
+const markSteps = {
+    line(node: any, line: number) {
+        const step = sample.steps[line - 1];
+        if (step) node.properties['data-step'] = step;
+    },
+};
+---
+
+<div class="lp-code" role="region" aria-label={label} tabindex="0">
+    <Code code={sample.code} lang="ts" theme="css-variables" transformers={[markSteps]} />
+</div>

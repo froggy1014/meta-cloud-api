@@ -1,0 +1,17 @@
+{
+    "extends": "../../../../tsconfig.json",
+    "compilerOptions": {
+        "noEmit": true,
+        "rootDir": "../../../..",
+        "module": "ESNext",
+        "declaration": false,
+        "declarationMap": false,
+        "paths": {
+            "meta-cloud-api": ["../../../../src/index.ts"],
+            "@core/*": ["../../../../src/core/*"],
+            "@api/*": ["../../../../src/api/*"],
+            "@shared/*": ["../../../../src/shared/*"]
+        }
+    },
+    "include": ["."]
+}

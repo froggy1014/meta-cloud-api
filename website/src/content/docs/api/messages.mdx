@@ -76,16 +76,14 @@ await client.messages.text({
 await client.messages.text({
     to: '15551234567',
     body: 'Check out this link: https://example.com',
-    preview_url: true,
+    previewUrl: true,
 });
 
 // Reply to a message
 await client.messages.text({
     to: '15551234567',
     body: 'This is a reply',
-    context: {
-        message_id: 'wamid.ABC123...',
-    },
+    replyMessageId: 'wamid.ABC123...',
 });
 ```
 
@@ -97,7 +95,7 @@ Send images with optional captions.
 // Image from URL
 await client.messages.image({
     to: '15551234567',
-    image: {
+    body: {
         link: 'https://example.com/image.jpg',
         caption: 'Check out this image!',
     },
@@ -106,7 +104,7 @@ await client.messages.image({
 // Image by media ID (after upload)
 await client.messages.image({
     to: '15551234567',
-    image: {
+    body: {
         id: 'MEDIA_ID',
         caption: 'Image from uploaded media',
     },
@@ -120,7 +118,7 @@ Send video files with optional captions.
 ```typescript
 await client.messages.video({
     to: '15551234567',
-    video: {
+    body: {
         link: 'https://example.com/video.mp4',
         caption: 'Watch this video!',
     },
@@ -134,7 +132,7 @@ Send audio files.
 ```typescript
 await client.messages.audio({
     to: '15551234567',
-    audio: {
+    body: {
         link: 'https://example.com/audio.mp3',
     },
 });
@@ -147,7 +145,7 @@ Send documents with filename and optional caption.
 ```typescript
 await client.messages.document({
     to: '15551234567',
-    document: {
+    body: {
         link: 'https://example.com/document.pdf',
         filename: 'invoice_2024.pdf',
         caption: 'Your invoice for January',
@@ -162,27 +160,29 @@ Send messages with up to 3 reply buttons.
 ```typescript
 await client.messages.interactive({
     to: '15551234567',
-    type: 'button',
     body: {
-        text: 'Choose an action:',
-    },
-    action: {
-        buttons: [
-            {
-                type: 'reply',
-                reply: {
-                    id: 'confirm_action',
-                    title: 'Confirm',
+        type: 'button',
+        body: {
+            text: 'Choose an action:',
+        },
+        action: {
+            buttons: [
+                {
+                    type: 'reply',
+                    reply: {
+                        id: 'confirm_action',
+                        title: 'Confirm',
+                    },
                 },
-            },
-            {
-                type: 'reply',
-                reply: {
-                    id: 'cancel_action',
-                    title: 'Cancel',
+                {
+                    type: 'reply',
+                    reply: {
+                        id: 'cancel_action',
+                        title: 'Cancel',
+                    },
                 },
-            },
-        ],
+            ],
+        },
     },
 });
 ```
@@ -194,42 +194,44 @@ Send messages with a list of selectable options (up to 10 items per section).
 ```typescript
 await client.messages.interactive({
     to: '15551234567',
-    type: 'list',
     body: {
-        text: 'Choose a product category:',
-    },
-    action: {
-        button: 'View Categories',
-        sections: [
-            {
-                title: 'Electronics',
-                rows: [
-                    {
-                        id: 'phones',
-                        title: 'Phones',
-                        description: 'Smartphones and accessories',
-                    },
-                    {
-                        id: 'laptops',
-                        title: 'Laptops',
-                        description: 'Laptops and computers',
-                    },
-                ],
-            },
-            {
-                title: 'Clothing',
-                rows: [
-                    {
-                        id: 'mens',
-                        title: "Men's Clothing",
-                    },
-                    {
-                        id: 'womens',
-                        title: "Women's Clothing",
-                    },
-                ],
-            },
-        ],
+        type: 'list',
+        body: {
+            text: 'Choose a product category:',
+        },
+        action: {
+            button: 'View Categories',
+            sections: [
+                {
+                    title: 'Electronics',
+                    rows: [
+                        {
+                            id: 'phones',
+                            title: 'Phones',
+                            description: 'Smartphones and accessories',
+                        },
+                        {
+                            id: 'laptops',
+                            title: 'Laptops',
+                            description: 'Laptops and computers',
+                        },
+                    ],
+                },
+                {
+                    title: 'Clothing',
+                    rows: [
+                        {
+                            id: 'mens',
+                            title: "Men's Clothing",
+                        },
+                        {
+                            id: 'womens',
+                            title: "Women's Clothing",
+                        },
+                    ],
+                },
+            ],
+        },
     },
 });
 ```
@@ -243,9 +245,10 @@ import { ComponentTypesEnum, LanguagesEnum, ParametersTypesEnum } from 'meta-clo
 
 await client.messages.template({
     to: '15551234567',
-    template: {
+    body: {
         name: 'order_update',
         language: {
+            policy: 'deterministic',
             code: LanguagesEnum.English_US,
         },
         components: [
@@ -268,14 +271,14 @@ Send emoji reactions to messages.
 ```typescript
 await client.messages.reaction({
     to: '15551234567',
-    message_id: 'wamid.ABC123...',
+    messageId: 'wamid.ABC123...',
     emoji: '👍',
 });
 
 // Remove reaction
 await client.messages.reaction({
     to: '15551234567',
-    message_id: 'wamid.ABC123...',
+    messageId: 'wamid.ABC123...',
     emoji: '',
 });
 ```
@@ -287,10 +290,12 @@ Send geographic locations.
 ```typescript
 await client.messages.location({
     to: '15551234567',
-    latitude: 37.7749,
-    longitude: -122.4194,
-    name: 'San Francisco',
-    address: 'San Francisco, CA',
+    body: {
+        latitude: 37.7749,
+        longitude: -122.4194,
+        name: 'San Francisco',
+        address: 'San Francisco, CA',
+    },
 });
 ```
 
@@ -301,7 +306,7 @@ Send vCard contact information.
 ```typescript
 await client.messages.contacts({
     to: '15551234567',
-    contacts: [
+    body: [
         {
             name: {
                 formatted_name: 'John Doe',
@@ -359,16 +364,18 @@ Response structure:
 ## Error Handling
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
 try {
     await client.messages.text({
         to: '15551234567',
         body: 'Hello!',
     });
 } catch (error) {
-    if (error.response) {
+    if (error instanceof WhatsAppApiError) {
         // API error response
-        console.error('Error:', error.response.data.error.message);
-        console.error('Error code:', error.response.data.error.code);
+        console.error('Error:', error.error.message);
+        console.error('Error code:', error.error.code);
     } else {
         // Network or other error
         console.error('Error:', error.message);
@@ -402,7 +409,7 @@ try {
    await client.messages.text({
        to: '15551234567',
        body: 'Reply message',
-       context: { message_id: previousMessageId },
+       replyMessageId: previousMessageId,
    });
    ```
 
@@ -417,7 +424,7 @@ try {
 - [Media API](/api/media) - Upload and manage media files
 - [Templates API](/api/templates) - Create and manage message templates
 - [Webhooks](/webhooks/overview) - Receive message status updates
-- [Interactive Messages Guide](/guides/interactive-messages) - Build interactive experiences
+- [Message Utilities](/guides/message-utilities) - Helpers for building messages
 
 ## Source Code
 

@@ -30,14 +30,14 @@ const created = await client.qrCode.createQrCode({
 });
 
 const list = await client.qrCode.getQrCodes();
-const detail = await client.qrCode.getQrCode(created.id);
+const detail = await client.qrCode.getQrCode(created.code);
 
 await client.qrCode.updateQrCode({
   code: created.code,
   prefilled_message: 'Updated message',
 });
 
-await client.qrCode.deleteQrCode(created.id);
+await client.qrCode.deleteQrCode(created.code);
 ```
 
 ## Example Details

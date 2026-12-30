@@ -689,7 +689,8 @@ await client.messages.template({
                         date_time: {
                             fallback_value: 'Dec 25, 2024'
                         }
-                    }
+                        // Cast: the SDK type does not accept DateTime here yet.
+                    } as any
                 ]
             }
         ]
@@ -818,14 +819,14 @@ interface ReactionParams {
 // Add reaction
 await client.messages.reaction({
     to: '15551234567',
-    message_id: 'wamid.ABC123...',
+    messageId: 'wamid.ABC123...',
     emoji: '👍'
 });
 
 // Remove reaction
 await client.messages.reaction({
     to: '15551234567',
-    message_id: 'wamid.ABC123...',
+    messageId: 'wamid.ABC123...',
     emoji: ''
 });
 ```
@@ -905,7 +906,7 @@ function buildInteractive(type: string): InteractiveObject {
 - [Enums Reference](/types/enums) - All SDK enums
 - [Webhook Types Reference](/types/webhook-types) - Received message types
 - [Messages API](/api/messages) - Using these types in practice
-- [Interactive Messages Guide](/guides/interactive-messages) - Building interactive experiences
+- [Message Utilities](/guides/message-utilities) - Helpers for building messages
 
 ## Source Code
 

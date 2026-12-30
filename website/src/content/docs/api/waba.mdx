@@ -287,14 +287,16 @@ app.listen(3000, async () => {
 ## Error Handling
 
 ```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
 try {
     await client.waba.updateWabaSubscription({
         override_callback_uri: 'https://example.com/webhook',
         verify_token: 'token',
     });
 } catch (error) {
-    if (error.response) {
-        const { code, message } = error.response.data.error;
+    if (error instanceof WhatsAppApiError) {
+        const { code, message } = error.error;
 
         switch (code) {
             case 100:
@@ -452,6 +454,8 @@ When configuring webhooks, you can receive these event types:
 ### Verify Token
 
 ```typescript
+import crypto from 'node:crypto';
+
 // Generate secure verify token
 const VERIFY_TOKEN = crypto.randomBytes(32).toString('hex');
 

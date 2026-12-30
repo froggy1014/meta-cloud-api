@@ -13,9 +13,11 @@ import type {
     WebhookPayload,
     WhatsAppMessage,
     TextMessage,
-    StatusWebhook,
-    MessageStatus
+    StatusWebhook
 } from 'meta-cloud-api/types';
+
+// MessageStatus is an enum (a value), exported from the root
+import { MessageStatus } from 'meta-cloud-api';
 
 // Import from webhook module
 import type {
@@ -240,15 +242,13 @@ interface TextMessage extends BaseMessage {
 **Usage Example:**
 
 ```typescript
-import { MessageTypesEnum } from 'meta-cloud-api/enums';
-
-processor.onMessage(MessageTypesEnum.Text, async (message) => {
+processor.onText(async (whatsapp, { message }) => {
     // TypeScript knows message is TextMessage
     console.log(`Received: ${message.text.body}`);
     console.log(`From: ${message.from}`);
 
     // Check if it's a forwarded message
-    if (message.context?.forwarded) {
+    if (message.context && 'forwarded' in message.context && message.context.forwarded) {
         console.log('This message was forwarded');
     }
 });
@@ -276,14 +276,14 @@ interface ImageMessage extends BaseMessage {
 **Usage Example:**
 
 ```typescript
-processor.onMessage(MessageTypesEnum.Image, async (message) => {
+processor.onImage(async (whatsapp, { message }) => {
     console.log(`Image caption: ${message.image.caption}`);
     console.log(`Media ID: ${message.image.id}`);
     console.log(`MIME type: ${message.image.mime_type}`);
 
     // Download the image
-    const mediaUrl = await client.media.getUrl(message.image.id);
-    // ... download from mediaUrl
+    const mediaUrl = await client.media.getMediaById(message.image.id);
+    // ... download from mediaUrl.url
 });
 ```
 
@@ -396,7 +396,7 @@ interface InteractiveButtonReplyMessage extends BaseMessage {
 **Usage Example:**
 
 ```typescript
-processor.onMessage(MessageTypesEnum.Interactive, async (message) => {
+processor.onInteractive(async (whatsapp, { message }) => {
     if (message.interactive.type === 'button_reply') {
         const buttonId = message.interactive.button_reply.id;
 
@@ -453,7 +453,7 @@ interface InteractiveNfmReplyMessage extends BaseMessage {
 **Usage Example:**
 
 ```typescript
-processor.onMessage(MessageTypesEnum.Interactive, async (message) => {
+processor.onInteractive(async (whatsapp, { message }) => {
     if (message.interactive.type === 'nfm_reply') {
         const flowData = JSON.parse(message.interactive.nfm_reply.response_json);
         console.log('Flow response:', flowData);
@@ -527,7 +527,7 @@ interface LocationMessage extends BaseMessage {
 **Usage Example:**
 
 ```typescript
-processor.onMessage(MessageTypesEnum.Location, async (message) => {
+processor.onLocation(async (whatsapp, { message }) => {
     const { latitude, longitude, name, address } = message.location;
     console.log(`Location: ${name} (${latitude}, ${longitude})`);
     console.log(`Address: ${address}`);
@@ -602,7 +602,7 @@ interface ReactionMessage extends BaseMessage {
 **Usage Example:**
 
 ```typescript
-processor.onMessage(MessageTypesEnum.Reaction, async (message) => {
+processor.onReaction(async (whatsapp, { message }) => {
     const { message_id, emoji } = message.reaction;
 
     if (emoji) {
@@ -741,7 +741,7 @@ interface ReferralInfo {
 **Usage Example:**
 
 ```typescript
-processor.onMessage(MessageTypesEnum.Text, async (message) => {
+processor.onText(async (whatsapp, { message }) => {
     if (message.referral) {
         console.log('User came from ad:', message.referral.source_url);
         console.log('Ad headline:', message.referral.headline);
@@ -829,7 +829,7 @@ interface PricingInfo {
 **Usage Example:**
 
 ```typescript
-processor.onStatus(async (status) => {
+processor.onStatus(async (whatsapp, { status }) => {
     console.log(`Message ${status.id} is ${status.status}`);
 
     if (status.conversation) {
@@ -893,22 +893,20 @@ if (isTextMessage(message)) {
 ### Pattern 1: Type-specific Handlers
 
 ```typescript
-import { MessageTypesEnum } from 'meta-cloud-api/enums';
-
 // Text messages
-processor.onMessage(MessageTypesEnum.Text, async (message) => {
+processor.onText(async (whatsapp, { message }) => {
     // message is automatically TextMessage
     await handleTextMessage(message.text.body);
 });
 
 // Images
-processor.onMessage(MessageTypesEnum.Image, async (message) => {
+processor.onImage(async (whatsapp, { message }) => {
     // message is automatically ImageMessage
     await downloadImage(message.image.id);
 });
 
 // Interactive
-processor.onMessage(MessageTypesEnum.Interactive, async (message) => {
+processor.onInteractive(async (whatsapp, { message }) => {
     // message is automatically InteractiveMessage
     if (message.interactive.type === 'button_reply') {
         await handleButton(message.interactive.button_reply.id);
@@ -919,7 +917,7 @@ processor.onMessage(MessageTypesEnum.Interactive, async (message) => {
 ### Pattern 2: Catch-all Handler
 
 ```typescript
-processor.onMessage(MessageTypesEnum['*'], async (message) => {
+processor.onMessage(MessageTypesEnum['*'], async (whatsapp, { message }) => {
     // message is WhatsAppMessage union type
     switch (message.type) {
         case MessageTypesEnum.Text:
@@ -936,9 +934,9 @@ processor.onMessage(MessageTypesEnum['*'], async (message) => {
 ### Pattern 3: Status Handler
 
 ```typescript
-import { MessageStatus } from 'meta-cloud-api/types';
+import { MessageStatus } from 'meta-cloud-api';
 
-processor.onStatus(async (status) => {
+processor.onStatus(async (whatsapp, { status }) => {
     switch (status.status) {
         case MessageStatus.DELIVERED:
             await markDelivered(status.id);

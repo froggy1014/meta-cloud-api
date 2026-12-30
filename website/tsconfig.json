@@ -2,10 +2,14 @@
     "extends": "astro/tsconfigs/strict",
     "compilerOptions": {
         "baseUrl": ".",
+        "jsx": "react-jsx",
+        "jsxImportSource": "react",
         "paths": {
+            "@/*": ["src/*"],
             "@components/*": ["src/components/*"],
             "@layouts/*": ["src/layouts/*"],
             "@content/*": ["src/content/*"]
         }
-    }
+    },
+    "exclude": ["dist", "src/landing/code"]
 }
