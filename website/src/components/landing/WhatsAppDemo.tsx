@@ -331,8 +331,9 @@ export default function WhatsAppDemo({ scenarios, ...slots }: Props) {
             for (let i = 0; live; i++) {
                 const [id, taps] = tour[i % tour.length] as (typeof tour)[number];
                 if (i >= tour.length) actions.current.restart(id);
-                if (i > 0) actions.current.open(id, true);
-                if (!(await wait(i ? 1400 : 2200))) return;
+                if (i === 0 && !(await wait(1200))) return;
+                actions.current.open(id, true);
+                if (!(await wait(1400))) return;
                 for (const title of taps) {
                     const found = findReply(latest.current[id], title);
                     if (!found) break;
