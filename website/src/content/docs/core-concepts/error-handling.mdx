@@ -17,7 +17,6 @@ All errors from the WhatsApp Cloud API follow a consistent JSON structure:
         "message": "Message failed to send because more than 24 hours have passed since the customer last replied.",
         "type": "OAuthException",
         "code": 131047,
-        "error_subcode": 2388001,
         "fbtrace_id": "ABC123XYZ456"
     }
 }
@@ -28,7 +27,7 @@ All errors from the WhatsApp Cloud API follow a consistent JSON structure:
 | `message` | Human-readable description of the error |
 | `type` | Error type, usually `OAuthException` |
 | `code` | Primary error code |
-| `error_subcode` | More specific sub-code (not always present) |
+| `error_subcode` | Deprecated: not returned since Graph API v16.0. Use `code` |
 | `fbtrace_id` | Trace ID for Meta support requests |
 
 ## Common Error Codes
@@ -37,73 +36,78 @@ All errors from the WhatsApp Cloud API follow a consistent JSON structure:
 
 | Code | Description | Resolution |
 |---|---|---|
-| 100 | Invalid parameter / missing access token | Check that the access token is set and valid |
-| 190 | Access token has expired | Refresh or rotate the token (see [Authentication](/core-concepts/authentication/)) |
+| 0, 190 | The access token is missing, invalid or expired | Refresh or rotate the token (see [Authentication](/core-concepts/authentication/)) |
 
 ### Rate Limiting
 
 | Code | Description | Resolution |
 |---|---|---|
-| 130429 | Rate limit hit | Back off and retry with exponential delay |
+| 80007, 130429 | Rate limit hit | Back off and retry with exponential delay |
 | 4 | Application-level throttling | Reduce request frequency |
 
 ### Message Errors
 
-| Code | Subcode | Description | Resolution |
-|---|---|---|---|
-| 131047 | 2388001 | 24-hour messaging window expired | Send a template message to re-open the window |
-| 131031 | 2388003 | Message failed to send | Verify the recipient phone number |
-| 131053 | -- | Template does not exist | Create the template in Meta Business Suite first |
-| 133016 | 131051 | Unsupported message type | Check API version compatibility |
+| Code | Description | Resolution |
+|---|---|---|
+| 100 | Unsupported or misspelled parameter | Fix the request |
+| 131026 | Message cannot be delivered: the number is not on WhatsApp, has not accepted the latest terms or uses an old version | Do not retry; ask the recipient to check |
+| 131031 | Account restricted or disabled for a policy violation, or request data such as the two-step PIN could not be verified | Read `error_data.details` and check the account status in WhatsApp Manager |
+| 131047 | More than 24 hours since the recipient last replied | Send a template message |
+| 131051 | Unsupported message type | Use a supported type |
+| 132001 | Template does not exist in this language or is not approved | Check the name, language and approval |
 
 ### Media Errors
 
-| Code | Subcode | Description | Resolution |
-|---|---|---|---|
-| 131026 | 2388082 | Media upload failed | Check file format, size (max 16 MB for most types), and URL accessibility |
+| Code | Description | Resolution |
+|---|---|---|
+| 131053 | Media upload failed | Check file format, size (max 16 MB for most types), and URL accessibility |
 
 ### Server Errors
 
 | Code | Description | Resolution |
 |---|---|---|
-| 500+ | Internal server error on Meta's side | Retry with backoff -- these are transient |
+| HTTP 5xx | Internal server error on Meta's side | Retry with backoff -- these are transient |
+| 2, 131000, 131016, 133004 | Unknown error or service unavailable | Retry with backoff |
 
 ## Classifying Errors
 
 Not all errors should be treated the same. Categorizing errors helps you decide whether to retry, alert, or take corrective action:
 
 ```typescript
-function classifyError(code: number, subcode?: number) {
-    // Authentication -- do not retry, fix credentials
-    if (code === 100 || code === 190) return 'authentication';
+function classifyError(code: number, statusCode?: number) {
+    // Authentication -- do not retry, get a new token
+    if ([0, 190].includes(code)) return 'authentication';
 
-    // Rate limiting -- retry after backoff
-    if (code === 130429 || code === 4) return 'rate_limit';
+    // Rate limiting -- the SDK has already retried, reschedule for later
+    if ([4, 80007, 130429, 131056].includes(code)) return 'rate_limit';
 
-    // Business policy -- do not retry, change approach
-    if (code === 131047) return 'business_policy';
+    // Business policy or low quality (131048) -- do not retry, change approach
+    if ([368, 131031, 131047, 131048].includes(code)) return 'business_policy';
 
     // Invalid input -- do not retry, fix the request
-    if (code === 131031 || code === 131051 || code === 131053) return 'invalid_input';
+    if ([100, 131008, 131009, 131051, 132000, 132001, 132012].includes(code)) return 'invalid_input';
 
-    // Media errors -- may be retryable
-    if (code === 131026) return 'media_error';
+    // Media errors -- do not retry, fix the file
+    if ([131052, 131053].includes(code)) return 'media_error';
 
-    // Server errors -- retry with backoff
-    if (code >= 500) return 'server_error';
+    // The recipient cannot get the message -- do not retry
+    if (code === 131026) return 'undeliverable';
+
+    // Temporary problems at Meta -- retry with backoff
+    if ([2, 131000, 131016, 133004].includes(code) || (statusCode ?? 0) >= 500) return 'server_error';
 
     return 'unknown';
 }
 ```
 
-The key distinction: **retryable** errors (rate limits, server errors, transient network issues) should trigger automatic retries, while **non-retryable** errors (authentication, invalid input, policy violations) need human or programmatic correction.
+The key distinction: retry automatically only what can succeed later and is safe to repeat, such as temporary problems at Meta. Errors such as authentication, invalid input and policy violations need human or programmatic correction.
 
 ## Basic Error Handling
 
 Wrap SDK calls in try/catch and inspect the error response:
 
 ```typescript
-import WhatsApp from 'meta-cloud-api';
+import WhatsApp, { WhatsAppNetworkError } from 'meta-cloud-api';
 
 const client = new WhatsApp({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
@@ -134,7 +138,7 @@ try {
 
 ## Retry with Exponential Backoff
 
-For retryable errors, implement exponential backoff to avoid overwhelming the API:
+The SDK already retries rate limits, so your own retry only has to cover temporary problems at Meta. Do not resend a message automatically after a `WhatsAppNetworkError`: Meta may have accepted it before the connection was lost, and the recipient would get it twice.
 
 ```typescript
 async function withRetry<T>(
@@ -149,12 +153,10 @@ async function withRetry<T>(
             return await fn();
         } catch (error: any) {
             lastError = error;
-            const code = error.error?.code;
+            const category = error.error && classifyError(error.error.code, error.statusCode);
 
-            // Do not retry non-retryable errors
-            if (code === 100 || code === 190 || code === 131047) {
-                throw error;
-            }
+            // Not after a network error: the message may have been sent
+            if (category !== 'server_error') throw error;
 
             if (attempt < maxRetries) {
                 const delay = initialDelay * Math.pow(2, attempt);

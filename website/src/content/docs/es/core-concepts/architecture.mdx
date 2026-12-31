@@ -3,7 +3,7 @@ title: Arquitectura del SDK
 description: "Cómo está construido meta-cloud-api: un cliente WhatsApp que compone un módulo tipado para cada área de la WhatsApp Cloud API."
 ---
 
-El SDK meta-cloud-api usa una **arquitectura compuesta** en la que una sola clase `WhatsApp` compone 17 módulos de API específicos de cada dominio, todos respaldados por un cliente HTTP y una configuración compartidos.
+El SDK meta-cloud-api usa una **arquitectura compuesta** en la que una sola clase `WhatsApp` compone 22 módulos de API específicos de cada dominio, todos respaldados por un cliente HTTP y una configuración compartidos.
 
 ## Vista general
 
@@ -30,6 +30,11 @@ WhatsApp (main class)
   |-- marketingMessages (MarketingMessagesApi)
   |-- commerce (CommerceApi)
   |-- payments (PaymentsApi)
+  |-- business (BusinessApi)
+  |-- contactBook (ContactBookApi)
+  |-- messageHistory (MessageHistoryApi)
+  |-- solutions (SolutionsApi)
+  |-- threadControl (ThreadControlApi)
 ```
 
 ## El patrón Composite
@@ -59,7 +64,7 @@ Internamente, el constructor crea una instancia compartida de `Requester` y la p
 class WhatsApp {
     messages: MessageApi;
     media: MediaApi;
-    // ... 15 more modules
+    // ... 20 more modules
     private config: WabaConfigType;
     private requester: Requester;
 
@@ -160,8 +165,8 @@ const client = new WhatsApp({
     accessToken: 'your-token',
     phoneNumberId: 123456789,
     businessAcctId: 'your-waba-id',
-    apiVersion: 'v21.0',        // optional, has default
-    requestTimeout: 20000,       // optional, defaults to 10000ms
+    apiVersion: 'v23.0',        // optional, has default
+    requestTimeout: 20000,       // optional, defaults to 20000ms
     debug: true,                 // optional, enables verbose logging
 });
 ```
@@ -203,7 +208,7 @@ import { generateEncryption } from 'meta-cloud-api/utils';
 
 ## Ventajas del diseño
 
-- **Un único punto de configuración**: una sola llamada al constructor conecta los 20 módulos
+- **Un único punto de configuración**: una sola llamada al constructor conecta los 22 módulos
 - **Cliente HTTP compartido**: autenticación, timeouts y user-agent consistentes en todas las solicitudes
 - **API fácil de descubrir**: el autocompletado de `client.` muestra todos los módulos disponibles
 - **Seguridad de tipos**: cada módulo define sus propios tipos de solicitud y respuesta, con soporte completo de TypeScript

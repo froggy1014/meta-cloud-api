@@ -32,11 +32,11 @@ const client = new WhatsApp({
 | Opsi | Tipe | Default | Deskripsi |
 |--------|------|---------|-------------|
 | `businessAcctId` | `string` | `undefined` | ID WhatsApp Business Account Anda (wajib untuk sebagian API) |
-| `apiVersion` | `string` | `'v21.0'` | Versi Meta Graph API yang digunakan |
+| `apiVersion` | `string` | `'v23.0'` | Versi Meta Graph API yang digunakan |
 | `appId` | `string` | `undefined` | ID aplikasi Meta for Developers |
 | `appSecret` | `string` | `undefined` | Secret aplikasi Meta for Developers |
 | `webhookVerificationToken` | `string` | `undefined` | Token untuk verifikasi URL webhook |
-| `requestTimeout` | `number` | `undefined` | Timeout request dalam milidetik |
+| `requestTimeout` | `number` | `20000` | Timeout request dalam milidetik |
 | `retry` | `RetryConfig` | `undefined` | Konfigurasi percobaan ulang otomatis untuk error throttling |
 | `onRateLimitInfo` | `(info, context) => void` | `undefined` | Dipanggil dengan header rate limit yang sudah di-parse dari setiap response yang memilikinya ([panduan](/id/guides/production-helpers/#memantau-rate-limit)) |
 | `fetch` | `typeof fetch` | global `fetch` | Fetch kustom untuk setiap request: proxy, tracing, test double ([di bawah](#fetch-kustom-dan-proxy)) |
@@ -54,7 +54,7 @@ const client = new WhatsApp({
 
     // Optional
     businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
-    apiVersion: 'v21.0',
+    apiVersion: 'v23.0',
     debug: true,
     requestTimeout: 60000, // 60 seconds
     retry: {
@@ -286,7 +286,7 @@ Tentukan versi Meta Graph API yang digunakan:
 const client = new WhatsApp({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
-    apiVersion: 'v21.0', // Use specific version
+    apiVersion: 'v23.0', // Use specific version
 });
 ```
 
@@ -325,7 +325,7 @@ const ConfigSchema = z.object({
     accessToken: z.string().min(1, 'Access token is required'),
     phoneNumberId: z.number().positive('Phone number ID must be positive'),
     businessAcctId: z.string().optional(),
-    apiVersion: z.string().default('v21.0'),
+    apiVersion: z.string().default('v23.0'),
     debug: z.boolean().default(false),
     requestTimeout: z.number().positive().default(30000),
 });

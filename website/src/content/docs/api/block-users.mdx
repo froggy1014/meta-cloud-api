@@ -475,9 +475,6 @@ try {
         const { code, message } = error.error;
 
         switch (code) {
-            case 131026:
-                console.error('Cannot block: user has not messaged in 24 hours');
-                break;
             case 100:
                 console.error('Invalid phone number format');
                 break;

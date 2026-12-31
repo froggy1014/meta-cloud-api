@@ -313,10 +313,10 @@ try {
 
         switch (code) {
             case 131031:
-                console.error('Invalid public key format');
+                console.error('Account restricted, or request data could not be verified:', error.error.error_data?.details);
                 break;
             case 100:
-                console.error('Invalid parameter');
+                console.error('Invalid parameter, such as the public key');
                 break;
             default:
                 console.error(`Error ${code}: ${message}`);

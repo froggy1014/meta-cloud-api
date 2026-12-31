@@ -25,7 +25,6 @@ Meta API mengembalikan error dalam format yang konsisten:
         "message": "Message failed to send because more than 24 hours have passed since the customer last replied to this number.",
         "type": "OAuthException",
         "code": 131047,
-        "error_subcode": 2388001,
         "fbtrace_id": "ABC123XYZ456"
     }
 }
@@ -33,25 +32,30 @@ Meta API mengembalikan error dalam format yang konsisten:
 
 ### Kode Error Umum
 
-| Kode | Subkode | Tipe | Deskripsi | Tindakan |
-|------|---------|------|-------------|---------|
-| 100 | - | OAuthException | Access token tidak valid | Perbarui token |
-| 131047 | 2388001 | OAuthException | Jendela 24 jam sudah berakhir | Kirim template permintaan opt-in |
-| 131031 | 2388003 | OAuthException | Pesan gagal dikirim | Periksa validitas nomor telepon |
-| 131026 | 2388082 | OAuthException | Upload media gagal | Coba lagi dengan media yang valid |
-| 130429 | - | Rate limit | Batas laju (rate limit) terlampaui | Terapkan backoff |
-| 133016 | 131051 | User error | Jenis pesan tidak didukung | Periksa versi API |
-| 131053 | - | Business error | Template tidak ada | Buat template dulu |
+| Kode | Deskripsi | Tindakan |
+|------|-------------|---------|
+| 0, 190 | Access token tidak ada, tidak valid, atau kedaluwarsa | Dapatkan token baru |
+| 100 | Parameter tidak didukung atau salah ketik | Perbaiki request |
+| 4, 80007, 130429 | Terkena batas laju (rate limit) | Lakukan backoff lalu coba ulang |
+| 131026 | Pesan tidak bisa dikirim: nomor tidak ada di WhatsApp, belum menyetujui ketentuan terbaru, atau memakai versi lama | Jangan coba ulang; minta penerima memeriksanya |
+| 131031 | Akun dibatasi atau dinonaktifkan karena melanggar kebijakan, atau data request seperti PIN dua langkah tidak dapat diverifikasi | Baca `error_data.details` dan periksa status akun di WhatsApp Manager |
+| 131047 | Sudah lebih dari 24 jam sejak balasan terakhir penerima | Kirim pesan template |
+| 131051 | Jenis pesan tidak didukung | Gunakan jenis yang didukung |
+| 131053 | Upload media gagal | Periksa jenis dan ukuran file |
+| 132001 | Template tidak ada dalam bahasa ini atau belum disetujui | Periksa nama, bahasa, dan persetujuannya |
+| 2, 131000, 131016, 133004 | Error tidak dikenal atau layanan tidak tersedia | Coba ulang dengan backoff |
 
 ### Kategori Error
 
 ```typescript
+// lib/errors/categories.ts
 export enum ErrorCategory {
     Authentication = 'authentication',
     RateLimit = 'rate_limit',
     InvalidInput = 'invalid_input',
     BusinessPolicy = 'business_policy',
     MediaError = 'media_error',
+    Undeliverable = 'undeliverable',
     NetworkError = 'network_error',
     ServerError = 'server_error',
     Unknown = 'unknown',
@@ -60,7 +64,6 @@ export enum ErrorCategory {
 export interface WhatsAppError {
     category: ErrorCategory;
     code: number;
-    subcode?: number;
     message: string;
     retryable: boolean;
     fbtrace_id?: string;
@@ -76,18 +79,18 @@ Buat utilitas untuk mem-parsing dan mengklasifikasikan error:
 ```typescript
 // lib/errors/parser.ts
 import { WhatsAppApiError, WhatsAppNetworkError } from 'meta-cloud-api';
+import { ErrorCategory, type WhatsAppError } from './categories';
 
 export function parseWhatsAppError(error: any): WhatsAppError {
     // Errors returned by the Graph API
     if (error instanceof WhatsAppApiError) {
-        const { code, error_subcode, message, fbtrace_id } = error.error;
+        const { code, message, fbtrace_id } = error.error;
 
         return {
-            category: categorizeError(code, error_subcode),
+            category: categorizeError(code, error.statusCode),
             code,
-            subcode: error_subcode,
             message,
-            retryable: isRetryable(code, error_subcode),
+            retryable: isRetryable(code, error.statusCode),
             fbtrace_id,
         };
     }
@@ -98,7 +101,7 @@ export function parseWhatsAppError(error: any): WhatsAppError {
             category: ErrorCategory.NetworkError,
             code: 0,
             message: 'Network error - no response received',
-            retryable: true,
+            retryable: false, // a message may have been sent, so check before you repeat it
         };
     }
 
@@ -111,55 +114,48 @@ export function parseWhatsAppError(error: any): WhatsAppError {
     };
 }
 
-function categorizeError(code: number, subcode?: number): ErrorCategory {
-    // Authentication errors
-    if (code === 100 || code === 190) {
+function categorizeError(code: number, statusCode?: number): ErrorCategory {
+    // The access token is missing, invalid or expired
+    if ([0, 190].includes(code)) {
         return ErrorCategory.Authentication;
     }
 
-    // Rate limiting
-    if (code === 130429 || code === 4) {
+    // Rate limits of the app, the account, the number or one recipient
+    if ([4, 80007, 130429, 131056].includes(code)) {
         return ErrorCategory.RateLimit;
     }
 
-    // Invalid input
-    if (code === 131031 || code === 131051) {
+    // Wrong parameter, message type or template
+    if ([100, 131008, 131009, 131051, 132000, 132001, 132012].includes(code)) {
         return ErrorCategory.InvalidInput;
     }
 
-    // Business policy violations
-    if (code === 131047 || subcode === 2388001) {
+    // Restricted account, a free-form message outside the 24-hour window, or low quality (131048)
+    if ([368, 131031, 131047, 131048].includes(code)) {
         return ErrorCategory.BusinessPolicy;
     }
 
-    // Media errors
-    if (code === 131026 || subcode === 2388082) {
+    // Media could not be downloaded or uploaded
+    if ([131052, 131053].includes(code)) {
         return ErrorCategory.MediaError;
     }
 
-    // Server errors (5xx)
-    if (code >= 500) {
+    // The recipient cannot get the message
+    if (code === 131026) {
+        return ErrorCategory.Undeliverable;
+    }
+
+    // Temporary problems at Meta. Error codes are not HTTP statuses, so check the status itself
+    if ([2, 131000, 131016, 133004].includes(code) || (statusCode ?? 0) >= 500) {
         return ErrorCategory.ServerError;
     }
 
     return ErrorCategory.Unknown;
 }
 
-function isRetryable(code: number, subcode?: number): boolean {
-    // Server errors are retryable
-    if (code >= 500) return true;
-
-    // Rate limits are retryable
-    if (code === 130429 || code === 4) return true;
-
-    // Temporary network issues
-    if (code === 0) return true;
-
-    // Media errors are sometimes retryable
-    if (code === 131026) return true;
-
-    // Business policy and auth errors are not retryable
-    return false;
+function isRetryable(code: number, statusCode?: number): boolean {
+    const category = categorizeError(code, statusCode);
+    return category === ErrorCategory.RateLimit || category === ErrorCategory.ServerError;
 }
 ```
 
@@ -167,14 +163,16 @@ function isRetryable(code: number, subcode?: number): boolean {
 
 ```typescript
 // lib/errors/types.ts
-export class WhatsAppApiError extends Error {
+import type { ErrorCategory, WhatsAppError } from './categories';
+
+export class ClassifiedError extends Error {
     constructor(
         public readonly whatsappError: WhatsAppError,
         public readonly originalError?: any
     ) {
         super(whatsappError.message);
-        this.name = 'WhatsAppApiError';
-        Object.setPrototypeOf(this, WhatsAppApiError.prototype);
+        this.name = 'ClassifiedError';
+        Object.setPrototypeOf(this, ClassifiedError.prototype);
     }
 
     get isRetryable(): boolean {
@@ -186,14 +184,14 @@ export class WhatsAppApiError extends Error {
     }
 }
 
-export class RateLimitError extends WhatsAppApiError {
+export class RateLimitError extends ClassifiedError {
     constructor(whatsappError: WhatsAppError, public readonly retryAfter?: number) {
         super(whatsappError);
         this.name = 'RateLimitError';
     }
 }
 
-export class AuthenticationError extends WhatsAppApiError {
+export class AuthenticationError extends ClassifiedError {
     constructor(whatsappError: WhatsAppError) {
         super(whatsappError);
         this.name = 'AuthenticationError';
@@ -205,8 +203,14 @@ export class AuthenticationError extends WhatsAppApiError {
 
 ### Exponential Backoff
 
+SDK sudah mencoba ulang saat terkena rate limit, jadi percobaan ulang Anda sendiri hanya perlu menangani masalah sementara di Meta. Jangan kirim ulang pesan secara otomatis setelah `WhatsAppNetworkError`: Meta mungkin sudah menerimanya sebelum koneksi terputus, dan penerima akan mendapatkannya dua kali.
+
 ```typescript
 // lib/errors/retry.ts
+import { ErrorCategory } from './categories';
+import { parseWhatsAppError } from './parser';
+import { ClassifiedError } from './types';
+
 export interface RetryOptions {
     maxRetries: number;
     initialDelay: number;
@@ -220,11 +224,7 @@ export const DEFAULT_RETRY_OPTIONS: RetryOptions = {
     initialDelay: 1000, // 1 second
     maxDelay: 30000, // 30 seconds
     backoffMultiplier: 2,
-    retryableErrors: [
-        ErrorCategory.RateLimit,
-        ErrorCategory.NetworkError,
-        ErrorCategory.ServerError,
-    ],
+    retryableErrors: [ErrorCategory.ServerError], // the SDK has already retried rate limits
 };
 
 export async function withRetry<T>(
@@ -232,14 +232,14 @@ export async function withRetry<T>(
     options: Partial<RetryOptions> = {}
 ): Promise<T> {
     const opts = { ...DEFAULT_RETRY_OPTIONS, ...options };
-    let lastError: WhatsAppApiError | undefined;
+    let lastError: ClassifiedError | undefined;
 
     for (let attempt = 0; attempt <= opts.maxRetries; attempt++) {
         try {
             return await fn();
         } catch (error) {
             const parsedError = parseWhatsAppError(error);
-            lastError = new WhatsAppApiError(parsedError, error);
+            lastError = new ClassifiedError(parsedError, error);
 
             // Don't retry if not retryable
             if (!shouldRetry(lastError, opts, attempt)) {
@@ -262,7 +262,7 @@ export async function withRetry<T>(
 }
 
 function shouldRetry(
-    error: WhatsAppApiError,
+    error: ClassifiedError,
     options: RetryOptions,
     attempt: number
 ): boolean {
@@ -296,6 +296,7 @@ function sleep(ms: number): Promise<void> {
 ```typescript
 import { whatsappClient } from '@/lib/whatsapp/client';
 import { withRetry } from '@/lib/errors/retry';
+import { ClassifiedError } from '@/lib/errors/types';
 
 // Send message with automatic retry
 async function sendMessageWithRetry(to: string, message: string) {
@@ -311,7 +312,7 @@ async function sendMessageWithRetry(to: string, message: string) {
         console.log('✅ Message sent:', response.messages[0].id);
         return response;
     } catch (error) {
-        if (error instanceof WhatsAppApiError) {
+        if (error instanceof ClassifiedError) {
             console.error(`❌ Failed after retries: ${error.message}`);
             console.error(`Category: ${error.category}`);
             console.error(`Code: ${error.whatsappError.code}`);
@@ -442,12 +443,14 @@ export class CircuitBreaker {
 ```typescript
 // lib/whatsapp/client-with-circuit-breaker.ts
 import { CircuitBreaker } from '@/lib/errors/circuit-breaker';
+import { withRetry } from '@/lib/errors/retry';
 import { whatsappClient } from './client';
 
 const messageCircuitBreaker = new CircuitBreaker('whatsapp-messages', {
     failureThreshold: 5,
     successThreshold: 2,
     timeout: 60000,
+    monitoringPeriod: 10000,
 });
 
 export async function sendTextWithCircuitBreaker(to: string, body: string) {
@@ -557,7 +560,8 @@ export const logger = new Logger('whatsapp-api');
 ```typescript
 // lib/monitoring/error-tracker.ts
 import * as Sentry from '@sentry/node';
-import { WhatsAppApiError } from '@/lib/errors/types';
+import { ClassifiedError } from '@/lib/errors/types';
+import { logger } from '@/lib/logging/logger';
 
 export function initializeErrorTracking() {
     if (process.env.SENTRY_DSN) {
@@ -571,10 +575,10 @@ export function initializeErrorTracking() {
 
 export function trackError(error: unknown, context?: Record<string, any>) {
     // Log to console
-    logger.error('Error occurred', error, context);
+    logger.error('Error occurred', error as Error, context);
 
     // Send to Sentry
-    if (error instanceof WhatsAppApiError) {
+    if (error instanceof ClassifiedError) {
         Sentry.captureException(error, {
             tags: {
                 error_category: error.category,
@@ -630,24 +634,28 @@ export class ErrorMetrics {
 
 ```typescript
 // lib/errors/user-messages.ts
-export function getUserFriendlyMessage(error: WhatsAppApiError): string {
-    const { code, subcode, category } = error.whatsappError;
+import { ErrorCategory } from './categories';
+import { parseWhatsAppError } from './parser';
+import { ClassifiedError } from './types';
+
+export function getUserFriendlyMessage(error: ClassifiedError): string {
+    const { code, category } = error.whatsappError;
 
     // Specific error messages
-    if (code === 131047 && subcode === 2388001) {
+    if (code === 131047) {
         return 'This conversation has expired. Please start a new conversation or use a template message.';
     }
 
     if (code === 131031) {
-        return 'The phone number is invalid. Please check and try again.';
+        return 'There is a problem with this WhatsApp Business account. Please contact support.';
     }
 
     if (code === 131026) {
-        return 'Failed to upload media. Please check the file format and size.';
+        return 'This message cannot be delivered. Please check that the number uses WhatsApp.';
     }
 
-    if (code === 131053) {
-        return 'The message template does not exist. Please create it first.';
+    if (code === 132001) {
+        return 'The message template does not exist in this language or is not approved.';
     }
 
     // Category-based messages
@@ -662,7 +670,7 @@ export function getUserFriendlyMessage(error: WhatsAppApiError): string {
             return 'Invalid input provided. Please check your data and try again.';
 
         case ErrorCategory.BusinessPolicy:
-            return 'This action violates WhatsApp Business policies. Please review the guidelines.';
+            return 'WhatsApp does not allow this message right now. Please contact support.';
 
         case ErrorCategory.MediaError:
             return 'Media upload failed. Please check the file and try again.';
@@ -681,7 +689,7 @@ export function getUserFriendlyMessage(error: WhatsAppApiError): string {
 // Usage in API responses
 export function formatErrorResponse(error: any) {
     const parsedError = parseWhatsAppError(error);
-    const apiError = new WhatsAppApiError(parsedError);
+    const apiError = new ClassifiedError(parsedError);
 
     return {
         success: false,
@@ -706,6 +714,8 @@ export function formatErrorResponse(error: any) {
 ```typescript
 // lib/webhook/error-handler.ts
 import type { WhatsApp, ProcessedMessage } from 'meta-cloud-api';
+import { logger } from '@/lib/logging/logger';
+import { trackError } from '@/lib/monitoring/error-tracker';
 
 export async function safeHandleWebhook(
     handler: (whatsapp: WhatsApp, processed: ProcessedMessage) => Promise<void>,
@@ -747,16 +757,18 @@ export async function safeHandleWebhook(
 
 ```typescript
 // __tests__/errors/error-handling.test.ts
+import { createWhatsAppApiError } from 'meta-cloud-api';
 import { describe, it, expect, vi } from 'vitest';
+import { CircuitBreaker } from '@/lib/errors/circuit-breaker';
 import { withRetry } from '@/lib/errors/retry';
-import { WhatsAppApiError } from '@/lib/errors/types';
+import { ClassifiedError } from '@/lib/errors/types';
 
 describe('Error Handling', () => {
     describe('Retry Logic', () => {
         it('should retry on retryable errors', async () => {
             const mockFn = vi.fn()
-                .mockRejectedValueOnce(createRateLimitError())
-                .mockRejectedValueOnce(createRateLimitError())
+                .mockRejectedValueOnce(createServerError())
+                .mockRejectedValueOnce(createServerError())
                 .mockResolvedValueOnce({ success: true });
 
             const result = await withRetry(mockFn, {
@@ -774,7 +786,18 @@ describe('Error Handling', () => {
 
             await expect(
                 withRetry(mockFn, { maxRetries: 3 })
-            ).rejects.toThrow(WhatsAppApiError);
+            ).rejects.toThrow(ClassifiedError);
+
+            expect(mockFn).toHaveBeenCalledTimes(1);
+        });
+
+        it('should leave rate limits to the SDK', async () => {
+            const mockFn = vi.fn()
+                .mockRejectedValue(createRateLimitError());
+
+            await expect(
+                withRetry(mockFn, { maxRetries: 3 })
+            ).rejects.toMatchObject({ category: 'rate_limit' });
 
             expect(mockFn).toHaveBeenCalledTimes(1);
         });
@@ -815,49 +838,26 @@ describe('Error Handling', () => {
     });
 });
 
-// Helper functions
+// Helper functions: the errors the SDK throws
 function createRateLimitError() {
-    return {
-        response: {
-            status: 429,
-            data: {
-                error: {
-                    code: 130429,
-                    message: 'Rate limit exceeded',
-                    type: 'OAuthException',
-                },
-            },
-        },
-    };
+    return createWhatsAppApiError(
+        { message: 'Rate limit exceeded', type: 'OAuthException', code: 130429, fbtrace_id: 'test' },
+        429
+    );
 }
 
 function createAuthError() {
-    return {
-        response: {
-            status: 401,
-            data: {
-                error: {
-                    code: 190,
-                    message: 'Invalid access token',
-                    type: 'OAuthException',
-                },
-            },
-        },
-    };
+    return createWhatsAppApiError(
+        { message: 'Invalid access token', type: 'OAuthException', code: 190, fbtrace_id: 'test' },
+        401
+    );
 }
 
 function createServerError() {
-    return {
-        response: {
-            status: 500,
-            data: {
-                error: {
-                    code: 500,
-                    message: 'Internal server error',
-                },
-            },
-        },
-    };
+    return createWhatsAppApiError(
+        { message: 'Service unavailable', type: 'OAuthException', code: 131016, fbtrace_id: 'test' },
+        500
+    );
 }
 ```
 
@@ -940,7 +940,7 @@ export const resilientClient = new ResilientWhatsAppClient();
 ## Praktik Terbaik
 
 1. **Selalu parsing dan klasifikasikan error** - Pahami apa yang salah
-2. **Terapkan percobaan ulang untuk kegagalan sementara** - Masalah jaringan, rate limit
+2. **Terapkan percobaan ulang untuk kegagalan sementara** - Masalah sementara di Meta; SDK sudah mencoba ulang saat terkena rate limit
 3. **Gunakan circuit breaker untuk jalur kritis** - Cegah kegagalan berantai
 4. **Catat error beserta konteksnya** - Mempermudah debugging
 5. **Pantau tingkat dan pola error** - Deteksi masalah sejak dini

@@ -32,11 +32,11 @@ const client = new WhatsApp({
 | Opção | Tipo | Padrão | Descrição |
 |--------|------|---------|-------------|
 | `businessAcctId` | `string` | `undefined` | O ID da sua WhatsApp Business Account (obrigatório em algumas APIs) |
-| `apiVersion` | `string` | `'v21.0'` | Versão da Meta Graph API a ser usada |
+| `apiVersion` | `string` | `'v23.0'` | Versão da Meta Graph API a ser usada |
 | `appId` | `string` | `undefined` | ID do aplicativo no Meta for Developers |
 | `appSecret` | `string` | `undefined` | Segredo do aplicativo no Meta for Developers |
 | `webhookVerificationToken` | `string` | `undefined` | Token para verificação da URL do webhook |
-| `requestTimeout` | `number` | `undefined` | Timeout das requisições em milissegundos |
+| `requestTimeout` | `number` | `20000` | Timeout das requisições em milissegundos |
 | `retry` | `RetryConfig` | `undefined` | Configuração de novas tentativas automáticas para erros de throttling |
 | `onRateLimitInfo` | `(info, context) => void` | `undefined` | Chamado com os headers de limite de taxa já interpretados de cada resposta que os contém ([guia](/pt-br/guides/production-helpers/#atenção-aos-limites-de-taxa)) |
 | `fetch` | `typeof fetch` | `fetch` global | Fetch personalizado para todas as requisições: proxies, tracing, dublês de teste ([abaixo](#fetch-personalizado-e-proxies)) |
@@ -54,7 +54,7 @@ const client = new WhatsApp({
 
     // Optional
     businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
-    apiVersion: 'v21.0',
+    apiVersion: 'v23.0',
     debug: true,
     requestTimeout: 60000, // 60 seconds
     retry: {
@@ -285,7 +285,7 @@ Especifique qual versão da Meta Graph API usar:
 const client = new WhatsApp({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
-    apiVersion: 'v21.0', // Use specific version
+    apiVersion: 'v23.0', // Use specific version
 });
 ```
 
@@ -324,7 +324,7 @@ const ConfigSchema = z.object({
     accessToken: z.string().min(1, 'Access token is required'),
     phoneNumberId: z.number().positive('Phone number ID must be positive'),
     businessAcctId: z.string().optional(),
-    apiVersion: z.string().default('v21.0'),
+    apiVersion: z.string().default('v23.0'),
     debug: z.boolean().default(false),
     requestTimeout: z.number().positive().default(30000),
 });

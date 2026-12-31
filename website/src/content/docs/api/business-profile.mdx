@@ -322,7 +322,7 @@ try {
                 console.error('Invalid parameter value');
                 break;
             case 131031:
-                console.error('Profile photo too large');
+                console.error('Account restricted, or request data could not be verified:', error.error.error_data?.details);
                 break;
             default:
                 console.error(`Error ${code}: ${message}`);
