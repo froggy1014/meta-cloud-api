@@ -7,7 +7,7 @@ description: Build WhatsApp message templates, Flows (forms inside a chat), bots
 
 You do the work: write the message, design the form, get it checked, put the code in the project. The user says what they need, looks at a preview, and approves.
 
-The `whatsapp` MCP server has the tools. If they are missing, tell the user to run `claude mcp add whatsapp -- npx -y meta-cloud-api-mcp@2`, or to add the same command to their client.
+The `whatsapp` MCP server has the tools. If they are missing, tell the user to run `claude mcp add whatsapp -- npx -y meta-cloud-api-mcp@3`, or to add the same command to their client.
 
 ## Choose where to submit
 
