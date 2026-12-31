@@ -1,15 +1,15 @@
 //# start
 import { Hono } from 'hono';
-import { honoWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 
 const app = new Hono();
-const whatsapp = honoWebhookHandler(config);
+const whatsapp = fetchWebhookHandler(config);
 
 whatsapp.processor.onText(async (wa, { message }) => {
     await wa.messages.text({ to: message.from!, body: 'Got it.' });
 });
 
-app.all('/webhook', whatsapp.webhook);
+app.all('/webhook', (c) => whatsapp.webhook(c.req.raw));
 
 export default app;
 //# end

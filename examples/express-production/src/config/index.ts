@@ -18,6 +18,7 @@ const envSchema = z.object({
     WHATSAPP_PHONE_NUMBER_ID: z.string().min(1, 'WhatsApp phone number ID is required'),
     WHATSAPP_BUSINESS_ACCOUNT_ID: z.string().optional(),
     WHATSAPP_WEBHOOK_VERIFICATION_TOKEN: z.string().min(1, 'Webhook verification token is required'),
+    WHATSAPP_APP_SECRET: z.string().min(1, 'App secret is required to check webhook signatures'),
 
     // Database
     DATABASE_URL: z.string().url('Invalid database URL'),

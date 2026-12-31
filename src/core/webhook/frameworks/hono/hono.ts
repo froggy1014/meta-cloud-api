@@ -63,6 +63,9 @@ function withRequest(handler: (request: Request) => Promise<Response>) {
  * app.get('/webhook', wa.GET);
  * app.post('/webhook', wa.POST);
  * app.post('/flow', wa.flow);
+ *
+ * @deprecated Use `fetchWebhookHandler`: `app.all('/webhook', (c) => whatsapp.webhook(c.req.raw))`.
+ * This handler keeps working in 3.x and may be removed in the next major version.
  */
 export function honoWebhookHandler(config: HonoWebhookConfig): HonoWebhookHandlers {
     const key = getCacheKey(config);

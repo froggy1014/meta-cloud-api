@@ -1,5 +1,5 @@
 import {
-    nextjsAppWebhookHandler,
+    fetchWebhookHandler,
     type ProcessedMessage,
     type ProcessedStatus,
     type TextProcessedMessage,
@@ -12,7 +12,7 @@ import { config } from './whatsapp';
  * One SDK webhook handler shared by the real webhook route and the mock
  * simulator. The SDK caches it per phone number ID, so hot reload is safe.
  */
-export const webhook = nextjsAppWebhookHandler(config);
+export const webhook = fetchWebhookHandler(config);
 
 webhook.processor.onText(async (_wa: unknown, processed: TextProcessedMessage) => {
     const { message, profileName, messageId } = processed;

@@ -1,8 +1,8 @@
 //# start
 // app/api/webhook/route.ts
-import { nextjsAppWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 
-const whatsapp = nextjsAppWebhookHandler(config);
+const whatsapp = fetchWebhookHandler(config);
 
 whatsapp.processor.onText(async (wa, { message }) => {
     await wa.messages.text({ to: message.from!, body: 'Got it.' });

@@ -33,11 +33,11 @@ Yes. `npm create whatsapp-app@latest my-bot` creates a bot that [runs in mock mo
 
 ## Which runtimes and frameworks does it support?
 
-It runs on Node.js 20.12 or later, Bun, Deno, Cloudflare Workers and Vercel Edge. There are webhook adapters for Next.js, Express, Hono and Fastify, and NestJS works through the Express or Fastify adapter. Any other framework that has a web `Request` can use [`fetchWebhookHandler`](/guides/any-framework/).
+It runs on Node.js 20.12 or later, Bun, Deno, Cloudflare Workers and Vercel Edge. For webhooks you [bring your own server](/guides/any-framework/): the handler takes a web `Request`, and `toNodeHandler` connects it to Express, NestJS, Fastify and other Node.js servers.
 
 ## How do I receive WhatsApp messages in Node.js?
 
-Meta sends each incoming message to an HTTPS webhook on your server. The adapter answers Meta's verification request and passes your handler a typed message. In production, also set `verifyWebhookSignature: true` with your `appSecret`, so that it [rejects deliveries Meta did not sign](/webhooks/overview/#2-signature-verification); this is off by default. Start with the [webhook overview](/webhooks/overview/).
+Meta sends each incoming message to an HTTPS webhook on your server. `fetchWebhookHandler` answers Meta's verification request and passes your handler a typed message. In production, also set `verifyWebhookSignature: true` with your `appSecret`, so that it [rejects deliveries Meta did not sign](/webhooks/overview/#2-signature-verification); this is off by default. Start with the [webhook overview](/webhooks/overview/).
 
 ## How do I move from Meta's archived SDK?
 

@@ -34,7 +34,7 @@ export default defineConfig({
                         '- Uses the official WhatsApp Cloud API, not WhatsApp Web automation.',
                         '- Runs on Node.js 20.12 or later, Bun, Deno, Cloudflare Workers and Vercel Edge.',
                         '- Hosted MCP server that writes and checks templates and Flows, without an account: https://meta-cloud-api.site/mcp',
-                        '- Webhook adapters for Next.js, Express, Hono and Fastify, and `fetchWebhookHandler` for any framework with a web `Request`.',
+                        '- Webhooks on any server: `fetchWebhookHandler` takes a web `Request`, and `toNodeHandler` turns it into a `(req, res)` handler for Express, NestJS, Fastify and other Node.js servers.',
                         '',
                         'Start here:',
                         '',
