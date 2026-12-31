@@ -313,8 +313,15 @@ describe('the account', () => {
         let body = 'Hello';
         let phone = '556';
         mock.on('GET', '/777/phone_numbers', () => ({ data: [{ id: phone }] }));
+        // Meta signs the link to the sample file anew on every read.
+        let reads = 0;
+        const header = () => ({
+            type: 'HEADER',
+            format: 'IMAGE',
+            example: { header_handle: [`https://cdn/x?${++reads}`] },
+        });
         mock.on('GET', '/777/message_templates', () => ({
-            data: [{ name: 'hello', language: 'ko', components: [{ type: 'BODY', text: body }] }],
+            data: [{ name: 'hello', language: 'ko', components: [header(), { type: 'BODY', text: body }] }],
         }));
         const { call } = await connect();
         const send = async (approval?: string) =>
