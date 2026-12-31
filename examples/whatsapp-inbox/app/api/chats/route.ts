@@ -4,7 +4,7 @@ import { allowedContact } from '@/lib/visitor';
 
 export const dynamic = 'force-dynamic';
 
-/** The chat list, and the messages of the open chat. The page asks every two seconds. */
+/** The chat list, and the messages of the open chat. The page asks every few seconds. */
 export async function GET(request: Request): Promise<Response> {
     const wanted = new URL(request.url).searchParams.get('contact');
     const id = await allowedContact(wanted);
