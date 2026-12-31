@@ -1,4 +1,32 @@
 User-agent: *
 Allow: /
 
+# AI answer engines and search crawlers, allowed explicitly
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: Claude-Web
+User-agent: anthropic-ai
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Googlebot
+User-agent: Bingbot
+User-agent: Applebot
+User-agent: Applebot-Extended
+User-agent: Yeti
+User-agent: Daum
+User-agent: Daumoa
+User-agent: Meta-ExternalAgent
+User-agent: Amazonbot
+User-agent: DuckAssistBot
+User-agent: MistralAI-User
+User-agent: cohere-ai
+User-agent: CCBot
+User-agent: Bytespider
+Allow: /
+
 Sitemap: https://meta-cloud-api.site/sitemap-index.xml
