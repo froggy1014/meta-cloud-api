@@ -8,6 +8,9 @@ import {
     type FlowDraft,
     hasOptions,
     INPUT_TYPES,
+    MAX_FIELDS,
+    MAX_SCREENS,
+    maxOptions,
     type ScreenDraft,
 } from '../../builder/flow';
 import { Add, Check, IconButton, Notice, RowTools, removeAt, replaceAt, Select, Text } from './fields';
@@ -59,13 +62,15 @@ function Field({ field, path, onChange }: { field: FieldDraft; path: string; onC
                         </div>
                     ))}
                     <Notice path={`${path}.options`} />
-                    <button
-                        type="button"
-                        className="bd-text-button"
-                        onClick={() => set({ options: [...field.options, `Choice ${field.options.length + 1}`] })}
-                    >
-                        Add a choice
-                    </button>
+                    {field.options.length < maxOptions(field.kind) && (
+                        <button
+                            type="button"
+                            className="bd-text-button"
+                            onClick={() => set({ options: [...field.options, `Choice ${field.options.length + 1}`] })}
+                        >
+                            Add a choice
+                        </button>
+                    )}
                 </div>
             )}
             {asksSomething(field.kind) && (
@@ -124,7 +129,7 @@ export default function FlowForm({ draft, onChange, screen: index, onScreen }: P
                             {i + 1}. {s.title || 'Untitled'}
                         </button>
                     ))}
-                    {draft.screens.length < 8 && (
+                    {draft.screens.length < MAX_SCREENS && (
                         <button
                             type="button"
                             className="bd-text-button"
@@ -188,11 +193,13 @@ export default function FlowForm({ draft, onChange, screen: index, onScreen }: P
                     </div>
                 ))}
                 <div className="bd-row-foot">
-                    <Add
-                        label="Add to this screen"
-                        options={kinds}
-                        onAdd={(kind) => setScreen({ fields: [...screen.fields, emptyField(kind)] })}
-                    />
+                    {screen.fields.length < MAX_FIELDS && (
+                        <Add
+                            label="Add to this screen"
+                            options={kinds}
+                            onAdd={(kind) => setScreen({ fields: [...screen.fields, emptyField(kind)] })}
+                        />
+                    )}
                     {draft.screens.length > 1 && (
                         <button
                             type="button"

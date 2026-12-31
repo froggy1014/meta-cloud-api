@@ -74,13 +74,23 @@ function flatten(children: FlowComponent[] = []): FlowComponent[] {
   return children.flatMap((c) => (c.type === "Form" ? flatten(c.children) : [c]));
 }
 
+/** The answer to a field. One left by another field that had the same name before the Flow changed does not count. */
+function answerTo(screen: FlowScreenDefinition | undefined, values: Values, name?: string): Value | undefined {
+  const answers = screen && values[screen.id];
+  if (!name || !answers || !Object.hasOwn(answers, name)) return undefined;
+  const type = flatten(screen.layout.children).find((c) => c.name === name)?.type;
+  const value = answers[name];
+  if (type === "CheckboxGroup" || type === "ChipsSelector") return Array.isArray(value) ? value : undefined;
+  return typeof value === (type === "OptIn" ? "boolean" : "string") ? value : undefined;
+}
+
 /** Resolves `${form.name}`, `${data.name}` and `${screen.ID.form.name}`. Other values pass through. */
-function createResolver(screen: FlowScreenDefinition, values: Values, data: Record<string, unknown>) {
+function createResolver(flow: FlowDefinition, screen: FlowScreenDefinition, values: Values, data: Record<string, unknown>) {
   const lookup = (path: string): unknown => {
     const [scope, ...rest] = path.split(".");
-    if (scope === "form") return values[screen.id]?.[rest[0]];
+    if (scope === "form") return answerTo(screen, values, rest[0]);
     if (scope === "data") return data[rest[0]] ?? screen.data?.[rest[0]]?.__example__;
-    if (scope === "screen" && rest[1] === "form") return values[rest[0]]?.[rest[2]];
+    if (scope === "screen" && rest[1] === "form") return answerTo(flow.screens.find((s) => s.id === rest[0]), values, rest[2]);
     return undefined;
   };
   const resolve = (value: unknown): unknown => {
@@ -343,14 +353,13 @@ const FlowScreen = React.forwardRef<HTMLDivElement, FlowScreenProps>(
     const screen = flow.screens.find((s) => s.id === wanted) ?? flow.screens[0];
     if (!screen) return null;
 
-    const resolve = createResolver(screen, values, data[screen.id] ?? {});
+    const resolve = createResolver(flow, screen, values, data[screen.id] ?? {});
     const fields = flatten(screen.layout.children).filter((f) => f.visible === undefined || resolve(f.visible) !== false);
     const body = fields.filter((f) => f.type !== "Footer");
     const footer = fields.find((f) => f.type === "Footer");
-    const answers = values[screen.id] ?? {};
     const incomplete = body.some((f) => {
       if (!f.name) return false;
-      const value = answers[f.name];
+      const value = answerTo(screen, values, f.name);
       if (f.required && isEmpty(value)) return true;
       return Array.isArray(value) && value.length > 0 && value.length < Number(f["min-selected-items"] ?? 0);
     });
@@ -381,7 +390,7 @@ const FlowScreen = React.forwardRef<HTMLDivElement, FlowScreenProps>(
       <section
         ref={ref}
         aria-labelledby={titleId}
-        className={cn("font-wa flex h-full min-h-0 flex-col bg-wa-panel-bg text-wa-text-primary [:is(.dark,[data-theme=dark])_&]:[color-scheme:dark]", className)}
+        className={cn("font-wa flex h-full min-h-0 outline-none flex-col bg-wa-panel-bg text-wa-text-primary [:is(.dark,[data-theme=dark])_&]:[color-scheme:dark]", className)}
         {...props}
       >
         <header className="flex h-14 flex-none items-center gap-2 border-0 border-b border-solid border-wa-border px-2">
@@ -404,7 +413,7 @@ const FlowScreen = React.forwardRef<HTMLDivElement, FlowScreenProps>(
             <Field
               key={field.name ?? `${field.type}-${i}`}
               field={field}
-              value={field.name ? answers[field.name] : undefined}
+              value={answerTo(screen, values, field.name)}
               resolve={resolve}
               onAction={run}
               onChange={(value) =>

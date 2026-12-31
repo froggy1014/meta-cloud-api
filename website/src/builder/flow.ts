@@ -57,6 +57,11 @@ export interface FlowDraft {
 }
 
 export const hasOptions = (kind: FieldKind) => kind === 'dropdown' || kind === 'radio' || kind === 'checkbox';
+/** Meta takes 50 parts on a screen, and the button is one. */
+export const MAX_FIELDS = 49;
+export const MAX_SCREENS = 8;
+const MAX_OPTINS = 5;
+export const maxOptions = (kind: FieldKind) => (kind === 'dropdown' ? 200 : 20);
 export const asksSomething = (kind: FieldKind) => kind !== 'heading' && kind !== 'text';
 
 export const emptyField = (kind: FieldKind): FieldDraft => ({
@@ -198,12 +203,13 @@ export function checkFlow(draft: FlowDraft): Problem[] {
     draft.screens.forEach((screen, s) => {
         text(`screens.${s}.title`, screen.title, 30);
         text(`screens.${s}.button`, screen.button, 35);
-        if (screen.fields.length > 49) problems.push({ path: `screens.${s}`, message: 'A screen takes 50 parts' });
+        if (screen.fields.filter(({ kind }) => kind === 'optin').length > MAX_OPTINS)
+            problems.push({ path: `screens.${s}`, message: `A screen takes ${MAX_OPTINS} agreements` });
         screen.fields.forEach((field, f) => {
             const path = `screens.${s}.fields.${f}`;
             text(`${path}.label`, field.label, FIELD_KINDS[field.kind].max);
             if (!hasOptions(field.kind)) return;
-            const max = field.kind === 'dropdown' ? 200 : 20;
+            const max = maxOptions(field.kind);
             if (!field.options.length) problems.push({ path: `${path}.options`, message: 'Add a choice' });
             else if (field.options.length > max)
                 problems.push({ path: `${path}.options`, message: `Keep it to ${max} choices` });

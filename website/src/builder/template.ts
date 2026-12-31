@@ -93,9 +93,13 @@ export const templateVariables = (draft: TemplateDraft): string[] => [
 
 export const linkHasVariable = (button: ButtonDraft) => button.type === 'URL' && button.value.includes('{{');
 
+/** The example for a variable, which may be called `constructor`. */
+export const sampleOf = (samples: Record<string, string>, name: string) =>
+    Object.hasOwn(samples, name) ? samples[name] : '';
+
 /** Fills in the examples, so the preview reads like the message a customer gets. */
 export const fill = (text: string, samples: Record<string, string>) =>
-    text.replace(/\{\{\s*([^{}]*?)\s*\}\}/g, (whole, name: string) => samples[name] || whole);
+    text.replace(/\{\{\s*([^{}]*?)\s*\}\}/g, (whole, name: string) => sampleOf(samples, name) || whole);
 
 export function checkTemplate(draft: TemplateDraft): Problem[] {
     const problems: Problem[] = [];
@@ -148,7 +152,7 @@ export function checkTemplate(draft: TemplateDraft): Problem[] {
             add('header', 'Use {{1}} in the header');
     }
     for (const name of names)
-        if (!draft.samples[name]?.trim()) add(`samples.${name}`, 'Meta reviews templates with an example');
+        if (!sampleOf(draft.samples, name).trim()) add(`samples.${name}`, 'Meta reviews templates with an example');
 
     const count = (type: ButtonType) => draft.buttons.filter((b) => b.type === type).length;
     if (draft.buttons.length > 10) add('buttons', 'A template takes 10 buttons');
@@ -170,6 +174,8 @@ export function checkTemplate(draft: TemplateDraft): Problem[] {
             tooLong(`buttons.${i}.value`, button.value, LIMITS.link);
             if (linkHasVariable(button) && !button.sample.trim())
                 add(`buttons.${i}.sample`, 'Meta reviews links with an example');
+            else if (linkHasVariable(button) && !/^(?:[\w.~!$&'()*+,;=:@/?-]|%[\dA-Fa-f]{2})+$/.test(button.sample))
+                add(`buttons.${i}.sample`, `Encode it for a link: ${encodeURIComponent(button.sample)}`);
         }
         if (button.type === 'PHONE_NUMBER' && !/^\+?\d{7,20}$/.test(button.value))
             add(`buttons.${i}.value`, 'Use digits with the country code');
@@ -183,11 +189,11 @@ export function checkTemplate(draft: TemplateDraft): Problem[] {
     return problems;
 }
 
-/** Sample file handle, which the Create code replaces with the one Meta returns. */
-export const HANDLE = '<HEADER_HANDLE>';
+/** Stands for the sample file's handle, which Meta returns when it is uploaded. */
+const HANDLE = '<HEADER_HANDLE>';
 
 /** Body of `POST /{WABA_ID}/message_templates`. */
-export function templateJson(draft: TemplateDraft) {
+export function templateJson(draft: TemplateDraft, handle: unknown = HANDLE) {
     const base = { name: draft.name, language: draft.language, category: draft.category };
     if (draft.category === 'AUTHENTICATION') {
         const { warning, minutes, button } = draft.auth;
@@ -203,12 +209,12 @@ export function templateJson(draft: TemplateDraft) {
 
     const named = isNamed(draft);
     const examples = (text: string) =>
-        variables(text).map((name) => ({ param_name: name, example: draft.samples[name] ?? '' }));
+        variables(text).map((name) => ({ param_name: name, example: sampleOf(draft.samples, name) }));
     // The numbered form lists examples by number, whatever order the text uses them in.
     const numbered = (text: string) =>
         variables(text)
             .sort((a, b) => Number(a) - Number(b))
-            .map((name) => draft.samples[name] ?? '');
+            .map((name) => sampleOf(draft.samples, name));
     const { header, body, footer } = draft;
     const components: object[] = [];
 
@@ -224,7 +230,7 @@ export function templateJson(draft: TemplateDraft) {
             }),
         });
     } else if (header.type !== 'none') {
-        components.push({ type: 'HEADER', format: header.type.toUpperCase(), example: { header_handle: [HANDLE] } });
+        components.push({ type: 'HEADER', format: header.type.toUpperCase(), example: { header_handle: [handle] } });
     }
     components.push({
         type: 'BODY',
@@ -270,7 +276,7 @@ export function sendComponents(draft: TemplateDraft): object[] {
         (named ? variables(text) : variables(text).sort((a, b) => Number(a) - Number(b))).map((name) => ({
             type: 'text',
             ...(named && { parameter_name: name }),
-            text: draft.samples[name] ?? '',
+            text: sampleOf(draft.samples, name),
         }));
     const components: object[] = [];
     const { header, body } = draft;

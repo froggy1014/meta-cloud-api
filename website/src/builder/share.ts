@@ -6,6 +6,8 @@ import {
     FLOW_CATEGORIES,
     type FlowDraft,
     INPUT_TYPES,
+    MAX_FIELDS,
+    MAX_SCREENS,
     type ScreenDraft,
 } from './flow.ts';
 import { BUTTONS, type ButtonDraft, CATEGORIES, HEADERS, LANGUAGES, type TemplateDraft } from './template.ts';
@@ -49,7 +51,7 @@ const template = object<TemplateDraft>({
     header: object({ type: oneOf(HEADERS), text: string }),
     body: string,
     footer: string,
-    buttons: list(object<ButtonDraft>({ type: oneOf(BUTTONS), text: string, value: string, sample: string }), 20),
+    buttons: list(object<ButtonDraft>({ type: oneOf(BUTTONS), text: string, value: string, sample: string }), 10),
     samples: strings,
     auth: object({ warning: boolean, minutes: number, button: string }),
 });
@@ -67,7 +69,11 @@ const flow = object<FlowDraft>({
     category: oneOf(FLOW_CATEGORIES.map(([id]) => id)),
     message: string,
     button: string,
-    screens: list(object<ScreenDraft>({ title: string, button: string, fields: list(field, 60) }), 8, 1),
+    screens: list(
+        object<ScreenDraft>({ title: string, button: string, fields: list(field, MAX_FIELDS) }),
+        MAX_SCREENS,
+        1,
+    ),
 });
 
 export function toHash({ mode, draft }: Shared): string {
@@ -76,8 +82,9 @@ export function toHash({ mode, draft }: Shared): string {
     return `#${mode}=${btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
 }
 
-export function fromHash(hash: string): Shared | null {
-    const match = hash.match(/^#(template|flow)=([\w-]+)$/);
+/** Null when the link carries no draft, 'broken' when it carries one that cannot be read. */
+export function fromHash(hash: string): Shared | 'broken' | null {
+    const match = hash.match(/^#(template|flow)=(.*)$/);
     if (!match) return null;
     try {
         const binary = atob(match[2].replace(/-/g, '+').replace(/_/g, '/'));
@@ -86,6 +93,6 @@ export function fromHash(hash: string): Shared | null {
             ? { mode: 'flow', draft: flow(draft) }
             : { mode: 'template', draft: template(draft) };
     } catch {
-        return null;
+        return 'broken';
     }
 }

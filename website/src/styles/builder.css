@@ -28,8 +28,8 @@
 .bd {
     --bd-soft: var(--sl-color-gray-2);
     --bd-fill: var(--sl-color-gray-6);
-    display: grid;
-    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     height: calc(100svh - var(--sl-nav-height) - 3.9rem);
     min-height: 40rem;
     color: var(--sl-color-white);
@@ -69,6 +69,15 @@
     gap: 1.25rem;
     padding: 0.625rem var(--bd-edge);
     border-bottom: 1px solid var(--line);
+}
+.bd-work {
+    /* Takes the height that the rows above leave, whichever of them are shown. */
+    flex: 1;
+}
+.bd-broken {
+    padding: 0.625rem var(--bd-edge);
+    border-bottom: 1px solid var(--line);
+    color: var(--bd-problem);
 }
 .bd-switch,
 .bd-panes {
@@ -501,9 +510,6 @@
 /* ---------- One pane at a time ---------- */
 
 @media (max-width: 75rem) {
-    .bd {
-        grid-template-rows: auto auto minmax(0, 1fr);
-    }
     .bd-panes {
         display: flex;
         margin: 0.625rem var(--bd-edge);

@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flowCode, templateCode } from '../website/src/builder/code.ts';
 import { checkFlow, emptyField, FIELD_KINDS } from '../website/src/builder/flow.ts';
+import { fromHash, toHash } from '../website/src/builder/share.ts';
 import { flowStarters, templateStarters } from '../website/src/builder/starters.ts';
 import { BUTTONS, checkTemplate, emptyButton, HEADERS } from '../website/src/builder/template.ts';
 
@@ -26,6 +27,7 @@ const templates = [
 const [{ draft: flow }] = flowStarters;
 const flows = [
     ...flowStarters.map(({ id, draft }) => [id, draft]),
+    ['optional-only', { ...flow, screens: [{ title: 'Ask', button: 'Send', fields: ['checkbox', 'optin'].map((kind) => ({ ...emptyField(kind), required: false })) }] }],
     [
         'every-field',
         {
@@ -38,6 +40,30 @@ const flows = [
         },
     ],
 ];
+
+// What a compiler cannot see: each of these went wrong once.
+const expect = (what, ok) => ok || problems.push(`expected ${what}`);
+const paths = (list) => list.map(({ path }) => path);
+const code = (tabs, id) => tabs.find((tab) => tab.id === id).code;
+const plain = { ...base, body: 'Your order is ready.', header: { type: 'none', text: '' }, samples: {}, buttons: [] };
+const field = (kind, label, required = true) => ({ ...emptyField(kind), label, required });
+const oneScreen = (...fields) => ({ ...flow, screens: [{ title: 'Ask', button: 'Send', fields }] });
+
+expect('a missing example for {{constructor}}', paths(checkTemplate({ ...plain, body: 'Hi {{constructor}}.' })).includes('samples.constructor'));
+expect('text that looks like a handle to stay text', code(templateCode({ ...plain, body: '<HEADER_HANDLE>' }), 'create').includes("text: '<HEADER_HANDLE>'"));
+expect('the handle in the header', code(templateCode({ ...plain, header: { type: 'image', text: '' } }), 'create').includes('header_handle: [handle]'));
+const link = (sample) => ({ ...plain, buttons: [{ ...emptyButton('URL'), value: 'https://example.com/{{1}}', sample }] });
+expect('a link example to need encoding', paths(checkTemplate(link('INV #204'))).includes('buttons.0.sample'));
+expect('an encoded link example to pass', checkTemplate(link('INV%20%23204')).length === 0);
+expect('six agreements to be too many', checkFlow(oneScreen(...Array(6).fill(emptyField('optin')))).length === 1);
+expect('five agreements to pass', checkFlow(oneScreen(...Array(5).fill(emptyField('optin')))).length === 0);
+expect('the reply to repeat the required answer', code(flowCode(oneScreen(field('input', 'Name', false), field('input', 'City'))), 'receive').includes('${answers.city}'));
+expect('a fallback for an optional answer', code(flowCode(oneScreen(field('input', 'Name', false))), 'receive').includes("answers.name ? `Got it: ${answers.name}` : 'Got it.'"));
+expect('signed webhooks only', code(flowCode(flow), 'receive').includes('verifyWebhookSignature: true'));
+for (const shared of [...templates.map(([, draft]) => ({ mode: 'template', draft })), ...flows.map(([, draft]) => ({ mode: 'flow', draft }))]) {
+    expect(`${shared.draft.name} to survive its link`, JSON.stringify(fromHash(toHash(shared))) === JSON.stringify(shared));
+}
+expect('a cut link to be reported', fromHash('#flow=eyJ') === 'broken');
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });

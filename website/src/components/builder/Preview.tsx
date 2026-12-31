@@ -4,7 +4,8 @@ import { ChatHeader } from '@/components/ui/whatsapp/chat-header';
 import { FlowScreen } from '@/components/ui/whatsapp/flow-screen';
 import { InteractiveReplyBubble } from '@/components/ui/whatsapp/interactive-reply-bubble';
 import { TemplateBubble, type TemplateButton } from '@/components/ui/whatsapp/template-bubble';
-import { type FlowDraft, flowJson } from '../../builder/flow';
+import { repeated } from '../../builder/code';
+import { type FlowDraft, flowJson, nameScreens } from '../../builder/flow';
 import { fill, type TemplateDraft } from '../../builder/template';
 
 const TIME = '14:02';
@@ -25,7 +26,7 @@ function Chat({ business, children, sheet }: { business: string; children: React
     }, [count]);
     return (
         <div className="wa-app bd-phone">
-            <div className="wa-chat">
+            <div className="wa-chat" inert={Boolean(sheet)}>
                 <ChatHeader name={business} status="Business account" />
                 <div className="wa-log wa-wallpaper" ref={log} role="log" aria-label="Preview of the chat">
                     {children}
@@ -155,6 +156,19 @@ export function FlowPreview({
     const [answers, setAnswers] = React.useState<Reply[]>([]);
     const [round, setRound] = React.useState(0);
     const flow = React.useMemo(() => flowJson(draft), [draft]);
+    const sheet = React.useRef<HTMLDivElement>(null);
+    // Editing opens and closes the sheet too, and must not take the focus away from the form.
+    const tapped = React.useRef(false);
+    React.useEffect(() => {
+        if (!tapped.current) return;
+        tapped.current = false;
+        if (open) sheet.current?.focus();
+        else document.querySelector<HTMLElement>('.bd-phone .wa-chat button')?.focus();
+    }, [open]);
+    const show = (next: boolean) => {
+        tapped.current = true;
+        onOpen(next);
+    };
     return (
         <Chat
             business={business}
@@ -163,15 +177,18 @@ export function FlowPreview({
                     <div className="bd-sheet">
                         <FlowScreen
                             key={round}
+                            ref={sheet}
+                            tabIndex={-1}
                             flow={flow}
                             businessName={business}
                             screen={flow.screens[screen]?.id}
                             onScreenChange={(id) => onScreen(flow.screens.findIndex((s) => s.id === id))}
-                            onClose={() => onOpen(false)}
+                            onClose={() => show(false)}
                             onComplete={(payload) => {
-                                const first = Object.values(payload)[0];
+                                const told = repeated(nameScreens(draft).flatMap(({ fields }) => fields));
+                                const answer = told && payload[told.name];
                                 setAnswers((all) =>
-                                    addReply(all, Array.isArray(first) ? first.join(', ') : String(first ?? '')),
+                                    addReply(all, Array.isArray(answer) ? answer.join(', ') : String(answer ?? '')),
                                 );
                                 onEvent({
                                     type: 'interactive',
@@ -184,7 +201,7 @@ export function FlowPreview({
                                         },
                                     },
                                 });
-                                onOpen(false);
+                                show(false);
                                 onScreen(0);
                                 setRound(round + 1);
                             }}
@@ -197,15 +214,15 @@ export function FlowPreview({
                 body={draft.message || ' '}
                 buttons={[{ type: 'flow', label: draft.button }]}
                 timestamp={TIME}
-                onButtonClick={() => onOpen(true)}
+                onButtonClick={() => show(true)}
             />
-            {answers.map(({ id, text: first }) => (
+            {answers.map(({ id, text }) => (
                 <Exchange
                     key={id}
                     quoted={draft.message}
                     business={business}
                     title="Response sent"
-                    answer={`Got it: ${first}`}
+                    answer={text ? `Got it: ${text}` : 'Got it.'}
                 />
             ))}
         </Chat>

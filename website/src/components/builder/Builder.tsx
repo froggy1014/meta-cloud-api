@@ -32,12 +32,14 @@ export default function Builder() {
     const [link, setLink] = React.useState('Copy link');
     /** Counts starters and links opened, so the preview starts over with each. */
     const [round, setRound] = React.useState(0);
+    const [broken, setBroken] = React.useState(false);
     const edited = React.useRef(false);
 
     React.useEffect(() => {
         const read = () => {
             const shared = fromHash(location.hash);
-            if (!shared) return;
+            setBroken(shared === 'broken');
+            if (!shared || shared === 'broken') return;
             setMode(shared.mode);
             if (shared.mode === 'flow') setFlow(shared.draft);
             else setTemplate(shared.draft);
@@ -81,6 +83,7 @@ export default function Builder() {
         setOpen(true);
         setEvent(null);
         setRound(round + 1);
+        setBroken(false);
         edited.current = true;
     }
 
@@ -132,6 +135,11 @@ export default function Builder() {
                         {link}
                     </button>
                 </div>
+                {broken && (
+                    <p className="bd-broken" role="alert">
+                        This link is incomplete or from another version, so an example is shown instead.
+                    </p>
+                )}
                 <fieldset className="bd-panes" aria-label="View">
                     {panes.map(([id, label]) => (
                         <button key={id} type="button" aria-pressed={pane === id} onClick={() => setPane(id)}>

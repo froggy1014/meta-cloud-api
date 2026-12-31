@@ -7,6 +7,7 @@ import {
     LANGUAGES,
     LIMITS,
     linkHasVariable,
+    sampleOf,
     type TemplateDraft,
     templateVariables,
     variables,
@@ -181,7 +182,7 @@ export default function TemplateForm({
                                         path={`samples.${name}`}
                                         label={`Example for ${name}`}
                                         quiet
-                                        value={draft.samples[name] ?? ''}
+                                        value={sampleOf(draft.samples, name)}
                                         onChange={(value) => set({ samples: { ...draft.samples, [name]: value } })}
                                     />
                                 </div>

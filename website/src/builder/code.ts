@@ -1,6 +1,6 @@
 /** Writes the TypeScript that creates, sends and answers what is in the builder. */
-import { asksSomething, FLOW_CATEGORIES, type FlowDraft, flowJson, nameScreens } from './flow.ts';
-import { HANDLE, sendComponents, type TemplateDraft, templateJson } from './template.ts';
+import { asksSomething, type FieldDraft, FLOW_CATEGORIES, type FlowDraft, flowJson, nameScreens } from './flow.ts';
+import { sendComponents, type TemplateDraft, templateJson } from './template.ts';
 
 export interface CodeTab {
     id: string;
@@ -18,9 +18,18 @@ const TO = '15551234567';
 const quote = (text: string) => `'${JSON.stringify(text).slice(1, -1).replace(/\\"/g, '"').replace(/'/g, "\\'")}'`;
 const key = (name: string) => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : quote(name));
 
+/** Code that `literal` prints as it is, such as the name of a constant. */
+class Raw {
+    readonly code: string;
+    constructor(code: string) {
+        this.code = code;
+    }
+}
+
 /** A value as Prettier would lay it out: on one line when it fits, one entry per line otherwise. */
 export function literal(value: unknown, indent = 0, room = WIDTH): string {
     if (typeof value === 'string') return quote(value);
+    if (value instanceof Raw) return value.code;
     if (value === null || typeof value !== 'object') return String(value);
     const list = Array.isArray(value);
     const entries = Object.entries(value).filter(([, v]) => v !== undefined);
@@ -48,6 +57,8 @@ const whatsapp = nextjsAppWebhookHandler({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+    appSecret: process.env.M4D_APP_SECRET!,
+    verifyWebhookSignature: true,
 });
 
 ${handler}
@@ -56,13 +67,10 @@ export const { GET, POST } = whatsapp;`;
 
 export function templateCode(draft: TemplateDraft): CodeTab[] {
     const json = templateJson(draft);
-    const media = JSON.stringify(json).includes(HANDLE);
+    const media = draft.category !== 'AUTHENTICATION' && !['none', 'text'].includes(draft.header.type);
     const components = sendComponents(draft);
     const body = { name: draft.name, language: draft.language, ...(components.length && { components }) };
-    const create = `const template = await wa.templates.createTemplate(${literal(json)});`.replace(
-        quote(HANDLE),
-        'handle',
-    );
+    const create = `const template = await wa.templates.createTemplate(${literal(templateJson(draft, new Raw('handle')))});`;
     const replies = draft.category === 'AUTHENTICATION' ? [] : draft.buttons.filter((b) => b.type === 'QUICK_REPLY');
 
     const tabs: CodeTab[] = [
@@ -86,7 +94,7 @@ await wa.messages.template({
             lang: 'ts',
             note: 'Run it once. Meta usually reviews a template within minutes.',
             code: `${client}
-${media ? `\n// Upload a sample file with Meta's Resumable Upload API to get its handle.\nconst handle = '${HANDLE}';\n` : ''}
+${media ? `\n// Upload a sample file with Meta's Resumable Upload API to get its handle.\nconst handle = '<HEADER_HANDLE>';\n` : ''}
 ${create}
 
 console.log(template.id, template.status);`,
@@ -123,14 +131,21 @@ ${branches.join('\n')}
 /** TypeScript type of each answer in the reply. */
 const answerType = (kind: string) => ({ checkbox: 'string[]', optin: 'boolean' })[kind] ?? 'string';
 
+/** The answer the generated webhook repeats back: one everybody gives, if there is one. */
+export function repeated<T extends Pick<FieldDraft, 'kind' | 'required'>>(fields: T[]): T | undefined {
+    const words = fields.filter(({ kind }) => asksSomething(kind) && kind !== 'optin');
+    return words.find(({ required }) => required) ?? words[0];
+}
+
 export function flowCode(draft: FlowDraft): CodeTab[] {
     const screens = nameScreens(draft);
     const fields = screens.flatMap((s) => s.fields).filter((f) => asksSomething(f.kind));
     const category = FLOW_CATEGORIES.find(([id]) => id === draft.category)?.[2] ?? 'Other';
-    const first = fields[0];
-    const thanks = first
-        ? `\`Got it: \${${first.kind === 'checkbox' ? `answers.${first.name}?.join(', ')` : `answers.${first.name}`}}\``
-        : "'Got it.'";
+    const told = repeated(fields);
+    const answer = told && `answers.${told.name}`;
+    const gotIt = `\`Got it: \${${answer}${told?.kind === 'checkbox' ? ".join(', ')" : ''}}\``;
+    const given = told?.kind === 'checkbox' ? `${answer}?.length` : answer;
+    const thanks = !told ? "'Got it.'" : told.required ? gotIt : `${given} ? ${gotIt} : 'Got it.'`;
     return [
         {
             id: 'send',
