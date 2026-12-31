@@ -219,8 +219,7 @@ app.get('/webhook', async (req, res) => {
 
 verification सफल होने के बाद, ज़रूरत वाले webhook fields subscribe करें:
 
-- ✅ **messages** - users से आने वाले messages
-- ✅ **message_status** - message delivery status के updates
+- ✅ **messages** - आने वाले messages और आपके भेजे messages का delivery status
 - ⚪ **account_alerts** - account notifications
 - ⚪ **account_update** - account में बदलाव
 - ⚪ **account_review_update** - review status में बदलाव

@@ -3,7 +3,7 @@ title: SDK Architecture
 description: "meta-cloud-api कैसे बना है: एक WhatsApp client, जो WhatsApp Cloud API के हर हिस्से के लिए एक typed module को जोड़ता है।"
 ---
 
-meta-cloud-api SDK **composite architecture** इस्तेमाल करता है, जिसमें एक अकेली `WhatsApp` class 17 domain-specific API modules को जोड़ती है, और हर module एक shared HTTP client और configuration पर चलता है।
+meta-cloud-api SDK **composite architecture** इस्तेमाल करता है, जिसमें एक अकेली `WhatsApp` class 22 domain-specific API modules को जोड़ती है, और हर module एक shared HTTP client और configuration पर चलता है।
 
 ## High-Level Overview
 
@@ -160,7 +160,7 @@ const client = new WhatsApp({
     accessToken: 'your-token',
     phoneNumberId: 123456789,
     businessAcctId: 'your-waba-id',
-    apiVersion: 'v21.0',        // optional, has default
+    apiVersion: 'v23.0',        // optional, has default
     requestTimeout: 20000,       // optional, defaults to 10000ms
     debug: true,                 // optional, enables verbose logging
 });
@@ -203,7 +203,7 @@ import { generateEncryption } from 'meta-cloud-api/utils';
 
 ## इस Design के फ़ायदे
 
-- **Configuration एक ही जगह** -- एक constructor call सभी 20 modules को जोड़ देती है
+- **Configuration एक ही जगह** -- एक constructor call सभी 22 modules को जोड़ देती है
 - **Shared HTTP client** -- हर request में एक जैसा authentication, timeouts और user-agent
 - **आसानी से खोजा जा सकने वाला API** -- `client.` का autocomplete हर उपलब्ध module दिखाता है
 - **Type safety** -- हर module पूरे TypeScript support के साथ अपने request/response types define करता है

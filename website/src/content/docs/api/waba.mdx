@@ -149,7 +149,7 @@ console.log(subscriptions);
 //     data: [
 //         {
 //             whatsapp_business_api_data: {
-//                 subscribed_fields: ['messages', 'message_status']
+//                 subscribed_fields: ['messages', 'account_update']
 //             }
 //         }
 //     ]
@@ -267,7 +267,7 @@ app.listen(3000, async () => {
             whatsapp_business_api_data: {
                 subscribed_fields: [
                     'messages',
-                    'message_status',
+                    'account_update',
                     'message_echoes'
                 ]
             }
@@ -441,8 +441,7 @@ switch (account.account_review_status) {
 
 When configuring webhooks, you can receive these event types:
 
-- `messages`: Incoming messages from users
-- `message_status`: Message delivery and read status
+- `messages`: Incoming messages, and the delivery and read statuses of sent messages
 - `message_echoes`: Messages sent by your business
 - `message_template_status_update`: Template approval status changes
 - `phone_number_quality_update`: Phone number quality changes

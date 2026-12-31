@@ -388,11 +388,11 @@ try {
             case 368:
                 console.error('Verification code expired');
                 break;
-            case 133016:
-                console.error('Invalid verification code');
+            case 100:
+                console.error('Invalid parameter, such as the code');
                 break;
-            case 133015:
-                console.error('Too many verification attempts');
+            case 131000:
+                console.error('Unknown error at Meta, try again later');
                 break;
             default:
                 console.error(`Error ${code}: ${message}`);

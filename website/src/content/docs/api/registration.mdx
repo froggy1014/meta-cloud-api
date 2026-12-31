@@ -235,14 +235,14 @@ try {
         const { code, message } = error.error;
 
         switch (code) {
-            case 133010:
-                console.error('Phone number already registered elsewhere');
+            case 133005:
+                console.error('Two-step verification PIN is incorrect');
                 break;
             case 133016:
-                console.error('Invalid PIN format - must be 6 digits');
+                console.error('Too many registration attempts, try again later');
                 break;
-            case 133000:
-                console.error('Phone number cannot be registered');
+            case 133006:
+                console.error('Verify the phone number before registering it');
                 break;
             default:
                 console.error(`Error ${code}: ${message}`);

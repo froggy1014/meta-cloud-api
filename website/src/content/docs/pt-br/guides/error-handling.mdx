@@ -25,7 +25,6 @@ A Meta API retorna erros em um formato consistente:
         "message": "Message failed to send because more than 24 hours have passed since the customer last replied to this number.",
         "type": "OAuthException",
         "code": 131047,
-        "error_subcode": 2388001,
         "fbtrace_id": "ABC123XYZ456"
     }
 }
@@ -33,15 +32,18 @@ A Meta API retorna erros em um formato consistente:
 
 ### Códigos de erro comuns
 
-| Código | Subcódigo | Tipo | Descrição | Ação |
-|------|---------|------|-------------|---------|
-| 100 | - | OAuthException | Access token inválido | Renovar o token |
-| 131047 | 2388001 | OAuthException | Janela de 24 horas expirada | Enviar um modelo pedindo opt-in |
-| 131031 | 2388003 | OAuthException | Falha ao enviar a mensagem | Verificar se o número de telefone é válido |
-| 131026 | 2388082 | OAuthException | Falha no upload de mídia | Tentar de novo com uma mídia válida |
-| 130429 | - | Rate limit | Limite de taxa excedido | Implementar backoff |
-| 133016 | 131051 | User error | Tipo de mensagem não suportado | Verificar a versão da API |
-| 131053 | - | Business error | O modelo não existe | Criar o modelo primeiro |
+| Código | Descrição | Ação |
+|------|-------------|---------|
+| 0, 190 | O access token está ausente, é inválido ou expirou | Obter um novo token |
+| 100 | Parâmetro não suportado ou escrito errado | Corrigir a requisição |
+| 4, 80007, 130429 | Limite de taxa atingido | Aguardar e tentar de novo com backoff |
+| 131026 | Não é possível entregar a mensagem: o número não está no WhatsApp, não aceitou os termos mais recentes ou usa uma versão antiga | Não tentar de novo; pedir ao destinatário que verifique |
+| 131031 | Conta restrita ou desativada por violar uma política | Verificar o status da conta no WhatsApp Manager |
+| 131047 | Mais de 24 horas desde a última resposta do destinatário | Enviar uma mensagem de modelo |
+| 131051 | Tipo de mensagem não suportado | Usar um tipo suportado |
+| 131053 | Falha no upload de mídia | Verificar o tipo e o tamanho do arquivo |
+| 132001 | O modelo não existe neste idioma ou não está aprovado | Verificar o nome, o idioma e a aprovação |
+| 131000, 131016 | Erro desconhecido ou serviço indisponível | Tentar de novo com backoff |
 
 ### Categorias de erro
 
@@ -52,6 +54,7 @@ export enum ErrorCategory {
     InvalidInput = 'invalid_input',
     BusinessPolicy = 'business_policy',
     MediaError = 'media_error',
+    Undeliverable = 'undeliverable',
     NetworkError = 'network_error',
     ServerError = 'server_error',
     Unknown = 'unknown',
@@ -60,7 +63,6 @@ export enum ErrorCategory {
 export interface WhatsAppError {
     category: ErrorCategory;
     code: number;
-    subcode?: number;
     message: string;
     retryable: boolean;
     fbtrace_id?: string;
@@ -80,14 +82,13 @@ import { WhatsAppApiError, WhatsAppNetworkError } from 'meta-cloud-api';
 export function parseWhatsAppError(error: any): WhatsAppError {
     // Errors returned by the Graph API
     if (error instanceof WhatsAppApiError) {
-        const { code, error_subcode, message, fbtrace_id } = error.error;
+        const { code, message, fbtrace_id } = error.error;
 
         return {
-            category: categorizeError(code, error_subcode),
+            category: categorizeError(code, error.statusCode),
             code,
-            subcode: error_subcode,
             message,
-            retryable: isRetryable(code, error_subcode),
+            retryable: isRetryable(code, error.statusCode),
             fbtrace_id,
         };
     }
@@ -111,55 +112,48 @@ export function parseWhatsAppError(error: any): WhatsAppError {
     };
 }
 
-function categorizeError(code: number, subcode?: number): ErrorCategory {
-    // Authentication errors
-    if (code === 100 || code === 190) {
+function categorizeError(code: number, statusCode?: number): ErrorCategory {
+    // The access token is missing, invalid or expired
+    if ([0, 190].includes(code)) {
         return ErrorCategory.Authentication;
     }
 
-    // Rate limiting
-    if (code === 130429 || code === 4) {
+    // Rate limits of the app, the account, the number or one recipient
+    if ([4, 80007, 130429, 131048, 131056].includes(code)) {
         return ErrorCategory.RateLimit;
     }
 
-    // Invalid input
-    if (code === 131031 || code === 131051) {
+    // Wrong parameter, message type or template
+    if ([100, 131008, 131009, 131051, 132000, 132001, 132012].includes(code)) {
         return ErrorCategory.InvalidInput;
     }
 
-    // Business policy violations
-    if (code === 131047 || subcode === 2388001) {
+    // Restricted account, or a free-form message outside the 24-hour window
+    if ([368, 131031, 131047].includes(code)) {
         return ErrorCategory.BusinessPolicy;
     }
 
-    // Media errors
-    if (code === 131026 || subcode === 2388082) {
+    // Media could not be downloaded or uploaded
+    if ([131052, 131053].includes(code)) {
         return ErrorCategory.MediaError;
     }
 
-    // Server errors (5xx)
-    if (code >= 500) {
+    // The recipient cannot get the message
+    if (code === 131026) {
+        return ErrorCategory.Undeliverable;
+    }
+
+    // Temporary problems at Meta. Error codes are not HTTP statuses, so check the status itself
+    if ([131000, 131016].includes(code) || (statusCode ?? 0) >= 500) {
         return ErrorCategory.ServerError;
     }
 
     return ErrorCategory.Unknown;
 }
 
-function isRetryable(code: number, subcode?: number): boolean {
-    // Server errors are retryable
-    if (code >= 500) return true;
-
-    // Rate limits are retryable
-    if (code === 130429 || code === 4) return true;
-
-    // Temporary network issues
-    if (code === 0) return true;
-
-    // Media errors are sometimes retryable
-    if (code === 131026) return true;
-
-    // Business policy and auth errors are not retryable
-    return false;
+function isRetryable(code: number, statusCode?: number): boolean {
+    const category = categorizeError(code, statusCode);
+    return category === ErrorCategory.RateLimit || category === ErrorCategory.ServerError;
 }
 ```
 
@@ -631,23 +625,23 @@ export class ErrorMetrics {
 ```typescript
 // lib/errors/user-messages.ts
 export function getUserFriendlyMessage(error: WhatsAppApiError): string {
-    const { code, subcode, category } = error.whatsappError;
+    const { code, category } = error.whatsappError;
 
     // Specific error messages
-    if (code === 131047 && subcode === 2388001) {
+    if (code === 131047) {
         return 'This conversation has expired. Please start a new conversation or use a template message.';
     }
 
     if (code === 131031) {
-        return 'The phone number is invalid. Please check and try again.';
+        return 'This WhatsApp Business account is restricted. Please contact support.';
     }
 
     if (code === 131026) {
-        return 'Failed to upload media. Please check the file format and size.';
+        return 'This message cannot be delivered. Please check that the number uses WhatsApp.';
     }
 
-    if (code === 131053) {
-        return 'The message template does not exist. Please create it first.';
+    if (code === 132001) {
+        return 'The message template does not exist in this language or is not approved.';
     }
 
     // Category-based messages

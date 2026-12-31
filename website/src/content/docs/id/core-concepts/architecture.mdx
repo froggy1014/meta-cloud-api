@@ -3,7 +3,7 @@ title: Arsitektur SDK
 description: "Cara meta-cloud-api dibangun: satu klien WhatsApp yang menggabungkan modul bertipe untuk tiap area WhatsApp Cloud API."
 ---
 
-SDK meta-cloud-api memakai **arsitektur composite**: satu class `WhatsApp` menggabungkan 17 modul API per domain, masing-masing didukung oleh HTTP client dan konfigurasi bersama.
+SDK meta-cloud-api memakai **arsitektur composite**: satu class `WhatsApp` menggabungkan 22 modul API per domain, masing-masing didukung oleh HTTP client dan konfigurasi bersama.
 
 ## Gambaran Umum
 
@@ -160,7 +160,7 @@ const client = new WhatsApp({
     accessToken: 'your-token',
     phoneNumberId: 123456789,
     businessAcctId: 'your-waba-id',
-    apiVersion: 'v21.0',        // optional, has default
+    apiVersion: 'v23.0',        // optional, has default
     requestTimeout: 20000,       // optional, defaults to 10000ms
     debug: true,                 // optional, enables verbose logging
 });
@@ -203,7 +203,7 @@ import { generateEncryption } from 'meta-cloud-api/utils';
 
 ## Keunggulan Desain
 
-- **Satu titik konfigurasi** -- satu pemanggilan constructor menghubungkan seluruh 20 modul
+- **Satu titik konfigurasi** -- satu pemanggilan constructor menghubungkan seluruh 22 modul
 - **HTTP client bersama** -- autentikasi, timeout, dan user-agent yang konsisten di semua request
 - **API mudah ditemukan** -- autocomplete `client.` menampilkan semua modul yang tersedia
 - **Keamanan tipe** -- setiap modul mendefinisikan tipe request/response sendiri dengan dukungan penuh TypeScript

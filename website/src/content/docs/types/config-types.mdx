@@ -31,7 +31,7 @@ type WhatsAppConfig = {
     appSecret?: string;            // Meta for Developers app secret
     phoneNumberId?: number;        // WhatsApp phone number ID
     businessAcctId?: string;       // WhatsApp Business Account ID
-    apiVersion?: string;           // Cloud API version (e.g., 'v21.0')
+    apiVersion?: string;           // Cloud API version (e.g., 'v23.0')
     webhookEndpoint?: string;      // Webhook path (e.g., '/webhook')
     webhookVerificationToken?: string; // Webhook verification token
     listenerPort?: number;         // Webhook server port
@@ -67,7 +67,7 @@ const client = new WhatsApp({
     // Optional but recommended
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
-    apiVersion: 'v21.0',
+    apiVersion: 'v23.0',
 
     // App credentials (for certain operations)
     appId: process.env.M4D_APP_ID,
@@ -124,7 +124,7 @@ const config: WabaConfigType = {
     [WabaConfigEnum.AppSecret]: 'YOUR_APP_SECRET',
     [WabaConfigEnum.PhoneNumberId]: 123456789,
     [WabaConfigEnum.BusinessAcctId]: 'YOUR_WABA_ID',
-    [WabaConfigEnum.APIVersion]: 'v21.0',
+    [WabaConfigEnum.APIVersion]: 'v23.0',
     [WabaConfigEnum.AccessToken]: 'YOUR_ACCESS_TOKEN',
     [WabaConfigEnum.WebhookEndpoint]: '/webhook',
     [WabaConfigEnum.WebhookVerificationToken]: 'YOUR_VERIFY_TOKEN',
@@ -210,20 +210,15 @@ const client = new WhatsApp({
 Cloud API version to use.
 
 ```typescript
-apiVersion?: string // Default: 'v21.0'
+apiVersion?: string // Default: 'v23.0'
 ```
-
-**Available versions:**
-- `'v21.0'` (Latest)
-- `'v20.0'`
-- `'v19.0'`
 
 **Example:**
 
 ```typescript
 const client = new WhatsApp({
     accessToken: 'YOUR_TOKEN',
-    apiVersion: 'v21.0',
+    apiVersion: 'v23.0',
 });
 ```
 
@@ -364,7 +359,7 @@ WA_BUSINESS_ACCOUNT_ID=123456789012345
 # Optional
 M4D_APP_ID=1234567890
 M4D_APP_SECRET=abc123def456
-CLOUD_API_VERSION=v21.0
+CLOUD_API_VERSION=v23.0
 
 # Webhook
 WEBHOOK_ENDPOINT=/webhook
@@ -610,7 +605,7 @@ export function createWhatsAppClient(): WhatsApp {
         accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
         phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
         businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
-        apiVersion: process.env.CLOUD_API_VERSION || 'v21.0',
+        apiVersion: process.env.CLOUD_API_VERSION || 'v23.0',
         debug: process.env.DEBUG === 'true',
     });
 }

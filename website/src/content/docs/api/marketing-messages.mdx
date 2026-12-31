@@ -447,14 +447,14 @@ try {
         const { code, message } = error.error;
 
         switch (code) {
-            case 131047:
-                console.error('Template does not exist or is not approved');
+            case 132001:
+                console.error('Template does not exist in this language or is not approved');
                 break;
-            case 131026:
-                console.error('Message not sent: Customer has not opted in');
+            case 131050:
+                console.error('The user has stopped marketing messages from you');
                 break;
-            case 131051:
-                console.error('Marketing message limit reached');
+            case 131049:
+                console.error('Not delivered: Meta limits marketing messages per user');
                 break;
             default:
                 console.error(`Error ${code}: ${message}`);

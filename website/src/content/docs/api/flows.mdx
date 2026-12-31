@@ -515,10 +515,7 @@ try {
 
         switch (code) {
             case 100:
-                console.error('Flow has validation errors');
-                break;
-            case 2388153:
-                console.error('Webhook endpoint unreachable');
+                console.error('Invalid parameter, or the Flow has validation errors');
                 break;
             default:
                 console.error(`Error ${code}: ${message}`);
