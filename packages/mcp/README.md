@@ -30,7 +30,7 @@ claude plugin install whatsapp@meta-cloud-api
 Or only the server:
 
 ```bash
-claude mcp add whatsapp -- npx -y meta-cloud-api-mcp@2
+claude mcp add whatsapp -- npx -y meta-cloud-api-mcp@3
 ```
 
 **Cursor, Claude Desktop, VS Code and others**: add it to the client's MCP settings. VS Code calls the outer key `servers`.
@@ -40,7 +40,7 @@ claude mcp add whatsapp -- npx -y meta-cloud-api-mcp@2
     "mcpServers": {
         "whatsapp": {
             "command": "npx",
-            "args": ["-y", "meta-cloud-api-mcp@2"]
+            "args": ["-y", "meta-cloud-api-mcp@3"]
         }
     }
 }

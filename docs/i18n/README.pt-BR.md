@@ -45,7 +45,7 @@ claude plugin marketplace add froggy1014/meta-cloud-api
 claude plugin install whatsapp@meta-cloud-api
 ```
 
-[Adicionar ao VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522whatsapp%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522meta-cloud-api-mcp%25402%2522%255D%257D), [adicionar ao Cursor](https://meta-cloud-api.site/pt-br/getting-started/ai-agents/#instalar-para-submeter-e-enviar) ou execute `npx -y meta-cloud-api-mcp@2` em qualquer cliente MCP. Veja [Criar com um agente de IA](https://meta-cloud-api.site/pt-br/getting-started/ai-agents).
+[Adicionar ao VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522whatsapp%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522meta-cloud-api-mcp%25403%2522%255D%257D), [adicionar ao Cursor](https://meta-cloud-api.site/pt-br/getting-started/ai-agents/#instalar-para-submeter-e-enviar) ou execute `npx -y meta-cloud-api-mcp@3` em qualquer cliente MCP. Veja [Criar com um agente de IA](https://meta-cloud-api.site/pt-br/getting-started/ai-agents).
 
 **Projeto existente?**
 

@@ -2,7 +2,7 @@
     "mcpServers": {
         "whatsapp": {
             "command": "npx",
-            "args": ["-y", "meta-cloud-api-mcp@2"],
+            "args": ["-y", "meta-cloud-api-mcp@3"],
             "env": {
                 "CLAUDE_PROJECT_DIR": "${CLAUDE_PROJECT_DIR}"
             }
