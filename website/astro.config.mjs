@@ -13,12 +13,17 @@ const mcp = JSON.parse(readFileSync(new URL('../packages/mcp/package.json', impo
 // https://astro.build/config
 export default defineConfig({
     site: 'https://meta-cloud-api.site',
-    // Every page is static except /mcp and /d, which answer requests.
+    // Every page is static except /mcp, /d and the sign-in pages under /account and /oauth, which answer requests.
     adapter: vercel(),
+    // Without this, requests seem to come in for http://localhost and Astro refuses every form.
+    security: { allowedDomains: [{ protocol: 'https', hostname: 'meta-cloud-api.site' }] },
     vite: { plugins: [tailwindcss()], define: { __VERSION__: JSON.stringify(mcp.version) } },
     integrations: [
         react(),
-        sitemap({ serialize: (item) => ({ ...item, lastmod: lastModified(item.url) }) }),
+        sitemap({
+            filter: (page) => !/\/(account|oauth)\//.test(page),
+            serialize: (item) => ({ ...item, lastmod: lastModified(item.url) }),
+        }),
         starlight({
             title: 'meta-cloud-api',
             description: 'Open-source TypeScript SDK for the official WhatsApp Cloud API',
