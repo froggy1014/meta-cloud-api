@@ -300,7 +300,7 @@ export interface FlowErrorNotificationRequest {
  * The expected response structure for error notification requests
  */
 export interface FlowErrorNotificationResponse {
-    acknowledged: boolean;
+    data: { acknowledged: boolean };
 }
 
 /**

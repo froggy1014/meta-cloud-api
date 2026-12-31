@@ -1,4 +1,4 @@
-import { FlowTypeEnum, generateEncryption, WebhookProcessor } from 'meta-cloud-api';
+import { FlowTypeEnum, generateEncryption, generateXHub256SigAsync, WebhookProcessor } from 'meta-cloud-api';
 import { describe, expect, it, vi } from 'vitest';
 import {
     createFlowRequest,
@@ -158,14 +158,32 @@ describe('Flow requests', () => {
         expect(handler).not.toHaveBeenCalled();
     });
 
-    it('keeps 500 for a missing private key and for a handler that throws', async () => {
+    it.each(['{', 'null', '{}'])('is answered with 400 when the signed body is %s', async (body) => {
+        const processor = new WebhookProcessor({ accessToken: 'test-token', phoneNumberId: 1, appSecret: APP_SECRET });
+        const signature = await generateXHub256SigAsync(body, APP_SECRET);
+        const request = new Request('https://example.com/flow', {
+            method: 'POST',
+            body,
+            headers: { 'x-hub-signature-256': `sha256=${signature}` },
+        });
+        expect((await processor.processFlow(request)).status).toBe(400);
+    });
+
+    it('keeps 500 for a missing or unreadable private key and for a handler that throws', async () => {
         const keys = await generateFlowKeyPair();
         const config = { accessToken: 'test-token', phoneNumberId: 1, appSecret: APP_SECRET };
         const request = async () =>
             (await createFlowRequest({ data: {} }, { publicKey: keys.publicPem, appSecret: APP_SECRET })).request;
 
-        const withoutKey = new WebhookProcessor({ ...config, privatePem: '' });
-        expect((await withoutKey.processFlow(await request())).status).toBe(500);
+        const locked = generateEncryption('right-passphrase').privateKey;
+        for (const key of [
+            { privatePem: '' },
+            { privatePem: 'not a key' },
+            { privatePem: locked, passphrase: 'wrong' },
+        ]) {
+            const processor = new WebhookProcessor({ ...config, ...key });
+            expect((await processor.processFlow(await request())).status).toBe(500);
+        }
 
         const failing = new WebhookProcessor({ ...config, privatePem: keys.privatePem });
         failing.onFlow(FlowTypeEnum.Change, () => {
@@ -182,11 +200,12 @@ describe('Flow requests', () => {
             appSecret: APP_SECRET,
             privatePem: keys.privatePem,
         });
-        const [onChange, onError] = [vi.fn(), vi.fn()];
+        const onChange = vi.fn(() => ({ screen: 'NEXT', data: {} }));
+        const onError = vi.fn(() => ({ screen: 'IGNORED', data: {} }));
         processor.onFlow(FlowTypeEnum.Change, onChange);
-        const send = async () => {
+        const send = async (more = {}) => {
             const flow = await createFlowRequest(
-                { data: { error: 'invalid-screen-transition', error_message: 'Not in the routing model' } },
+                { data: { error: 'invalid-screen-transition', error_message: 'Not in the routing model', ...more } },
                 { publicKey: keys.publicPem, appSecret: APP_SECRET },
             );
             const response = await processor.processFlow(flow.request);
@@ -199,6 +218,9 @@ describe('Flow requests', () => {
         expect(await send()).toEqual({ data: { acknowledged: true } });
         expect(onError).toHaveBeenCalledOnce();
         expect(onChange).not.toHaveBeenCalled();
+
+        // Answers that happen to use the same names are not a notification.
+        expect(await send({ order_id: 'A42' })).toEqual({ screen: 'NEXT', data: {} });
     });
 
     it.each(['INIT', 'BACK'] as const)('passes a %s request without data to the handler', async (action) => {

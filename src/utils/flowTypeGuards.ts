@@ -93,7 +93,12 @@ export function isFlowErrorRequest(request: FlowEndpointRequest): request is Flo
     const hasValidScreen = typeof screen === 'undefined' || isString(screen);
 
     // Validate error data structure
-    const hasValidData = isObject(data) && isString(data.error) && isString(data.error_message);
+    const hasValidData =
+        isObject(data) &&
+        isString(data.error) &&
+        isString(data.error_message) &&
+        // A customer's answers can use these names too, but come with others
+        Object.keys(data).every((key) => ['error', 'error_key', 'error_message'].includes(key));
 
     // All conditions must be met for a valid error notification request
     return hasValidAction && hasValidScreen && hasValidData;

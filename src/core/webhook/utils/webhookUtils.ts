@@ -6,6 +6,7 @@ import {
     type DecryptedFlowRequest,
     decryptFlowRequestAsync,
     encryptFlowResponseAsync,
+    FlowDecryptionError,
 } from '../../../utils/flowEncryptionUtils';
 import { isFlowDataExchangeRequest, isFlowErrorRequest, isFlowPingRequest } from '../../../utils/flowTypeGuards';
 import Logger from '../../../utils/logger';
@@ -598,6 +599,16 @@ export function createFlowErrorResponse() {
 const FLOW_NOT_DECRYPTED = 421;
 const FLOW_SIGNATURE_INVALID = 432;
 
+function parseFlowEnvelope(body: string): Record<string, string> | undefined {
+    try {
+        const data = JSON.parse(body);
+        const fields = ['encrypted_aes_key', 'encrypted_flow_data', 'initial_vector'];
+        return fields.every((field) => data?.[field] && typeof data[field] === 'string') ? data : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 /**
  * Handle flow requests
  */
@@ -630,16 +641,19 @@ export async function processFlowRequest(
             return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: FLOW_SIGNATURE_INVALID });
         }
 
-        const data = JSON.parse(body);
+        const data = parseFlowEnvelope(body);
+        if (!data) {
+            LOGGER.warn('Flow request is not an encrypted Flow payload');
+            return new Response(JSON.stringify({ error: 'Invalid request body' }), { status: 400 });
+        }
 
         // Decrypt the request and get decrypted AES key and IV
         let decrypted: DecryptedFlowRequest;
         try {
             decrypted = await decryptFlowRequestAsync(data, config);
         } catch (error) {
-            // Without a private key no other public key would help, so that stays a server error.
-            if (!config.FLOW_API_PRIVATE_PEM?.trim()) throw error;
-            LOGGER.error('Could not decrypt the Flow request:', error);
+            // A missing or unreadable private key is a server error: another public key would not help.
+            if (!(error instanceof FlowDecryptionError)) throw error;
             return new Response(JSON.stringify({ error: 'Could not decrypt the request' }), {
                 status: FLOW_NOT_DECRYPTED,
             });
@@ -691,8 +705,8 @@ export async function processFlowRequest(
 
         // Every response has to be encrypted
         if (isPing || isError || isDataExchange) {
-            // If the handler for an error notification returned nothing, acknowledge it
-            const reply = isError ? result || createFlowErrorResponse() : result;
+            // Meta accepts only the acknowledgement for an error notification, whatever the handler returned
+            const reply = isError ? createFlowErrorResponse() : result;
             // Encrypt the response using decrypted AES key and IV
             const encryptedResponse = await encryptFlowResponseAsync(reply, aesKeyBuffer, initialVectorBuffer);
 

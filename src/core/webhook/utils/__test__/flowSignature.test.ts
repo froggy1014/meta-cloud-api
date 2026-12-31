@@ -13,7 +13,7 @@ vi.mock('../../../../utils/flowEncryptionUtils', () => ({
     })),
     encryptFlowResponseAsync: vi.fn(async () => 'encrypted-ping'),
 }));
-const raw = '{ "encrypted_flow_data": "opaque" }';
+const raw = '{ "encrypted_flow_data": "opaque", "encrypted_aes_key": "opaque", "initial_vector": "opaque" }';
 function request(key: string) {
     return new Request('https://example.com/flow', {
         method: 'POST',

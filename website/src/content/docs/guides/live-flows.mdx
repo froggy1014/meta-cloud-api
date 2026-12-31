@@ -71,9 +71,10 @@ The SDK replies with the statuses WhatsApp expects, before or after your handler
 |---|---|---|
 | Encrypted for an old or different key | 421 | Fetches your public key again and retries |
 | Wrong or missing signature | 432 | Shows a general error |
-| Your handler throws, or the private key is missing | 500 | Shows a general error |
+| Not a Flow request | 400 | Shows a general error |
+| Your handler throws, or the private key is missing or cannot be read | 500 | Shows a general error |
 
-When an earlier answer of yours was not valid, Meta sends an error notification. The SDK logs it and acknowledges it. To act on it, register a handler for `FlowTypeEnum.Error`; the reason is in `data.error_message`.
+When an earlier answer of yours was not valid, Meta sends an error notification. The SDK logs it and acknowledges it. To act on it, register a handler for `FlowTypeEnum.Error`; the reason is in `data.error_message`, and what the handler returns is not sent. Do not name a form field `error` or `error_message`: a request with only those two looks like a notification.
 
 ## Test it
 
