@@ -9,6 +9,7 @@ on:
             - 'website/**'
             - 'src/**'
             - 'scripts/check-doc-snippets.mjs'
+            - 'scripts/check-builder-code.mjs'
             - '.github/workflows/docs-ci.yml'
 
 jobs:
@@ -35,6 +36,10 @@ jobs:
             # The code shown on the landing page is real files compiled against src/.
             - name: Type-check landing page samples
               run: pnpm exec tsc -p website/src/landing/code
+
+            # The code the builder writes for its examples and every button and field type.
+            - name: Type-check builder output
+              run: pnpm docs:check-builder
 
     build:
         name: Build

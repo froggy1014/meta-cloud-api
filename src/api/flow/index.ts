@@ -7,20 +7,17 @@ export default FlowApi;
 export type {
     CreateFlowResponse,
     Flow,
-    FlowActionEnum,
     FlowAssetsResponse,
-    FlowCategoryEnum,
     FlowClass,
     FlowEndpointRequest,
     FlowEndpointResponse,
     FlowMigrationResponse,
     FlowPreviewResponse,
-    FlowStatusEnum,
     FlowsListResponse,
     FlowType,
     FlowValidationError,
     UpdateFlowResponse,
     ValidateFlowJsonResponse,
 } from './types';
-export { FlowTypeEnum } from './types';
+export { FlowActionEnum, FlowCategoryEnum, FlowStatusEnum, FlowTypeEnum } from './types';
 export { FlowApi };

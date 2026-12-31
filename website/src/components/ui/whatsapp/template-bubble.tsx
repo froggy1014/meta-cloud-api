@@ -2,8 +2,10 @@
 
 import * as React from "react";
 import { Button } from "@base-ui/react/button";
+import { Drawer } from "@base-ui/react/drawer";
 import { cn } from "@/lib/utils";
 import { type MessageStatus, MessageStatusIcon } from "./message-status";
+import { formatWhatsAppText } from "./message-text";
 import {
   DocumentPlaceholderIcon,
   ExternalLinkIcon,
@@ -72,20 +74,15 @@ export interface TemplateBubbleProps
 
 // ─── Variable highlighting ─────────────────────────────────────────────────
 
-function BodyText({ text }: { text: string }) {
-  const parts = text.split(/(\{\{[^}]+\}\}|\{[^}]+\})/g);
-  return (
-    <>
-      {parts.map((part, i) =>
-        /^\{/.test(part) ? (
-          <span key={i} className="text-wa-emerald-600">
-            {part}
-          </span>
-        ) : (
-          <React.Fragment key={i}>{part}</React.Fragment>
-        )
-      )}
-    </>
+function highlightVariables(text: string, key = "v") {
+  return text.split(/(\{\{[^}]+\}\}|\{[^}]+\})/g).map((part, i) =>
+    /^\{/.test(part) ? (
+      <span key={`${key}-${i}`} className="text-wa-emerald-600">
+        {part}
+      </span>
+    ) : (
+      <React.Fragment key={`${key}-${i}`}>{part}</React.Fragment>
+    )
   );
 }
 
@@ -143,10 +140,10 @@ function LocationHeader({ location }: { location?: LocationHeader }) {
       {(location?.name || location?.address) && (
         <div className="absolute bottom-0 left-0 right-0 bg-black/30 px-3 py-2">
           {location.name && (
-            <p className="text-[13px] font-medium text-white"><BodyText text={location.name} /></p>
+            <p className="text-[13px] font-medium text-white">{highlightVariables(location.name)}</p>
           )}
           {location.address && (
-            <p className="text-[12px] text-white/80"><BodyText text={location.address} /></p>
+            <p className="text-[12px] text-white/80">{highlightVariables(location.address)}</p>
           )}
         </div>
       )}
@@ -271,6 +268,9 @@ const TemplateBubble = React.forwardRef<HTMLDivElement, TemplateBubbleProps>(
     const isOutgoing = variant === "outgoing";
     // Buttons hang below the body, so a tail would point at nothing there.
     const tail = showTail && !hasButtons;
+    const [open, setOpen] = React.useState(false);
+    // With 4 or more buttons, WhatsApp shows two and moves the whole set into a sheet.
+    const collapsed = buttons.length > 3;
 
     return (
       <div
@@ -298,11 +298,11 @@ const TemplateBubble = React.forwardRef<HTMLDivElement, TemplateBubbleProps>(
           <div className="px-[9px] pb-[7px] pt-[6px]">
             {header?.type === "text" && header.text && (
               <p className="mb-1 text-[14.2px] font-bold leading-[19px] text-wa-text-primary">
-                <BodyText text={header.text} />
+                {highlightVariables(header.text)}
               </p>
             )}
-            <p className="text-[14.2px] leading-[19px] text-wa-text-primary">
-              <BodyText text={body} />
+            <p className="whitespace-pre-wrap break-words text-[14.2px] leading-[19px] text-wa-text-primary">
+              {formatWhatsAppText(body, highlightVariables)}
             </p>
             {footer && (
               <p className="mt-1 text-[12px] leading-[16px] text-wa-text-secondary">
@@ -320,15 +320,48 @@ const TemplateBubble = React.forwardRef<HTMLDivElement, TemplateBubbleProps>(
           {/* Buttons */}
           {hasButtons && (
             <div className="border-t border-wa-border">
-              {buttons.map((btn, i) => (
+              {(collapsed ? buttons.slice(0, 2) : buttons).map((btn, i) => (
                 <div key={i} className={cn(i > 0 && "border-t border-wa-border")}>
                   <TemplateButtonRow button={btn} renderAction={renderAction} onButtonClick={onButtonClick} />
                 </div>
               ))}
+              {collapsed && (
+                <Button
+                  onClick={() => setOpen(true)}
+                  className="flex w-full items-center justify-center gap-1.5 border-t border-wa-border py-[10px] text-[14px] font-medium text-wa-emerald-500"
+                >
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+                    <path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z" />
+                  </svg>
+                  See all options
+                </Button>
+              )}
             </div>
           )}
         </div>
         </div>
+        {collapsed && (
+          <Drawer.Root open={open} onOpenChange={setOpen}>
+            <Drawer.Portal>
+              <Drawer.Backdrop className="fixed inset-0 z-40 bg-black/40 transition-opacity duration-300 data-[starting-style]:opacity-0 data-[ending-style]:opacity-0" />
+              <Drawer.Popup className="font-wa fixed bottom-0 left-0 right-0 z-50 mx-auto max-h-[75vh] max-w-[480px] overflow-y-auto rounded-t-2xl bg-wa-panel-bg pb-6 outline-none transition-transform duration-300 ease-out data-[starting-style]:translate-y-full data-[ending-style]:translate-y-full">
+                <Drawer.Title className="px-4 py-4 text-center text-[16px] font-semibold text-wa-text-primary">All options</Drawer.Title>
+                {buttons.map((btn, i) => (
+                  <div key={i} className="border-t border-wa-border">
+                    <TemplateButtonRow
+                      button={btn}
+                      renderAction={renderAction}
+                      onButtonClick={(button) => {
+                        setOpen(false);
+                        onButtonClick?.(button);
+                      }}
+                    />
+                  </div>
+                ))}
+              </Drawer.Popup>
+            </Drawer.Portal>
+          </Drawer.Root>
+        )}
       </div>
     );
   }
