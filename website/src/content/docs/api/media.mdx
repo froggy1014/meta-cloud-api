@@ -282,14 +282,14 @@ try {
         const { code, message } = error.error;
 
         switch (code) {
-            case 131031:
-                console.error('Media upload failed: File too large');
+            case 100:
+                console.error('Invalid parameter, such as an unsupported file type');
                 break;
-            case 131042:
-                console.error('Media upload failed: Invalid file type');
+            case 131053:
+                console.error('Media upload failed');
                 break;
-            case 131051:
-                console.error('Media upload failed: Corrupted file');
+            case 131000:
+                console.error('Unknown error at Meta, try again later');
                 break;
             default:
                 console.error(`Error ${code}: ${message}`);

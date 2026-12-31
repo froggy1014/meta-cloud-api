@@ -419,13 +419,13 @@ try {
 
         switch (code) {
             case 100:
-                console.error('Template name already exists');
+                console.error('Invalid parameter');
                 break;
-            case 2388124:
-                console.error('Template format invalid');
+            case 2388072:
+                console.error('The format of the message body is incorrect');
                 break;
-            case 131000:
-                console.error('Template content violates policies');
+            case 2388040:
+                console.error('A field is over its character limit');
                 break;
             default:
                 console.error(`Error ${code}: ${message}`);

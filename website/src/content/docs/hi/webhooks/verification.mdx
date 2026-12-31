@@ -224,8 +224,7 @@ app.get('/webhook', async (req, res) => {
 
 verification सफल होने के बाद, ज़रूरत वाले webhook fields subscribe करें:
 
-- ✅ **messages** - users से आने वाले messages
-- ✅ **message_status** - message delivery status के updates
+- ✅ **messages** - आने वाले messages और आपके भेजे messages का delivery status
 - ⚪ **account_alerts** - account notifications
 - ⚪ **account_update** - account में बदलाव
 - ⚪ **account_review_update** - review status में बदलाव
@@ -402,7 +401,7 @@ APP_SECRET=your_meta_app_secret   # enables verifyWebhookSignature
 `verifyWebhookSignature: true` होने पर इस क्रम में जाँचें:
 
 1. `appSecret` उसी **app** का secret है जिसके पास webhook subscription है।
-2. SDK तक पहुँचने वाली body raw body है। Express पर ऊपर दिखाया गया `verify` hook जोड़ें। JSON को दोबारा लिखने वाले proxies भी इसे बिगाड़ देते हैं।
+2. SDK तक पहुँचने वाली body raw body है। Express पर `toNodeHandler` को `express.json()` से पहले mount करें। JSON को दोबारा लिखने वाले proxies भी इसे बिगाड़ देते हैं।
 3. header `X-Hub-Signature-256` है, पुराना SHA-1 वाला `X-Hub-Signature` नहीं।
 
 ### Verification बार-बार fail हो रहा है

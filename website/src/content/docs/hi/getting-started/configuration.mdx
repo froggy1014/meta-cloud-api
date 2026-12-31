@@ -32,11 +32,11 @@ const client = new WhatsApp({
 | Option | Type | Default | विवरण |
 |--------|------|---------|-------------|
 | `businessAcctId` | `string` | `undefined` | आपकी WhatsApp Business Account ID (कुछ APIs के लिए ज़रूरी) |
-| `apiVersion` | `string` | `'v21.0'` | इस्तेमाल होने वाला Meta Graph API version |
+| `apiVersion` | `string` | `'v23.0'` | इस्तेमाल होने वाला Meta Graph API version |
 | `appId` | `string` | `undefined` | Meta for Developers application ID |
 | `appSecret` | `string` | `undefined` | Meta for Developers application secret |
 | `webhookVerificationToken` | `string` | `undefined` | Webhook URL verification के लिए token |
-| `requestTimeout` | `number` | `undefined` | Request timeout, milliseconds में |
+| `requestTimeout` | `number` | `20000` | Request timeout, milliseconds में |
 | `retry` | `RetryConfig` | `undefined` | Throttling errors के लिए automatic retry की config |
 | `onRateLimitInfo` | `(info, context) => void` | `undefined` | जिस भी response में rate limit headers हों, उनके parse होने के बाद call होता है ([guide](/hi/guides/production-helpers/#rate-limit-पर-नज़र)) |
 | `fetch` | `typeof fetch` | global `fetch` | हर request के लिए custom fetch: proxies, tracing, test doubles ([नीचे](#custom-fetch-and-proxies)) |
@@ -54,7 +54,7 @@ const client = new WhatsApp({
 
     // Optional
     businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
-    apiVersion: 'v21.0',
+    apiVersion: 'v23.0',
     debug: true,
     requestTimeout: 60000, // 60 seconds
     retry: {
@@ -286,7 +286,7 @@ media downloads भी यही function इस्तेमाल करते 
 const client = new WhatsApp({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
-    apiVersion: 'v21.0', // Use specific version
+    apiVersion: 'v23.0', // Use specific version
 });
 ```
 
@@ -325,7 +325,7 @@ const ConfigSchema = z.object({
     accessToken: z.string().min(1, 'Access token is required'),
     phoneNumberId: z.number().positive('Phone number ID must be positive'),
     businessAcctId: z.string().optional(),
-    apiVersion: z.string().default('v21.0'),
+    apiVersion: z.string().default('v23.0'),
     debug: z.boolean().default(false),
     requestTimeout: z.number().positive().default(30000),
 });

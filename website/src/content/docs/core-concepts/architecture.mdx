@@ -3,7 +3,7 @@ title: SDK Architecture
 description: "How meta-cloud-api is built: one WhatsApp client that composes a typed module for each area of the WhatsApp Cloud API."
 ---
 
-The meta-cloud-api SDK uses a **composite architecture** where a single `WhatsApp` class composes 17 domain-specific API modules, each backed by a shared HTTP client and configuration.
+The meta-cloud-api SDK uses a **composite architecture** where a single `WhatsApp` class composes 22 domain-specific API modules, each backed by a shared HTTP client and configuration.
 
 ## High-Level Overview
 
@@ -30,6 +30,11 @@ WhatsApp (main class)
   |-- marketingMessages (MarketingMessagesApi)
   |-- commerce (CommerceApi)
   |-- payments (PaymentsApi)
+  |-- business (BusinessApi)
+  |-- contactBook (ContactBookApi)
+  |-- messageHistory (MessageHistoryApi)
+  |-- solutions (SolutionsApi)
+  |-- threadControl (ThreadControlApi)
 ```
 
 ## The Composite Pattern
@@ -59,7 +64,7 @@ Under the hood, the constructor creates a shared `Requester` instance and passes
 class WhatsApp {
     messages: MessageApi;
     media: MediaApi;
-    // ... 15 more modules
+    // ... 20 more modules
     private config: WabaConfigType;
     private requester: Requester;
 
@@ -160,8 +165,8 @@ const client = new WhatsApp({
     accessToken: 'your-token',
     phoneNumberId: 123456789,
     businessAcctId: 'your-waba-id',
-    apiVersion: 'v21.0',        // optional, has default
-    requestTimeout: 20000,       // optional, defaults to 10000ms
+    apiVersion: 'v23.0',        // optional, has default
+    requestTimeout: 20000,       // optional, defaults to 20000ms
     debug: true,                 // optional, enables verbose logging
 });
 ```
@@ -203,7 +208,7 @@ import { generateEncryption } from 'meta-cloud-api/utils';
 
 ## Design Benefits
 
-- **Single point of configuration** -- one constructor call wires up all 20 modules
+- **Single point of configuration** -- one constructor call wires up all 22 modules
 - **Shared HTTP client** -- consistent authentication, timeouts, and user-agent across all requests
 - **Discoverable API** -- `client.` autocomplete reveals every available module
 - **Type safety** -- each module defines its own request/response types with full TypeScript support

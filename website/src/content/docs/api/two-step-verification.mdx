@@ -173,11 +173,11 @@ try {
         const { code, message } = error.error;
 
         switch (code) {
-            case 133016:
-                console.error('Invalid PIN format - must be 6 digits');
+            case 100:
+                console.error('Invalid parameter, such as a PIN that is not 6 digits');
                 break;
-            case 133000:
-                console.error('Two-step verification cannot be set');
+            case 131000:
+                console.error('Unknown error at Meta, try again later');
                 break;
             default:
                 console.error(`Error ${code}: ${message}`);

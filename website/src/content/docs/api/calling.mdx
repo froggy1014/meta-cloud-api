@@ -511,14 +511,14 @@ try {
         const { code, message } = error.error;
 
         switch (code) {
-            case 131053:
-                console.error('User cannot receive calls');
+            case 138006:
+                console.error('The user has not given permission to call them');
                 break;
-            case 131054:
-                console.error('Invalid SDP data');
+            case 100:
+                console.error('Invalid parameter, such as the SDP data');
                 break;
-            case 131000:
-                console.error('Calling not enabled');
+            case 138000:
+                console.error('Calling is not enabled for this phone number');
                 break;
             default:
                 console.error(`Error ${code}: ${message}`);

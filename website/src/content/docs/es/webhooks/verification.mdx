@@ -224,8 +224,7 @@ app.get('/webhook', async (req, res) => {
 
 Cuando la verificación tenga éxito, suscríbete a los campos de webhook que necesites:
 
-- ✅ **messages** - Mensajes entrantes de los usuarios
-- ✅ **message_status** - Actualizaciones del estado de entrega de mensajes
+- ✅ **messages** - Mensajes entrantes y estados de entrega de los mensajes que envías
 - ⚪ **account_alerts** - Notificaciones de la cuenta
 - ⚪ **account_update** - Cambios en la cuenta
 - ⚪ **account_review_update** - Cambios en el estado de revisión
@@ -402,7 +401,7 @@ APP_SECRET=your_meta_app_secret   # enables verifyWebhookSignature
 Con `verifyWebhookSignature: true`, revisa en este orden:
 
 1. `appSecret` es el secreto de la **misma app** que tiene la suscripción del webhook.
-2. El cuerpo que llega al SDK es el cuerpo sin procesar. En Express, agrega el hook `verify` que se muestra arriba. Los proxies que reescriben el JSON también lo rompen.
+2. El cuerpo que llega al SDK es el cuerpo sin procesar. En Express, monta `toNodeHandler` antes de `express.json()`. Los proxies que reescriben el JSON también lo rompen.
 3. El header es `X-Hub-Signature-256`, no el `X-Hub-Signature` heredado con SHA-1.
 
 ### La verificación sigue fallando

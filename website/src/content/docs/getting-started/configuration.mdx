@@ -32,11 +32,11 @@ const client = new WhatsApp({
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `businessAcctId` | `string` | `undefined` | Your WhatsApp Business Account ID (required for some APIs) |
-| `apiVersion` | `string` | `'v21.0'` | Meta Graph API version to use |
+| `apiVersion` | `string` | `'v23.0'` | Meta Graph API version to use |
 | `appId` | `string` | `undefined` | Meta for Developers application ID |
 | `appSecret` | `string` | `undefined` | Meta for Developers application secret |
 | `webhookVerificationToken` | `string` | `undefined` | Token for webhook URL verification |
-| `requestTimeout` | `number` | `undefined` | Request timeout in milliseconds |
+| `requestTimeout` | `number` | `20000` | Request timeout in milliseconds |
 | `retry` | `RetryConfig` | `undefined` | Automatic retry config for throttling errors |
 | `onRateLimitInfo` | `(info, context) => void` | `undefined` | Called with parsed rate limit headers of every response that has them ([guide](/guides/production-helpers/#rate-limit-awareness)) |
 | `fetch` | `typeof fetch` | global `fetch` | Custom fetch for every request: proxies, tracing, test doubles ([below](#custom-fetch-and-proxies)) |
@@ -54,7 +54,7 @@ const client = new WhatsApp({
 
     // Optional
     businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
-    apiVersion: 'v21.0',
+    apiVersion: 'v23.0',
     debug: true,
     requestTimeout: 60000, // 60 seconds
     retry: {
@@ -286,7 +286,7 @@ Specify which Meta Graph API version to use:
 const client = new WhatsApp({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
-    apiVersion: 'v21.0', // Use specific version
+    apiVersion: 'v23.0', // Use specific version
 });
 ```
 
@@ -325,7 +325,7 @@ const ConfigSchema = z.object({
     accessToken: z.string().min(1, 'Access token is required'),
     phoneNumberId: z.number().positive('Phone number ID must be positive'),
     businessAcctId: z.string().optional(),
-    apiVersion: z.string().default('v21.0'),
+    apiVersion: z.string().default('v23.0'),
     debug: z.boolean().default(false),
     requestTimeout: z.number().positive().default(30000),
 });

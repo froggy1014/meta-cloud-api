@@ -17,7 +17,6 @@ WhatsApp Cloud API के सभी errors एक जैसे JSON structure �
         "message": "Message failed to send because more than 24 hours have passed since the customer last replied.",
         "type": "OAuthException",
         "code": 131047,
-        "error_subcode": 2388001,
         "fbtrace_id": "ABC123XYZ456"
     }
 }
@@ -28,7 +27,7 @@ WhatsApp Cloud API के सभी errors एक जैसे JSON structure �
 | `message` | Error का पढ़ने लायक विवरण |
 | `type` | Error का type, आमतौर पर `OAuthException` |
 | `code` | मुख्य error code |
-| `error_subcode` | ज़्यादा specific sub-code (हमेशा नहीं होता) |
+| `error_subcode` | Deprecated: Graph API v16.0 से वापस नहीं आता। `code` इस्तेमाल करें |
 | `fbtrace_id` | Meta support requests के लिए Trace ID |
 
 ## आम Error Codes
@@ -37,73 +36,78 @@ WhatsApp Cloud API के सभी errors एक जैसे JSON structure �
 
 | Code | विवरण | हल |
 |---|---|---|
-| 100 | Invalid parameter / access token missing | जाँचें कि access token set है और valid है |
-| 190 | Access token expire हो गया है | Token refresh या rotate करें (देखें [Authentication](/hi/core-concepts/authentication/)) |
+| 0, 190 | Access token नहीं है, गलत है या expire हो गया है | Token refresh या rotate करें (देखें [Authentication](/hi/core-concepts/authentication/)) |
 
 ### Rate Limiting
 
 | Code | विवरण | हल |
 |---|---|---|
-| 130429 | Rate limit पूरी हो गई | रुकें और exponential delay के साथ दोबारा कोशिश करें |
+| 80007, 130429 | Rate limit पूरी हो गई | रुकें और exponential delay के साथ दोबारा कोशिश करें |
 | 4 | Application-level throttling | Requests की frequency घटाएँ |
 
 ### Message Errors
 
-| Code | Subcode | विवरण | हल |
-|---|---|---|---|
-| 131047 | 2388001 | 24 घंटे की messaging window expire हो गई | Window फिर से खोलने के लिए टेम्पलेट मैसेज भेजें |
-| 131031 | 2388003 | मैसेज भेजा नहीं जा सका | पाने वाले का phone number verify करें |
-| 131053 | -- | टेम्पलेट मौजूद नहीं है | पहले Meta Business Suite में टेम्पलेट बनाएँ |
-| 133016 | 131051 | Message type support नहीं है | API version compatibility जाँचें |
+| Code | विवरण | हल |
+|---|---|---|
+| 100 | Parameter support नहीं है या उसका नाम गलत लिखा है | Request ठीक करें |
+| 131026 | मैसेज deliver नहीं हो सकता: number WhatsApp पर नहीं है, नई terms accept नहीं की हैं या पुराना version इस्तेमाल कर रहा है | Retry न करें; पाने वाले से जाँचने को कहें |
+| 131031 | Policy तोड़ने की वजह से account restricted या disabled है, या two-step PIN जैसा request data verify नहीं हो सका | `error_data.details` पढ़ें और WhatsApp Manager में account का status जाँचें |
+| 131047 | पाने वाले के आखिरी जवाब को 24 घंटे से ज़्यादा हो गए | टेम्पलेट मैसेज भेजें |
+| 131051 | Message type support नहीं है | Support किया जाने वाला type इस्तेमाल करें |
+| 132001 | टेम्पलेट इस भाषा में मौजूद नहीं है या approved नहीं है | नाम, भाषा और approval जाँचें |
 
 ### Media Errors
 
-| Code | Subcode | विवरण | हल |
-|---|---|---|---|
-| 131026 | 2388082 | Media upload fail हुआ | File format, size (ज़्यादातर types के लिए max 16 MB) और URL की accessibility जाँचें |
+| Code | विवरण | हल |
+|---|---|---|
+| 131053 | Media upload fail हुआ | File format, size (ज़्यादातर types के लिए max 16 MB) और URL की accessibility जाँचें |
 
 ### Server Errors
 
 | Code | विवरण | हल |
 |---|---|---|
-| 500+ | Meta की तरफ़ internal server error | Backoff के साथ retry करें -- ये थोड़ी देर के होते हैं |
+| HTTP 5xx | Meta की तरफ़ internal server error | Backoff के साथ retry करें -- ये थोड़ी देर के होते हैं |
+| 2, 131000, 131016, 133004 | Unknown error या service उपलब्ध नहीं है | Backoff के साथ retry करें |
 
 ## Errors को वर्गों में बाँटना
 
 हर error के साथ एक जैसा बर्ताव नहीं होना चाहिए। Errors को categories में बाँटने से यह तय करना आसान होता है कि retry करें, alert भेजें या कोई सुधार करें:
 
 ```typescript
-function classifyError(code: number, subcode?: number) {
-    // Authentication -- do not retry, fix credentials
-    if (code === 100 || code === 190) return 'authentication';
+function classifyError(code: number, statusCode?: number) {
+    // Authentication -- do not retry, get a new token
+    if ([0, 190].includes(code)) return 'authentication';
 
-    // Rate limiting -- retry after backoff
-    if (code === 130429 || code === 4) return 'rate_limit';
+    // Rate limiting -- the SDK has already retried, reschedule for later
+    if ([4, 80007, 130429, 131056].includes(code)) return 'rate_limit';
 
-    // Business policy -- do not retry, change approach
-    if (code === 131047) return 'business_policy';
+    // Business policy or low quality (131048) -- do not retry, change approach
+    if ([368, 131031, 131047, 131048].includes(code)) return 'business_policy';
 
     // Invalid input -- do not retry, fix the request
-    if (code === 131031 || code === 131051 || code === 131053) return 'invalid_input';
+    if ([100, 131008, 131009, 131051, 132000, 132001, 132012].includes(code)) return 'invalid_input';
 
-    // Media errors -- may be retryable
-    if (code === 131026) return 'media_error';
+    // Media errors -- do not retry, fix the file
+    if ([131052, 131053].includes(code)) return 'media_error';
 
-    // Server errors -- retry with backoff
-    if (code >= 500) return 'server_error';
+    // The recipient cannot get the message -- do not retry
+    if (code === 131026) return 'undeliverable';
+
+    // Temporary problems at Meta -- retry with backoff
+    if ([2, 131000, 131016, 133004].includes(code) || (statusCode ?? 0) >= 500) return 'server_error';
 
     return 'unknown';
 }
 ```
 
-मुख्य फ़र्क यह है: **retry हो सकने वाले** errors (rate limits, server errors, कुछ देर की network दिक्कतें) पर अपने-आप retry होना चाहिए, जबकि **retry न हो सकने वाले** errors (authentication, गलत input, policy violations) को किसी इंसान या code से ठीक करना पड़ता है।
+मुख्य अंतर: अपने आप retry सिर्फ़ वही करें जो बाद में सफल हो सकता है और जिसे दोहराना सुरक्षित है, जैसे Meta की अस्थायी दिक्कतें। Authentication, invalid input और policy violation जैसे errors को इंसान या program से ठीक करना पड़ता है।
 
 ## Basic Error Handling
 
 SDK calls को try/catch में रखें और error response को जाँचें:
 
 ```typescript
-import WhatsApp from 'meta-cloud-api';
+import WhatsApp, { WhatsAppNetworkError } from 'meta-cloud-api';
 
 const client = new WhatsApp({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
@@ -134,7 +138,7 @@ try {
 
 ## Exponential Backoff के साथ Retry
 
-Retry हो सकने वाले errors के लिए exponential backoff लगाएँ, ताकि API पर बोझ न पड़े:
+SDK rate limits पर पहले से retry करता है, इसलिए आपके अपने retry को सिर्फ़ Meta की अस्थायी दिक्कतें संभालनी हैं। `WhatsAppNetworkError` के बाद message अपने आप दोबारा न भेजें: हो सकता है connection टूटने से पहले Meta उसे स्वीकार कर चुका हो, और तब वह message पाने वाले को दो बार मिलेगा।
 
 ```typescript
 async function withRetry<T>(
@@ -149,12 +153,10 @@ async function withRetry<T>(
             return await fn();
         } catch (error: any) {
             lastError = error;
-            const code = error.error?.code;
+            const category = error.error && classifyError(error.error.code, error.statusCode);
 
-            // Do not retry non-retryable errors
-            if (code === 100 || code === 190 || code === 131047) {
-                throw error;
-            }
+            // Not after a network error: the message may have been sent
+            if (category !== 'server_error') throw error;
 
             if (attempt < maxRetries) {
                 const delay = initialDelay * Math.pow(2, attempt);
