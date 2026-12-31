@@ -478,7 +478,10 @@ export function createServer(): McpServer {
                 const found = (await storedTemplates(wa, name)).find((t) => (t.language as string) === language);
                 if (!found)
                     throw new Error(`The account has no template "${name}" in ${language}. See list_templates.`);
-                return found.components ?? [];
+                // Examples are never sent, and Meta signs the link to a sample file anew on every read.
+                return JSON.parse(
+                    JSON.stringify(found.components ?? [], (key, value) => (key === 'example' ? undefined : value)),
+                ) as object[];
             };
             const stored = await read();
             if (message.type === 'template') {
