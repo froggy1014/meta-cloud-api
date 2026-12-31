@@ -27,7 +27,7 @@ Meta का official Node.js SDK ([`WhatsApp/WhatsApp-Nodejs-SDK`](https://githu
 | `wa.messages.status({ status: 'read', message_id })` | `wa.messages.markAsRead({ messageId })` |
 | `wa.phoneNumbers.requestCode(...)` / `verifyCode(...)` | `wa.phoneNumbers.requestVerificationCode(...)` / `verifyCode(...)` |
 | `wa.twoStepVerification.setPin(123456)` | `wa.twoStepVerification.setTwoStepVerificationCode('123456')` |
-| `wa.webhooks.start(callback)` (built-in HTTP server) | Framework adapters: Express, Next.js, या किसी भी `fetch` जैसे runtime के लिए `WebhookProcessor` |
+| `wa.webhooks.start(callback)` (built-in HTTP server) | आपके अपने server पर `fetchWebhookHandler`, Express और दूसरे Node.js servers के लिए `toNodeHandler` के साथ |
 | Media, टेम्पलेट या Flows के कोई API नहीं | `wa.media`, `wa.templates`, `wa.flows` और 15+ और modules |
 
 ## 1. Install
@@ -273,19 +273,11 @@ wa.webhooks.start((statusCode, headers, body, resp, err) => {
 
 ```typescript
 import express from 'express';
-import { expressWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
 const app = express();
-// Keep the raw body: the signature is computed over the exact bytes Meta sent
-app.use(
-    express.json({
-        verify: (req, _res, buf) => {
-            (req as unknown as { rawBody: string }).rawBody = buf.toString();
-        },
-    }),
-);
 
-const webhook = expressWebhookHandler({
+const webhook = fetchWebhookHandler({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
@@ -301,8 +293,8 @@ webhook.processor.onStatus((_wa, { status }) => {
     console.log(`${status.id} is now ${status.status}`);
 });
 
-app.get('/webhook', webhook.GET);
-app.post('/webhook', webhook.POST);
+// Before express.json(): the signature covers the exact bytes Meta sent
+app.all('/webhook', toNodeHandler(webhook.webhook));
 app.listen(3000);
 ```
 
@@ -432,7 +424,7 @@ try {
 
 - **हर request और response के types।** Archived SDK request bodies को type करता था और एक untyped HTTP response लौटाता था। meta-cloud-api parsed, typed responses लौटाता है, हर webhook payload को type करता है, और `meta-cloud-api/types` व `meta-cloud-api/enums` entry points देता है।
 - **20+ API modules।** Media, टेम्पलेट, Flows, business profile, registration, WABA, QR codes, calling, groups, payments (India), marketing messages, block users, encryption और भी बहुत कुछ, मौजूदा Cloud API version के साथ कदम मिलाते हुए।
-- **Framework adapters।** `expressWebhookHandler`, `nextjsAppWebhookHandler` और `nextjsPagesWebhookHandler` single-process वाले built-in server की जगह लेते हैं, इसलिए webhooks उसी app के अंदर चलते हैं जिसे आप पहले से डिप्लॉय करते हैं।
+- **आपका अपना server।** `fetchWebhookHandler` single-process वाले built-in server की जगह लेता है, इसलिए webhooks उसी app के अंदर चलते हैं जिसे आप पहले से डिप्लॉय करते हैं, [वह चाहे जिस पर बना हो](/hi/guides/any-framework/)।
 - **Edge runtimes।** कोई runtime dependency नहीं और कोई static `node:*` import नहीं: वही package Node.js, Bun, Deno, Cloudflare Workers और Vercel Edge पर चलता है। देखें [Edge और दूसरे Runtimes](/hi/guides/runtimes/)।
 - **WhatsApp Flows, endpoint encryption समेत।** `wa.flows` से Flows बनाएँ और publish करें, और `processor.onFlow(...)` से Flow data endpoint चलाएँ; request decryption और response encryption आपके लिए handle होते हैं (सीधे ज़रूरत हो तो `decryptFlowRequestAsync` / `encryptFlowResponseAsync`)। देखें [Flows](/hi/api/flows/)।
 - **Throttling पर retries** `retry` option से, और status code जाँचने की जगह typed error classes।
@@ -449,7 +441,7 @@ try {
 - [ ] `messages.status({ status: 'read', ... })` की जगह `messages.markAsRead({ messageId })` लगाएँ।
 - [ ] Message IDs `responseBodyToJSON()` के बजाय लौटे हुए object से पढ़ें (`res.messages[0].id`)।
 - [ ] `statusCode()` वाली जाँच की जगह `WhatsAppApiError` पर `try/catch` लगाएँ।
-- [ ] `wa.webhooks.start()` की जगह अपने route पर mount किया हुआ adapter लगाएँ, और `LISTENER_PORT` / `WEBHOOK_ENDPOINT` वाली handling हटाएँ।
-- [ ] `appSecret` और `verifyWebhookSignature: true` set करें, और raw request body को handler के लिए उपलब्ध रखें।
+- [ ] `wa.webhooks.start()` की जगह अपने route पर mount किया हुआ `fetchWebhookHandler` लगाएँ, और `LISTENER_PORT` / `WEBHOOK_ENDPOINT` वाली handling हटाएँ।
+- [ ] `appSecret` और `verifyWebhookSignature: true` set करें, और handler को किसी भी body parser से पहले mount करें।
 - [ ] `phoneNumbers.requestCode` का नाम बदलकर `requestVerificationCode` करें, और `twoStepVerification.setPin(number)` का `setTwoStepVerificationCode(string)`।
 - [ ] Media, टेम्पलेट या Flows के लिए हाथ से लिखे वे Graph API calls हटा दें जो अब SDK cover करता है।

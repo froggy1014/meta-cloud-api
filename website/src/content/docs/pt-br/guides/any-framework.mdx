@@ -1,15 +1,16 @@
 ---
-title: Webhooks do WhatsApp em qualquer framework
-description: Conecte o meta-cloud-api a Bun, Deno, Cloudflare Workers, SvelteKit, Astro, React Router, Elysia, Nitro, AWS Lambda ou seu servidor com fetchWebhookHandler
+title: "Webhooks do WhatsApp: traga seu próprio servidor"
+description: Receba webhooks do WhatsApp no servidor que você já tem. Um handler para Express, NestJS, Fastify, Next.js, Hono, Bun, Deno, Cloudflare Workers e outros.
 sidebar:
-    label: Qualquer outro framework
+    label: Traga seu próprio servidor
+    order: 1
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
 O `fetchWebhookHandler` recebe um [`Request`](https://developer.mozilla.org/en-US/docs/Web/API/Request) padrão da web e retorna um `Response`. Hoje a maioria dos frameworks e runtimes trabalha com esses dois tipos, então conectar qualquer um deles leva uma ou duas linhas, sem pacote de adaptador.
 
-Next.js, Express, Hono, Fastify e NestJS têm seus próprios [adaptadores e guias](/pt-br/guides/nextjs-app/). Use esta página para todo o resto.
+Servidores Node.js, por outro lado, entregam `(req, res)`. O `toNodeHandler` transforma o mesmo handler em um desses.
 
 ## Crie o handler
 
@@ -43,8 +44,118 @@ whatsapp.processor.onText(async (wa, { message }) => {
 Os handlers não usam `this`, então você pode passá-los por aí sozinhos. A instância fica em cache por `phoneNumberId`: chamar `fetchWebhookHandler` de novo com as mesmas configurações retorna a mesma instância. Se você mudar um token ou um secret, recebe uma nova, então registre seus handlers nela também.
 
 <Aside type="caution" title="Repasse a requisição sem lê-la">
-A Meta assina os bytes exatos do corpo. Se um body parser ler a requisição primeiro, não sobra nada para o handler verificar. Desative o parser nessa rota, como faz o exemplo do Elysia.
+A Meta assina os bytes exatos do corpo. Se um body parser ler a requisição primeiro, não sobra nada para o handler verificar. Monte-o antes do parser ou desative o parser nessa rota.
 </Aside>
+
+## Servidores Node.js
+
+O `toNodeHandler` funciona com tudo o que é construído sobre o módulo `http` do Node. Ele mesmo lê o corpo bruto, então você não precisa guardar uma cópia para a verificação da assinatura.
+
+### Express
+
+```typescript
+import express from 'express';
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from './whatsapp';
+
+const app = express();
+
+// Before express.json()
+app.all('/webhook', toNodeHandler(whatsapp.webhook));
+app.post('/flow', toNodeHandler(whatsapp.flow));
+
+app.use(express.json());
+app.listen(3000);
+```
+
+Mais no [guia do Express](/pt-br/guides/express/).
+
+### NestJS
+
+No `main.ts`, na plataforma Express ou Fastify:
+
+```typescript
+const app = await NestFactory.create(AppModule);
+app.use('/webhook', toNodeHandler(whatsapp.webhook));
+await app.listen(3000);
+```
+
+Mais no [guia do NestJS](/pt-br/guides/nestjs/).
+
+### Fastify
+
+O Fastify faz o parse do corpo antes de a sua rota rodar, então desative isso só para o webhook. O [guia do Fastify](/pt-br/guides/fastify/) tem o exemplo completo.
+
+```typescript
+import Fastify from 'fastify';
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from './whatsapp';
+
+const app = Fastify();
+const webhook = toNodeHandler(whatsapp.webhook);
+
+app.register(async (scope) => {
+    scope.removeAllContentTypeParsers();
+    scope.addContentTypeParser('*', (_request, _payload, done) => done(null));
+    scope.all('/webhook', (request, reply) => {
+        reply.hijack();
+        return webhook(request.raw, reply.raw);
+    });
+});
+
+await app.listen({ port: 3000 });
+```
+
+### Next.js Pages Router
+
+```typescript
+// pages/api/webhook.ts
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from '@/lib/whatsapp';
+
+export const config = { api: { bodyParser: false } };
+export default toNodeHandler(whatsapp.webhook);
+```
+
+### Koa
+
+```typescript
+import Koa from 'koa';
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from './whatsapp';
+
+const app = new Koa();
+const webhook = toNodeHandler(whatsapp.webhook);
+
+// Before the body parser
+app.use(async (ctx, next) => {
+    if (ctx.path !== '/webhook') return next();
+    ctx.respond = false;
+    await webhook(ctx.req, ctx.res);
+});
+
+app.listen(3000);
+```
+
+### Sem framework
+
+```typescript
+import { createServer } from 'node:http';
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from './whatsapp';
+
+createServer(toNodeHandler(whatsapp.webhook)).listen(3000);
+```
+
+### Quando um parser precisa rodar antes
+
+Nesse caso, o `toNodeHandler` usa `req.rawBody`, se algo o tiver colocado ali, ou `req.body`, se ele ainda for uma string ou um `Buffer`. No Express:
+
+```typescript
+app.use(express.json({ verify: (req, _res, rawBody) => Object.assign(req, { rawBody }) }));
+```
+
+Aí vale o limite de tamanho do próprio parser. Se sobrar apenas um corpo já parseado, o `toNodeHandler` registra um aviso, e `verifyWebhookSignature: true` responde `401`.
 
 ## Runtimes
 
@@ -106,17 +217,6 @@ export default {
 };
 ```
 
-### Node.js sem framework
-
-O [`@hono/node-server`](https://github.com/honojs/node-server) transforma a requisição do Node em um `Request` da web. Ele funciona sozinho, sem o Hono:
-
-```typescript
-import { serve } from '@hono/node-server';
-import { whatsapp } from './whatsapp';
-
-serve({ fetch: whatsapp.webhook, port: 3000 });
-```
-
 ### AWS Lambda
 
 Para uma function URL ou uma HTTP API. O Lambda entrega um evento em vez de um `Request`, então monte um a partir dele:
@@ -146,12 +246,37 @@ O mesmo formato funciona com qualquer servidor que não use os tipos da web: mon
 
 ## Frameworks
 
+### Next.js App Router
+
+```typescript
+// app/api/webhook/route.ts
+import { whatsapp } from '@/lib/whatsapp';
+
+export const { GET, POST } = whatsapp;
+```
+
+Para um Flow, no próprio arquivo de rota: `export const POST = whatsapp.flow`. Mais no [guia do Next.js](/pt-br/guides/nextjs-app/).
+
+### Hono
+
+```typescript
+import { Hono } from 'hono';
+import { whatsapp } from './whatsapp';
+
+const app = new Hono();
+app.all('/webhook', (c) => whatsapp.webhook(c.req.raw));
+
+export default app;
+```
+
+Mais no [guia do Hono](/pt-br/guides/hono/), incluindo os secrets no Cloudflare Workers.
+
 ### SvelteKit
 
 ```typescript
 // src/routes/webhook/+server.ts
 import type { RequestHandler } from './$types';
-import { whatsapp } from '$lib/server/whatsapp';
+import { whatsapp } from '../../lib/server/whatsapp';
 
 export const GET: RequestHandler = ({ request }) => whatsapp.webhook(request);
 export const POST: RequestHandler = ({ request }) => whatsapp.webhook(request);
@@ -205,6 +330,20 @@ import { whatsapp } from './whatsapp';
 
 new Elysia().all('/webhook', ({ request }) => whatsapp.webhook(request), { parse: 'none' }).listen(3000);
 ```
+
+## Vindo dos handlers por framework
+
+As versões anteriores tinham um handler por framework. Eles continuam funcionando e aceitam a mesma configuração, mas estão descontinuados e podem ser removidos na próxima versão major. Seu código `processor.on*` fica como está; só a rota muda:
+
+| Antes | Agora |
+| --- | --- |
+| `nextjsAppWebhookHandler` | `fetchWebhookHandler` e `export const { GET, POST } = whatsapp`. Em uma rota de Flow, `whatsapp.flow` é o próprio handler de `POST` |
+| `honoWebhookHandler` | `fetchWebhookHandler` e `(c) => whatsapp.webhook(c.req.raw)` |
+| `expressWebhookHandler` | `fetchWebhookHandler` e `toNodeHandler(whatsapp.webhook)` antes de `express.json()` |
+| `nextjsPagesWebhookHandler` | `fetchWebhookHandler` e `export default toNodeHandler(whatsapp.webhook)`. A rota também precisa exportar [`config` com `bodyParser: false`](#nextjs-pages-router) |
+| `fastifyWebhookHandler` | `fetchWebhookHandler` e `toNodeHandler(whatsapp.webhook)` em um escopo [sem body parsers](#fastify). Os hooks `onSend` não rodam ali |
+
+A rota de webhook não passa mais pelo body parser do seu framework, então os limites e a descompressão dele não se aplicam. O `toNodeHandler` aceita até 5 MB e não descompacta corpos comprimidos.
 
 ## Teste a conexão
 

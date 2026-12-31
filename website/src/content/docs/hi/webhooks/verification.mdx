@@ -55,31 +55,28 @@ sequenceDiagram
 
 ## Implementation
 
-`WebhookProcessor` verification अपने-आप संभालता है। सभी framework adapters (Express, Next.js, Hono, Fastify) में verification support शामिल है।
+`fetchWebhookHandler` आपकी जगह verification request का जवाब देता है, [किसी भी server](/hi/guides/any-framework/) पर।
 
-### Framework Adapters का इस्तेमाल
+### आपके Server पर
 
 <Tabs>
 <TabItem label="Express">
 
 ```typescript
 import express from 'express';
-import { expressWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
 const app = express();
 
-const whatsapp = expressWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
 });
 
-// GET request automatically handled
-app.get('/webhook', whatsapp.GET);
-
-// POST requests for actual webhooks
-app.post('/webhook', express.json(), whatsapp.POST);
+// Handles both GET (verification) and POST (webhooks). Mount it before express.json().
+app.all('/webhook', toNodeHandler(whatsapp.webhook));
 
 app.listen(3000);
 ```
@@ -89,9 +86,9 @@ app.listen(3000);
 
 ```typescript
 // app/api/webhook/route.ts
-import { nextjsAppWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 
-const whatsapp = nextjsAppWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -99,7 +96,7 @@ const whatsapp = nextjsAppWebhookHandler({
 });
 
 // Export GET and POST handlers
-export const { GET, POST } = whatsapp.webhook;
+export const { GET, POST } = whatsapp;
 ```
 
 </TabItem>
@@ -107,7 +104,7 @@ export const { GET, POST } = whatsapp.webhook;
 
 ```typescript
 // pages/api/webhook.ts
-import { nextjsPagesWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
 export const config = {
     api: {
@@ -115,7 +112,7 @@ export const config = {
     },
 };
 
-const whatsapp = nextjsPagesWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -123,7 +120,7 @@ const whatsapp = nextjsPagesWebhookHandler({
 });
 
 // Handles both GET (verification) and POST (webhooks)
-export default whatsapp.webhook;
+export default toNodeHandler(whatsapp.webhook);
 ```
 
 </TabItem>
@@ -131,17 +128,16 @@ export default whatsapp.webhook;
 
 ```typescript
 import { Hono } from 'hono';
-import { honoWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 
-const whatsapp = honoWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
 });
 
 const app = new Hono();
-app.get('/webhook', whatsapp.GET);
-app.post('/webhook', whatsapp.POST);
+app.all('/webhook', (c) => whatsapp.webhook(c.req.raw));
 ```
 
 </TabItem>
@@ -149,17 +145,26 @@ app.post('/webhook', whatsapp.POST);
 
 ```typescript
 import Fastify from 'fastify';
-import { fastifyWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
-const whatsapp = fastifyWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
 });
 
+const webhook = toNodeHandler(whatsapp.webhook);
 const app = Fastify();
-app.get('/webhook', whatsapp.GET);
-app.post('/webhook', whatsapp.POST);
+
+app.register(async (scope) => {
+    // Leave the body unread for the signature check
+    scope.removeAllContentTypeParsers();
+    scope.addContentTypeParser('*', (_request, _payload, done) => done(null));
+    scope.all('/webhook', (request, reply) => {
+        reply.hijack();
+        return webhook(request.raw, reply.raw);
+    });
+});
 ```
 
 </TabItem>
@@ -167,7 +172,7 @@ app.post('/webhook', whatsapp.POST);
 
 ### Manual Implementation
 
-अगर आप custom adapter बना रहे हैं, तो `WebhookProcessor` को सीधे इस्तेमाल करें:
+request handling खुद control करने के लिए `WebhookProcessor` को सीधे इस्तेमाल करें:
 
 ```typescript
 import { WebhookProcessor } from 'meta-cloud-api';
@@ -302,10 +307,10 @@ WEBHOOK_VERIFICATION_TOKEN=my-secret-token-123
 app.get('/webhook', whatsapp.GET);
 
 // Next.js App Router: app/api/webhook/route.ts
-export const { GET, POST } = whatsapp.webhook;
+export const { GET, POST } = whatsapp;
 
 // Next.js Pages Router: pages/api/webhook.ts
-export default whatsapp.webhook;
+export default toNodeHandler(whatsapp.webhook);
 ```
 
 ## Security से जुड़ी बातें
@@ -342,7 +347,7 @@ verify token सिर्फ़ एक बार होने वाले GET h
 इसे दो config fields से चालू करें:
 
 ```typescript
-const Whatsapp = nextjsAppWebhookHandler({
+const Whatsapp = fetchWebhookHandler({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
@@ -361,17 +366,11 @@ const Whatsapp = nextjsAppWebhookHandler({
 
 यह डिफ़ॉल्ट रूप से बंद रहता है, ताकि मौजूदा ऐप्स चलते रहें। production में इसे चालू करें।
 
-<Aside type="caution" title="Express: raw body को बचाकर रखें">
-signature ठीक उन्हीं bytes पर होता है जो Meta ने भेजे। `express.json()` उन्हें parse करके फेंक देता है, और दोबारा serialize किया गया JSON मेल नहीं खाएगा। raw body को बचाकर रखें:
-
-```typescript
-app.use(express.json({ verify: (req, _res, buf) => { (req as any).rawBody = buf.toString(); } }));
-```
-
-Fastify पर, JSON content-type parser में या `fastify-raw-body` से `request.rawBody` सेट करें ([Fastify गाइड](/hi/guides/fastify/) देखें)। Next.js और Hono adapters raw body खुद पढ़ते हैं और उन्हें कुछ अतिरिक्त नहीं चाहिए।
+<Aside type="caution" title="इसे body parser से पहले mount करें">
+signature ठीक उन्हीं bytes पर होता है जो Meta ने भेजे। `express.json()` जैसा parser उन्हें फेंक देता है, और दोबारा serialize किया गया JSON मेल नहीं खाएगा। पहले mount होने पर `toNodeHandler` raw body खुद पढ़ता है। अगर किसी parser को उससे पहले चलना ही हो, तो [raw body को बचाकर रखें](/hi/guides/any-framework/#जब-parser-को-पहले-चलना-ही-हो)।
 </Aside>
 
-signatures खुद जाँचने के लिए, जैसे किसी custom adapter में, export किया गया helper इस्तेमाल करें:
+signatures खुद जाँचने के लिए, जैसे अपने किसी handler में, export किया गया helper इस्तेमाल करें:
 
 ```typescript
 import { verifyWebhookSignature } from 'meta-cloud-api';

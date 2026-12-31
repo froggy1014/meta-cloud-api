@@ -1,92 +1,85 @@
 ---
 title: Webhooks de WhatsApp con NestJS
-description: Recibe y responde webhooks de WhatsApp Cloud API en NestJS con el adaptador de Express o Fastify, incluida la verificación de firma.
+description: Recibe y responde webhooks de WhatsApp Cloud API en NestJS sobre Express o Fastify, incluida la verificación de firma.
 sidebar:
     label: Guía de integración con NestJS
 ---
 
-NestJS corre sobre Express de forma predeterminada, así que `expressWebhookHandler` funciona tal cual: llama a sus handlers desde un controlador y deja que escriban la respuesta. Con `@nestjs/platform-fastify`, usa `fastifyWebhookHandler` de la misma manera.
+Monta el handler de webhook en `main.ts` con `toNodeHandler`. La misma línea funciona en la plataforma Express predeterminada de Nest y en `@nestjs/platform-fastify`, y no necesita la opción `rawBody`.
 
-## Conserva el cuerpo sin procesar
-
-La verificación de firma (`verifyWebhookSignature: true`) necesita los bytes exactos que envió Meta. Nest los guarda como `req.rawBody` cuando la app se crea con `rawBody: true`:
+## Crea el handler
 
 ```typescript
-// main.ts
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
+// whatsapp.ts
+import { fetchWebhookHandler } from 'meta-cloud-api';
 
-const app = await NestFactory.create(AppModule, { rawBody: true });
-await app.listen(3000);
-```
-
-## Controlador (plataforma Express)
-
-```typescript
-// whatsapp.controller.ts
-import { Controller, Get, Post, Req, Res } from '@nestjs/common';
-import type { RawBodyRequest } from '@nestjs/common';
-import type { Request, Response } from 'express';
-import { expressWebhookHandler } from 'meta-cloud-api';
-
-// Cached per phoneNumberId, so Nest re-instantiating the controller is safe.
-const wa = expressWebhookHandler({
+export const whatsapp = fetchWebhookHandler({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
     appSecret: process.env.M4D_APP_SECRET!,
     verifyWebhookSignature: true,
 });
+```
 
-wa.processor.onText(async (whatsapp, { message }) => {
-    await whatsapp.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
-});
+## Móntalo
 
-// Forward unexpected errors to a 500 response.
-const onError = (res: Response) => (error?: unknown) => {
-    if (error && !res.headersSent) res.status(500).json({ error: 'Internal Server Error' });
-};
+```typescript
+// main.ts
+import { NestFactory } from '@nestjs/core';
+import { toNodeHandler } from 'meta-cloud-api';
+import { AppModule } from './app.module';
+import { whatsapp } from './whatsapp';
 
-@Controller('webhook')
-export class WhatsAppController {
-    @Get()
-    verify(@Req() req: Request, @Res() res: Response) {
-        return wa.GET(req, res, onError(res));
-    }
+async function bootstrap() {
+    const app = await NestFactory.create(AppModule);
+    app.use('/webhook', toNodeHandler(whatsapp.webhook)); // Verification (GET) and events (POST)
+    app.use('/flow', toNodeHandler(whatsapp.flow)); // Only needed for WhatsApp Flows
+    await app.listen(3000);
+}
+bootstrap();
+```
 
-    @Post()
-    receive(@Req() req: RawBodyRequest<Request>, @Res() res: Response) {
-        return wa.POST(req, res, onError(res));
+Nest agrega sus body parsers cuando la app arranca, después de estas dos líneas, así que el handler lee los bytes exactos que firmó Meta. Un prefijo global no se aplica a `app.use`: escribe la ruta completa.
+
+## Maneja los mensajes en un servicio
+
+Registra tus handlers en un provider, donde Nest puede inyectar lo que necesiten:
+
+```typescript
+// whatsapp.service.ts
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { whatsapp } from './whatsapp';
+
+@Injectable()
+export class WhatsAppService implements OnModuleInit {
+    onModuleInit() {
+        whatsapp.processor.onText(async (wa, { message }) => {
+            await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
+        });
     }
 }
 ```
 
-`@Res()` pone a Nest en modo específico de la librería: el handler envía la respuesta por sí mismo, así que no devuelvas ningún valor desde la ruta.
+Los guards, interceptors y pipes no se ejecutan en esta ruta. La verificación de firma es lo que la protege.
 
 ## Plataforma Fastify
 
-Con `NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { rawBody: true })`, usa `fastifyWebhookHandler` y pasa la solicitud y la respuesta de Fastify:
+Solo cambia la forma de crear la app:
 
 ```typescript
-import { Controller, Get, Post, Req, Res } from '@nestjs/common';
-import type { RawBodyRequest } from '@nestjs/common';
-import type { FastifyReply, FastifyRequest } from 'fastify';
-import { fastifyWebhookHandler } from 'meta-cloud-api';
+import { NestFactory } from '@nestjs/core';
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { toNodeHandler } from 'meta-cloud-api';
+import { AppModule } from './app.module';
+import { whatsapp } from './whatsapp';
 
-const wa = fastifyWebhookHandler(whatsappConfig); // same config as above
-
-@Controller('webhook')
-export class WhatsAppController {
-    @Get()
-    verify(@Req() req: FastifyRequest, @Res() reply: FastifyReply) {
-        return wa.GET(req, reply);
-    }
-
-    @Post()
-    receive(@Req() req: RawBodyRequest<FastifyRequest>, @Res() reply: FastifyReply) {
-        return wa.POST(req, reply);
-    }
+async function bootstrap() {
+    const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
+    app.use('/webhook', toNodeHandler(whatsapp.webhook));
+    await app.listen(3000);
 }
+bootstrap();
 ```
 
-Consulta la [guía de Express](/es/guides/express/) y la [guía de Fastify](/es/guides/fastify/) para la referencia de los handlers.
+Los controladores que llaman a `expressWebhookHandler` o `fastifyWebhookHandler` siguen funcionando. Consulta [cómo migrar](/es/guides/any-framework/#si-vienes-de-los-handlers-por-framework).

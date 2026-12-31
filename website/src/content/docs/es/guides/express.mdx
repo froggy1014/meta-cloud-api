@@ -79,6 +79,7 @@ CLOUD_API_ACCESS_TOKEN=your_access_token_here
 WA_PHONE_NUMBER_ID=your_phone_number_id
 WA_BUSINESS_ACCOUNT_ID=your_business_account_id
 WHATSAPP_WEBHOOK_VERIFICATION_TOKEN=your_verification_token
+M4D_APP_SECRET=your_app_secret
 
 # Server Configuration
 PORT=3000
@@ -100,6 +101,7 @@ CLOUD_API_ACCESS_TOKEN=
 WA_PHONE_NUMBER_ID=
 WA_BUSINESS_ACCOUNT_ID=
 WHATSAPP_WEBHOOK_VERIFICATION_TOKEN=
+M4D_APP_SECRET=
 PORT=3000
 NODE_ENV=development
 DATABASE_URL=
@@ -304,7 +306,7 @@ export default router;
 
 ```typescript
 import { Router } from 'express';
-import { expressWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
 // Import message handlers
 import {
@@ -325,10 +327,13 @@ const whatsappConfig = {
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
     webhookVerificationToken: process.env.WHATSAPP_WEBHOOK_VERIFICATION_TOKEN!,
+    // Reject deliveries that Meta did not sign
+    appSecret: process.env.M4D_APP_SECRET!,
+    verifyWebhookSignature: true,
 };
 
 // Create webhook handler
-const Whatsapp = expressWebhookHandler(whatsappConfig);
+const Whatsapp = fetchWebhookHandler(whatsappConfig);
 
 // Register message handlers
 Whatsapp.processor.onText(handleTextMessage);
@@ -339,11 +344,8 @@ Whatsapp.processor.onDocument(handleDocumentMessage);
 // Register webhook field handlers
 Whatsapp.processor.onFlows(handleFlowsWebhook);
 
-// Webhook routes
-const { GET, POST } = Whatsapp;
-
-router.get('/', GET);
-router.post('/', POST);
+// Verification (GET) and events (POST)
+router.all('/', toNodeHandler(Whatsapp.webhook));
 
 export default router;
 ```
@@ -544,7 +546,7 @@ export { handleDocumentMessage } from './document';
 
 ### NestJS
 
-NestJS usa Express de forma predeterminada, así que `expressWebhookHandler` funciona dentro de un controlador de Nest: inyecta la solicitud y la respuesta con `@Req()` y `@Res()` y llama a `GET`/`POST`. Crea la app con `NestFactory.create(AppModule, { rawBody: true })` para que `req.rawBody` esté disponible al verificar la firma. Consulta la [guía de NestJS](/es/guides/nestjs/) para ver el código del controlador.
+NestJS usa Express de forma predeterminada, y `toNodeHandler` se monta ahí con una línea en `main.ts`. Consulta la [guía de NestJS](/es/guides/nestjs/).
 
 ## Patrones de middleware
 
@@ -743,9 +745,13 @@ import { authenticateApiKey, rateLimiter } from './middleware/auth';
 
 const app = express();
 
-// Middleware
-app.use(express.json());
 app.use(requestLogger);
+
+// Webhook routes (no authentication for Meta verification).
+// Before express.json(): Meta signs the exact bytes of the body.
+app.use('/webhook', webhookRoutes);
+
+app.use(express.json());
 
 // Health check endpoint
 app.get('/', (req, res) => {
@@ -755,9 +761,6 @@ app.get('/', (req, res) => {
         version: '1.0.0',
     });
 });
-
-// Webhook routes (no authentication for Meta verification)
-app.use('/webhook', webhookRoutes);
 
 // API routes (protected with API key and rate limiting)
 app.use('/api', authenticateApiKey, rateLimiter(), apiRoutes);

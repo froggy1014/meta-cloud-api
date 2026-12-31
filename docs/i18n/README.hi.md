@@ -88,7 +88,7 @@ await wa.messages.image({ to: '1234567890', body: { link: 'https://example.com/i
 | Maintenance | Active (OpenAPI v23 के साथ चलता है) | **2023 से archived** | अलग-अलग |
 | TypeScript | Strict, पूरे request/response types | आंशिक | अलग-अलग |
 | API coverage | 22 modules (Messages, Flows, Calling, Payments, और भी) | मुख्यतः messaging | Personal account वाले features |
-| Webhook adapters | Built-in Express.js, Next.js, Hono, Fastify (NestJS, Express के ज़रिए), और web `Request` वाले किसी भी framework के लिए `fetchWebhookHandler` | Manual | Custom event system |
+| Webhooks | किसी भी server के लिए एक handler: web `Request` या Node का `(req, res)` | Manual | Custom event system |
 
 अगर आप official Cloud API पर बना रहे हैं और किसी ऐसे SDK पर दाँव नहीं लगाना चाहते जिसे कोई maintain नहीं करता, तो Meta अपना archived SDK जारी रखता तो वह ऐसा ही दिखता।
 
@@ -106,7 +106,7 @@ await wa.messages.image({ to: '1234567890', body: { link: 'https://example.com/i
 | Thread control, contact book | हाँ | नहीं | नहीं | नहीं |
 | Webhook में डुप्लिकेट हटाना | हाँ | नहीं | नहीं | नहीं |
 | Hosted inbox और phone numbers | नहीं | नहीं | Kapso account के साथ | नहीं |
-| Framework और runtime adapters | 4, साथ में `Request` लेने वाला कोई भी | खुद बनाएँ | खुद बनाएँ | 11 targets |
+| Webhook server support | web `Request` या Node का `(req, res)` लेने वाला कोई भी | adapter खुद बनाएँ | adapter खुद बनाएँ | 11 targets |
 | Runtime dependencies | कोई नहीं | ky, openapi-fetch | zod | कोई नहीं |
 | न्यूनतम Node.js | 20.12 | 22 | 20.19 | 22.13 |
 
@@ -145,14 +145,12 @@ wa.solutions             // Multi-Partner Solutions management
 
 ```typescript
 import express from 'express';
-import { expressWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
 const app = express();
-// Keep the raw body: signatures are computed over the exact bytes Meta sent
-app.use(express.json({ verify: (req, _res, buf) => { (req as any).rawBody = buf.toString(); } }));
 
 // Handler is automatically cached per phoneNumberId — safe against HMR re-evaluation
-const Whatsapp = expressWebhookHandler({
+const Whatsapp = fetchWebhookHandler({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN,
@@ -178,22 +176,23 @@ Whatsapp.processor.onMessageTemplateStatusUpdate((wa, { value }) => {
     console.log(`Template "${value.message_template_name}" is now ${value.event}`);
 });
 
-// Mount on Express
-app.get('/webhook', Whatsapp.GET);
-app.post('/webhook', Whatsapp.POST);
+// Mount before express.json(): the signature covers the exact bytes Meta sent
+app.all('/webhook', toNodeHandler(Whatsapp.webhook));
 ```
 
-दूसरे frameworks भी यही handler object इस्तेमाल करते हैं (`GET`, `POST`, `webhook`, `flow`, `processor`, `destroy`):
+अपना server खुद लाएँ। handler एक web `Request` लेता है और `Response` लौटाता है; `toNodeHandler` इसे Node का `(req, res)` बना देता है:
 
-| Framework | Adapter | Guide |
+| Server | Mount | Guide |
 |---|---|---|
-| Express.js | `expressWebhookHandler` | [Express](https://meta-cloud-api.site/hi/guides/express/) |
-| Next.js App Router | `nextjsAppWebhookHandler` | [Next.js App Router](https://meta-cloud-api.site/hi/guides/nextjs-app/) |
-| Next.js Pages Router | `nextjsPagesWebhookHandler` | [Next.js Pages Router](https://meta-cloud-api.site/hi/guides/nextjs-pages/) |
-| Hono (Node.js, Bun, Deno, Workers, Edge) | `honoWebhookHandler` | [Hono](https://meta-cloud-api.site/hi/guides/hono/) |
-| Fastify | `fastifyWebhookHandler` | [Fastify](https://meta-cloud-api.site/hi/guides/fastify/) |
-| Bun, Deno, Cloudflare Workers, SvelteKit, Astro, React Router, Nitro, Elysia, AWS Lambda | `fetchWebhookHandler` | [कोई भी दूसरा framework](https://meta-cloud-api.site/hi/guides/any-framework/) |
-| NestJS | `expressWebhookHandler` या `fastifyWebhookHandler` | [NestJS](https://meta-cloud-api.site/hi/guides/nestjs/) |
+| Next.js App Router | `export const { GET, POST } = whatsapp` | [Next.js App Router](https://meta-cloud-api.site/hi/guides/nextjs-app/) |
+| Next.js Pages Router | `export default toNodeHandler(whatsapp.webhook)` | [Next.js Pages Router](https://meta-cloud-api.site/hi/guides/nextjs-pages/) |
+| Express | `app.all('/webhook', toNodeHandler(whatsapp.webhook))` | [Express](https://meta-cloud-api.site/hi/guides/express/) |
+| NestJS | `app.use('/webhook', toNodeHandler(whatsapp.webhook))` | [NestJS](https://meta-cloud-api.site/hi/guides/nestjs/) |
+| Fastify | `request.raw` और `reply.raw` पर `toNodeHandler(whatsapp.webhook)` | [Fastify](https://meta-cloud-api.site/hi/guides/fastify/) |
+| Hono | `app.all('/webhook', (c) => whatsapp.webhook(c.req.raw))` | [Hono](https://meta-cloud-api.site/hi/guides/hono/) |
+| Bun, Deno, Cloudflare Workers, SvelteKit, Astro, React Router, Nitro, Elysia, Koa, AWS Lambda, `node:http` | एक-दो लाइन | [अपना server खुद लाएँ](https://meta-cloud-api.site/hi/guides/any-framework/) |
+
+`expressWebhookHandler` और पिछले versions के बाकी per-framework handlers अब भी काम करते हैं। इनकी जगह इस handler को अपनाने के लिए इन्हें deprecated कर दिया गया है।
 
 सभी 30+ webhook field types supported हैं — messages, statuses, templates, flows, groups, calls, और भी बहुत कुछ। Handlers की पूरी list के लिए [Webhooks documentation](https://meta-cloud-api.site/) देखें।
 

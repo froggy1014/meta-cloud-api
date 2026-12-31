@@ -1,15 +1,16 @@
 ---
-title: Webhook WhatsApp di Framework Apa Pun
-description: Pasang meta-cloud-api di Bun, Deno, Cloudflare Workers, SvelteKit, Astro, React Router, Elysia, Nitro, AWS Lambda, atau server Anda dengan fetchWebhookHandler
+title: "Webhook WhatsApp: Gunakan Server Anda Sendiri"
+description: Terima webhook WhatsApp di server yang sudah Anda punya. Satu handler untuk Express, NestJS, Fastify, Next.js, Hono, Bun, Deno, Cloudflare Workers, dan lainnya.
 sidebar:
-    label: Framework Lainnya
+    label: Gunakan Server Sendiri
+    order: 1
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
 `fetchWebhookHandler` menerima [`Request`](https://developer.mozilla.org/en-US/docs/Web/API/Request) web dan mengembalikan `Response`. Sebagian besar framework dan runtime saat ini memahami kedua tipe tersebut, jadi menghubungkannya cukup satu atau dua baris tanpa paket adapter.
 
-Next.js, Express, Hono, Fastify, dan NestJS punya [adapter dan panduan](/id/guides/nextjs-app/) sendiri. Gunakan halaman ini untuk yang lainnya.
+Sebagai gantinya, server Node.js memberi Anda `(req, res)`. `toNodeHandler` mengubah handler yang sama menjadi bentuk tersebut.
 
 ## Buat handler
 
@@ -43,8 +44,118 @@ whatsapp.processor.onText(async (wa, { message }) => {
 Handler tidak memakai `this`, jadi Anda bisa meneruskannya secara terpisah. Instance di-cache per `phoneNumberId`: memanggil `fetchWebhookHandler` lagi dengan pengaturan yang sama akan mengembalikan instance yang sama. Jika token atau secret diubah, Anda mendapat instance baru, jadi daftarkan juga handler Anda di instance tersebut.
 
 <Aside type="caution" title="Teruskan request tanpa dibaca">
-Meta menandatangani byte body persis apa adanya. Jika body parser membaca request lebih dulu, handler tidak punya lagi yang bisa diperiksa. Matikan parser untuk route ini, seperti pada contoh Elysia.
+Meta menandatangani byte body persis apa adanya. Jika body parser membaca request lebih dulu, handler tidak punya lagi yang bisa diperiksa. Pasang handler sebelum parser, atau matikan parser untuk route ini.
 </Aside>
+
+## Server Node.js
+
+`toNodeHandler` bekerja dengan semua yang dibangun di atas modul `http` milik Node. Ia membaca raw body sendiri, jadi Anda tidak perlu menyimpan salinannya untuk pemeriksaan tanda tangan.
+
+### Express
+
+```typescript
+import express from 'express';
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from './whatsapp';
+
+const app = express();
+
+// Before express.json()
+app.all('/webhook', toNodeHandler(whatsapp.webhook));
+app.post('/flow', toNodeHandler(whatsapp.flow));
+
+app.use(express.json());
+app.listen(3000);
+```
+
+Selengkapnya di [panduan Express](/id/guides/express/).
+
+### NestJS
+
+Di `main.ts`, pada platform Express atau Fastify:
+
+```typescript
+const app = await NestFactory.create(AppModule);
+app.use('/webhook', toNodeHandler(whatsapp.webhook));
+await app.listen(3000);
+```
+
+Selengkapnya di [panduan NestJS](/id/guides/nestjs/).
+
+### Fastify
+
+Fastify mem-parsing body sebelum route Anda berjalan, jadi matikan itu khusus untuk webhook. [Panduan Fastify](/id/guides/fastify/) berisi contoh lengkapnya.
+
+```typescript
+import Fastify from 'fastify';
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from './whatsapp';
+
+const app = Fastify();
+const webhook = toNodeHandler(whatsapp.webhook);
+
+app.register(async (scope) => {
+    scope.removeAllContentTypeParsers();
+    scope.addContentTypeParser('*', (_request, _payload, done) => done(null));
+    scope.all('/webhook', (request, reply) => {
+        reply.hijack();
+        return webhook(request.raw, reply.raw);
+    });
+});
+
+await app.listen({ port: 3000 });
+```
+
+### Next.js Pages Router
+
+```typescript
+// pages/api/webhook.ts
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from '@/lib/whatsapp';
+
+export const config = { api: { bodyParser: false } };
+export default toNodeHandler(whatsapp.webhook);
+```
+
+### Koa
+
+```typescript
+import Koa from 'koa';
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from './whatsapp';
+
+const app = new Koa();
+const webhook = toNodeHandler(whatsapp.webhook);
+
+// Before the body parser
+app.use(async (ctx, next) => {
+    if (ctx.path !== '/webhook') return next();
+    ctx.respond = false;
+    await webhook(ctx.req, ctx.res);
+});
+
+app.listen(3000);
+```
+
+### Tanpa framework
+
+```typescript
+import { createServer } from 'node:http';
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from './whatsapp';
+
+createServer(toNodeHandler(whatsapp.webhook)).listen(3000);
+```
+
+### Jika parser harus berjalan lebih dulu
+
+Dalam kasus ini `toNodeHandler` memakai `req.rawBody` jika ada yang mengisinya, atau `req.body` jika isinya masih berupa string atau `Buffer`. Di Express:
+
+```typescript
+app.use(express.json({ verify: (req, _res, rawBody) => Object.assign(req, { rawBody }) }));
+```
+
+Yang berlaku kemudian adalah batas ukuran milik parser. Jika yang tersisa hanya body hasil parsing, `toNodeHandler` mencatat peringatan, dan `verifyWebhookSignature: true` menjawab `401`.
 
 ## Runtime
 
@@ -106,17 +217,6 @@ export default {
 };
 ```
 
-### Node.js tanpa framework
-
-[`@hono/node-server`](https://github.com/honojs/node-server) mengubah request Node menjadi `Request` web. Paket ini bisa dipakai sendiri, tanpa Hono:
-
-```typescript
-import { serve } from '@hono/node-server';
-import { whatsapp } from './whatsapp';
-
-serve({ fetch: whatsapp.webhook, port: 3000 });
-```
-
 ### AWS Lambda
 
 Untuk function URL atau HTTP API. Lambda memberi Anda event, bukan `Request`, jadi buat sendiri dari event tersebut:
@@ -146,12 +246,37 @@ Pola yang sama berlaku untuk server apa pun yang tidak memakai tipe web: buat `R
 
 ## Framework
 
+### Next.js App Router
+
+```typescript
+// app/api/webhook/route.ts
+import { whatsapp } from '@/lib/whatsapp';
+
+export const { GET, POST } = whatsapp;
+```
+
+Untuk Flow, di file route tersendiri: `export const POST = whatsapp.flow`. Selengkapnya di [panduan Next.js](/id/guides/nextjs-app/).
+
+### Hono
+
+```typescript
+import { Hono } from 'hono';
+import { whatsapp } from './whatsapp';
+
+const app = new Hono();
+app.all('/webhook', (c) => whatsapp.webhook(c.req.raw));
+
+export default app;
+```
+
+Selengkapnya di [panduan Hono](/id/guides/hono/), termasuk secret di Cloudflare Workers.
+
 ### SvelteKit
 
 ```typescript
 // src/routes/webhook/+server.ts
 import type { RequestHandler } from './$types';
-import { whatsapp } from '$lib/server/whatsapp';
+import { whatsapp } from '../../lib/server/whatsapp';
 
 export const GET: RequestHandler = ({ request }) => whatsapp.webhook(request);
 export const POST: RequestHandler = ({ request }) => whatsapp.webhook(request);
@@ -206,6 +331,20 @@ import { whatsapp } from './whatsapp';
 new Elysia().all('/webhook', ({ request }) => whatsapp.webhook(request), { parse: 'none' }).listen(3000);
 ```
 
+## Pindah dari handler per framework
+
+Versi sebelumnya punya satu handler untuk tiap framework. Handler tersebut masih berfungsi dan menerima config yang sama, tetapi sudah deprecated dan bisa dihapus di versi mayor berikutnya. Kode `processor.on*` Anda tetap seperti semula; hanya route-nya yang berubah:
+
+| Sebelumnya | Sekarang |
+| --- | --- |
+| `nextjsAppWebhookHandler` | `fetchWebhookHandler`, dan `export const { GET, POST } = whatsapp`. Di route Flow, `whatsapp.flow` sendiri adalah handler `POST` |
+| `honoWebhookHandler` | `fetchWebhookHandler`, dan `(c) => whatsapp.webhook(c.req.raw)` |
+| `expressWebhookHandler` | `fetchWebhookHandler`, dan `toNodeHandler(whatsapp.webhook)` sebelum `express.json()` |
+| `nextjsPagesWebhookHandler` | `fetchWebhookHandler`, dan `export default toNodeHandler(whatsapp.webhook)`. Route juga harus mengekspor [`config` dengan `bodyParser: false`](#nextjs-pages-router) |
+| `fastifyWebhookHandler` | `fetchWebhookHandler`, dan `toNodeHandler(whatsapp.webhook)` dalam scope [tanpa body parser](#fastify). Hook `onSend` tidak berjalan di sana |
+
+Route webhook tidak lagi melewati body parser framework Anda, jadi batas ukuran dan dekompresinya tidak berlaku. `toNodeHandler` menerima hingga 5 MB dan tidak mengekstrak body yang terkompresi.
+
 ## Periksa koneksi
 
 Jalankan server Anda dan tanyakan apa yang akan ditanyakan Meta. Hasilnya harus `it-works`:
@@ -214,4 +353,4 @@ Jalankan server Anda dan tanyakan apa yang akan ditanyakan Meta. Hasilnya harus 
 curl "http://localhost:3000/webhook?hub.mode=subscribe&hub.verify_token=$WEBHOOK_VERIFICATION_TOKEN&hub.challenge=it-works"
 ```
 
-Untuk menguji pengiriman juga, kirim event bertanda tangan dari [`meta-cloud-api/testing`](/id/guides/testing/).
+Untuk menguji pengiriman juga, kirim pengiriman bertanda tangan dari [`meta-cloud-api/testing`](/id/guides/testing/).

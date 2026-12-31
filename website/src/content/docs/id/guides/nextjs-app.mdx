@@ -111,7 +111,7 @@ export type WhatsAppClient = typeof whatsappClient;
 ### API Route Webhook (`app/api/webhook/route.ts`)
 
 ```typescript
-import { nextjsAppWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 import {
     handleTextMessage,
     handleImageMessage,
@@ -127,7 +127,7 @@ const whatsappConfig = {
 };
 
 // Create webhook handler
-const Whatsapp = nextjsAppWebhookHandler(whatsappConfig);
+const Whatsapp = fetchWebhookHandler(whatsappConfig);
 
 // Register message handlers
 Whatsapp.processor.onText(handleTextMessage);
@@ -135,7 +135,7 @@ Whatsapp.processor.onImage(handleImageMessage);
 Whatsapp.processor.onInteractive(handleInteractiveMessage);
 
 // Export GET and POST handlers
-export const { GET, POST } = Whatsapp.webhook;
+export const { GET, POST } = Whatsapp;
 ```
 
 ### Handler Pesan

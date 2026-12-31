@@ -17,7 +17,7 @@ meta-cloud-api no tiene dependencias de runtime ni importaciones estáticas de `
 | Cloudflare Workers | Soportado, sin necesidad del flag `nodejs_compat` |
 | Vercel Edge / Next.js `runtime = 'edge'` | Soportado |
 
-Cada pull request compila el paquete y ejecuta un smoke test en cada uno de estos runtimes: envía un mensaje, verifica un webhook firmado (directamente, mediante `fetchWebhookHandler` y mediante el adaptador de Hono) y hace el ciclo completo de una solicitud de Flow cifrada.
+Cada pull request compila el paquete y ejecuta un smoke test en cada uno de estos runtimes: envía un mensaje, verifica un webhook firmado (directamente y mediante `fetchWebhookHandler`) y hace el ciclo completo de una solicitud de Flow cifrada.
 
 ## Configuración sin `process.env`
 
@@ -46,15 +46,15 @@ export default {
 };
 ```
 
-[Cualquier otro framework](/es/guides/any-framework/) muestra el mismo handler en Bun, Deno, SvelteKit, Astro y más.
+[Usa tu propio servidor](/es/guides/any-framework/) muestra el mismo handler en Bun, Deno, SvelteKit, Astro y más.
 
 ### Hono en Cloudflare Workers
 
-Con [Hono](/es/guides/hono/), `honoWebhookHandler` se encarga del enrutamiento y del `Response` por ti. Créalo en el primer uso, ya que los secretos llegan con cada solicitud en `c.env`:
+Con [Hono](/es/guides/hono/), los secretos llegan con cada solicitud en `c.env`. La instancia está en caché, así que crear el handler dentro de la ruta no genera una nueva cada vez:
 
 ```typescript
 import { Hono } from 'hono';
-import { type HonoWebhookHandlers, honoWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 
 type Bindings = {
     CLOUD_API_ACCESS_TOKEN: string;
@@ -63,31 +63,26 @@ type Bindings = {
     M4D_APP_SECRET: string;
 };
 
-let wa: HonoWebhookHandlers | undefined;
-
-function whatsapp(env: Bindings): HonoWebhookHandlers {
-    if (!wa) {
-        wa = honoWebhookHandler({
-            accessToken: env.CLOUD_API_ACCESS_TOKEN,
-            phoneNumberId: Number(env.WA_PHONE_NUMBER_ID),
-            webhookVerificationToken: env.WEBHOOK_VERIFICATION_TOKEN,
-            appSecret: env.M4D_APP_SECRET,
-            verifyWebhookSignature: true,
-        });
-        wa.processor.onText(async (client, { message }) => {
-            await client.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
-        });
-    }
-    return wa;
-}
-
 const app = new Hono<{ Bindings: Bindings }>();
-app.all('/webhook', (c) => whatsapp(c.env).webhook(c));
+
+app.all('/webhook', (c) => {
+    const whatsapp = fetchWebhookHandler({
+        accessToken: c.env.CLOUD_API_ACCESS_TOKEN,
+        phoneNumberId: Number(c.env.WA_PHONE_NUMBER_ID),
+        webhookVerificationToken: c.env.WEBHOOK_VERIFICATION_TOKEN,
+        appSecret: c.env.M4D_APP_SECRET,
+        verifyWebhookSignature: true,
+    });
+
+    whatsapp.processor.onText(async (wa, { message }) => {
+        await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
+    });
+
+    return whatsapp.webhook(c.req.raw);
+});
 
 export default app;
 ```
-
-El smoke test de runtimes ejercita `honoWebhookHandler` en todos los runtimes anteriores.
 
 ## Firmas y cifrado de Flow
 

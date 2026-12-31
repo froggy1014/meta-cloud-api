@@ -46,6 +46,25 @@ Qualquer cliente que aceite um servidor [MCP](https://modelcontextprotocol.io) r
 
 Este servidor cria, verifica, gera prévias e escreve o código. Ele não consegue acessar uma conta do WhatsApp e não salva seus rascunhos. O link de prévia contém o rascunho inteiro; portanto, qualquer pessoa com o link pode lê-lo, e abri-lo envia o rascunho para este site, cujo host pode manter o endereço no log de requisições. Não coloque dados de clientes nos rascunhos.
 
+## Entre com a Meta para submeter modelos
+
+A Meta mantém o próprio [servidor do WhatsApp](https://developers.facebook.com/documentation/mcp/whatsapp-business-tools-mcp), no qual você entra com sua conta da Meta. Adicione-o junto do endereço acima, e seu agente poderá submeter o modelo que desenhou, sem nada para instalar e sem token para copiar. Depois que a Meta aprovar o modelo, ele também poderá enviá-lo:
+
+```text
+https://mcp.facebook.com/whatsapp_business_tools
+```
+
+- **Funciona no** Claude Code, Claude Desktop, ChatGPT e Codex. A Meta explica [como conectar cada um](https://developers.facebook.com/documentation/mcp/connect-an-mcp-client).
+- **Você precisa** de acesso de administrador à empresa e a um app da Meta com WhatsApp.
+- **É uma versão beta** que a Meta está liberando aos poucos, então sua conta talvez ainda não a tenha.
+- **Não inclui:** criar ou publicar Flows, criar modelos de código de login e enviar um modelo que tenha um botão de Flow. Para isso, use o servidor instalado abaixo.
+- **Imagens, vídeos e documentos** em um cabeçalho precisam de um arquivo de exemplo: um link público, o identificador de um arquivo que você enviou à Meta ou um modelo existente do qual copiá-lo.
+- **Para desconectar**, abra **Settings > Your Activity > Business Integrations** no Facebook.
+
+Depois, peça ao seu agente que submeta o modelo. Ele chama `get_code` com `all: true`, que gera `create_template.json`, a entrada para a ferramenta da Meta, e pergunta qual conta do WhatsApp usar.
+
+Você entra na Meta, e este site nunca vê sua conta nem um token. As ferramentas da Meta mostram um resumo antes de criar ou enviar, mas é o seu agente que repassa o seu sim. A submissão e o envio precisam cada um da sua própria confirmação. Mantenha a aprovação do seu próprio cliente ativada para essas ferramentas e leia antes o texto e o destinatário.
+
 ## Instalar para submeter e enviar
 
 Esta versão roda no seu computador, com suas próprias credenciais, por isso também pode submeter, publicar e enviar.

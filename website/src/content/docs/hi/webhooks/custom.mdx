@@ -1,6 +1,6 @@
 ---
 title: Custom WhatsApp Webhook Handler
-description: WebhookProcessor से अपना WhatsApp webhook handler या framework adapter लिखें, signature जाँच और डुप्लिकेट हटाने के साथ।
+description: WebhookProcessor से अपना WhatsApp webhook handler लिखें, signature जाँच और डुप्लिकेट हटाने के साथ।
 sidebar:
     label: Custom Implementation
     order: 5
@@ -8,11 +8,11 @@ sidebar:
 
 import { Aside, Code, Tabs, TabItem } from '@astrojs/starlight/components';
 
-जिस framework का अपना adapter नहीं है, उसे जोड़ने के लिए [`fetchWebhookHandler`](/hi/guides/any-framework/) से शुरू करें: यह web `Request` लेता है और `Response` लौटाता है। यह पेज उससे नीचे की layer, यानी `WebhookProcessor`, के बारे में है, जब आपको request handling खुद control करनी हो।
+किसी framework या server को जोड़ने के लिए [`fetchWebhookHandler`](/hi/guides/any-framework/) से शुरू करें: यह web `Request` लेता है और `Response` लौटाता है, और Node का `(req, res)` `toNodeHandler` संभाल लेता है। यह पेज उससे नीचे की layer, यानी `WebhookProcessor`, के बारे में है, जब आपको request handling खुद control करनी हो।
 
 ## WebhookProcessor का सीधा इस्तेमाल
 
-`WebhookProcessor` webhook processing का मुख्य engine है। सभी framework adapters इसी के ऊपर बने हैं।
+`WebhookProcessor` webhook processing का मुख्य engine है। `fetchWebhookHandler` इसी के ऊपर बना है।
 
 ### Basic इस्तेमाल
 
@@ -290,7 +290,7 @@ const processor = new WebhookProcessor({
 });
 ```
 
-यही option framework adapters (`fetchWebhookHandler`, `expressWebhookHandler`, `nextjsAppWebhookHandler`, `nextjsPagesWebhookHandler`, `honoWebhookHandler`, `fastifyWebhookHandler`) में भी काम करता है, क्योंकि वे अपना config `WebhookProcessor` को दे देते हैं।
+यही option `fetchWebhookHandler` में भी काम करता है, क्योंकि वह अपना config `WebhookProcessor` को दे देता है।
 
 डुप्लिकेट किसे माना जाता है:
 
@@ -428,85 +428,9 @@ processor.onUserPreferences(async (whatsapp, { value }) => {
 });
 ```
 
-## Custom Framework Adapters बनाना
+## बिना Web Request वाले Servers
 
-`WebhookProcessor` के ऊपर किसी भी framework के लिए adapters बनाएँ:
-
-### उदाहरण: Fastify Adapter
-
-```typescript
-// fastify-adapter.ts
-import { constructFullUrl, WebhookProcessor } from 'meta-cloud-api';
-import type { WhatsAppConfig } from 'meta-cloud-api';
-import type { FastifyRequest, FastifyReply } from 'fastify';
-
-export function fastifyAdapter(config: WhatsAppConfig) {
-    const processor = new WebhookProcessor(config);
-
-    // The processor works with web `Request` objects
-    const toWebRequest = (req: FastifyRequest) =>
-        new Request(constructFullUrl(req.headers, req.url), {
-            method: req.method,
-            headers: req.headers as HeadersInit,
-            // Signature verification needs the exact bytes Meta sent. Register a
-            // raw-body parser (for example `parseAs: 'string'`) so `req.body` is a string.
-            body: req.body as string,
-        });
-
-    return {
-        GET: async (req: FastifyRequest, reply: FastifyReply) => {
-            const { 'hub.mode': mode, 'hub.verify_token': token, 'hub.challenge': challenge } =
-                req.query as Record<string, string>;
-            const result = await processor.processVerification(mode ?? null, token ?? null, challenge ?? null);
-            reply.code(result.status).headers(result.headers).send(result.body);
-        },
-        POST: async (req: FastifyRequest, reply: FastifyReply) => {
-            const result = await processor.processWebhook(toWebRequest(req));
-            reply.code(result.status).headers(result.headers).send(result.body);
-        },
-        flow: async (req: FastifyRequest, reply: FastifyReply) => {
-            const result = await processor.processFlow(toWebRequest(req));
-            reply.code(result.status).headers(result.headers).send(result.body);
-        },
-        processor,
-    };
-}
-```
-
-### Fastify Adapter का इस्तेमाल
-
-```typescript
-import Fastify from 'fastify';
-import { fastifyAdapter } from './fastify-adapter';
-
-const fastify = Fastify();
-
-// Keep the body as a string for signature verification
-fastify.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) =>
-    done(null, body),
-);
-
-const whatsapp = fastifyAdapter({
-    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
-    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
-    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
-    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
-});
-
-// Register handlers
-whatsapp.processor.onText(async (client, { message }) => {
-    await client.messages.text({
-        to: message.from,
-        body: 'Hello from Fastify!',
-    });
-});
-
-// Routes
-fastify.get('/webhook', whatsapp.GET);
-fastify.post('/webhook', whatsapp.POST);
-
-fastify.listen({ port: 3000 });
-```
+`toNodeHandler` Node के `http` module पर बने servers को संभालता है, और बाकी ज़्यादातर में web `Request` पहले से होती है। किसी और के लिए method, URL, headers और raw body से एक `Request` बनाएँ, और `Response` को वापस कॉपी करें। [AWS Lambda का उदाहरण](/hi/guides/any-framework/#aws-lambda) ठीक यही करता है।
 
 ## Custom Handler Patterns
 

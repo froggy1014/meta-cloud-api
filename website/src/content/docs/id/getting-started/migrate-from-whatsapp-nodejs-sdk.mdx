@@ -27,7 +27,7 @@ Setiap blok `typescript` di halaman ini diperiksa tipenya terhadap source meta-c
 | `wa.messages.status({ status: 'read', message_id })` | `wa.messages.markAsRead({ messageId })` |
 | `wa.phoneNumbers.requestCode(...)` / `verifyCode(...)` | `wa.phoneNumbers.requestVerificationCode(...)` / `verifyCode(...)` |
 | `wa.twoStepVerification.setPin(123456)` | `wa.twoStepVerification.setTwoStepVerificationCode('123456')` |
-| `wa.webhooks.start(callback)` (server HTTP bawaan) | Adapter framework: Express, Next.js, atau `WebhookProcessor` untuk runtime bergaya `fetch` apa pun |
+| `wa.webhooks.start(callback)` (server HTTP bawaan) | `fetchWebhookHandler` di server Anda sendiri, dengan `toNodeHandler` untuk Express dan server Node.js lainnya |
 | Tidak ada API media, template, atau Flows | `wa.media`, `wa.templates`, `wa.flows`, dan 15+ modul lainnya |
 
 ## 1. Instal
@@ -273,19 +273,11 @@ wa.webhooks.start((statusCode, headers, body, resp, err) => {
 
 ```typescript
 import express from 'express';
-import { expressWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
 const app = express();
-// Keep the raw body: the signature is computed over the exact bytes Meta sent
-app.use(
-    express.json({
-        verify: (req, _res, buf) => {
-            (req as unknown as { rawBody: string }).rawBody = buf.toString();
-        },
-    }),
-);
 
-const webhook = expressWebhookHandler({
+const webhook = fetchWebhookHandler({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
@@ -301,8 +293,8 @@ webhook.processor.onStatus((_wa, { status }) => {
     console.log(`${status.id} is now ${status.status}`);
 });
 
-app.get('/webhook', webhook.GET);
-app.post('/webhook', webhook.POST);
+// Before express.json(): the signature covers the exact bytes Meta sent
+app.all('/webhook', toNodeHandler(webhook.webhook));
 app.listen(3000);
 ```
 
@@ -432,7 +424,7 @@ try {
 
 - **Tipe untuk setiap request dan response.** SDK yang diarsipkan memberi tipe pada body request dan mengembalikan response HTTP tanpa tipe. meta-cloud-api mengembalikan response yang sudah di-parse dan bertipe, memberi tipe pada setiap payload webhook, serta menyediakan entry point `meta-cloud-api/types` dan `meta-cloud-api/enums`.
 - **20+ modul API.** Media, template, Flows, profil bisnis, registrasi, WABA, kode QR, calling, grup, pembayaran (India), marketing messages, block users, enkripsi, dan lainnya, mengikuti versi Cloud API terkini.
-- **Adapter framework.** `expressWebhookHandler`, `nextjsAppWebhookHandler`, dan `nextjsPagesWebhookHandler` menggantikan server bawaan satu proses, sehingga webhook berjalan di dalam aplikasi yang sudah Anda deploy.
+- **Server Anda sendiri.** `fetchWebhookHandler` menggantikan server bawaan satu proses, sehingga webhook berjalan di dalam aplikasi yang sudah Anda deploy, [apa pun dasarnya](/id/guides/any-framework/).
 - **Runtime edge.** Tanpa dependensi runtime dan tanpa impor statis `node:*`: paket yang sama berjalan di Node.js, Bun, Deno, Cloudflare Workers, dan Vercel Edge. Lihat [Edge & Runtime Lain](/id/guides/runtimes/).
 - **WhatsApp Flows, termasuk enkripsi endpoint.** Buat dan publikasikan Flows dengan `wa.flows`, dan sajikan data endpoint Flow dengan `processor.onFlow(...)`; dekripsi request dan enkripsi response ditangani untuk Anda (`decryptFlowRequestAsync` / `encryptFlowResponseAsync` jika Anda memerlukannya secara langsung). Lihat [Flows](/id/api/flows/).
 - **Percobaan ulang saat throttling** lewat opsi `retry`, dan class error bertipe menggantikan pemeriksaan status code.
@@ -449,7 +441,7 @@ try {
 - [ ] Ganti `messages.status({ status: 'read', ... })` dengan `messages.markAsRead({ messageId })`.
 - [ ] Baca ID pesan dari objek yang dikembalikan (`res.messages[0].id`), bukan dari `responseBodyToJSON()`.
 - [ ] Ganti pemeriksaan `statusCode()` dengan `try/catch` pada `WhatsAppApiError`.
-- [ ] Ganti `wa.webhooks.start()` dengan adapter yang dipasang di route Anda sendiri, dan hapus penanganan `LISTENER_PORT` / `WEBHOOK_ENDPOINT`.
-- [ ] Set `appSecret` dan `verifyWebhookSignature: true`, dan pastikan raw request body tetap tersedia bagi handler.
+- [ ] Ganti `wa.webhooks.start()` dengan `fetchWebhookHandler` yang dipasang di route Anda sendiri, dan hapus penanganan `LISTENER_PORT` / `WEBHOOK_ENDPOINT`.
+- [ ] Set `appSecret` dan `verifyWebhookSignature: true`, dan pasang handler sebelum body parser apa pun.
 - [ ] Ubah nama `phoneNumbers.requestCode` menjadi `requestVerificationCode`, dan `twoStepVerification.setPin(number)` menjadi `setTwoStepVerificationCode(string)`.
 - [ ] Hapus pemanggilan Graph API buatan sendiri untuk media, template, atau Flows yang kini sudah dicakup SDK.

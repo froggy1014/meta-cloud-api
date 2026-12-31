@@ -46,6 +46,25 @@ Cualquier cliente que admita un servidor [MCP](https://modelcontextprotocol.io) 
 
 Este servidor diseña, revisa, genera vistas previas y escribe el código. No puede acceder a una cuenta de WhatsApp y no guarda tus borradores. El enlace de vista previa contiene el borrador completo, así que cualquiera que tenga el enlace puede leerlo, y al abrirlo se envía el borrador a este sitio, cuyo proveedor de alojamiento puede conservar la dirección en su registro de solicitudes. No incluyas datos de clientes en los borradores.
 
+## Inicia sesión con Meta para enviar plantillas a revisión
+
+Meta tiene su propio [servidor de WhatsApp](https://developers.facebook.com/documentation/mcp/whatsapp-business-tools-mcp), donde inicias sesión con tu cuenta de Meta. Agrégalo junto a la dirección de arriba y tu agente podrá enviar a revisión la plantilla que diseñó, sin instalar nada ni copiar ningún token. Una vez que Meta apruebe la plantilla, también puede enviarla en un mensaje:
+
+```text
+https://mcp.facebook.com/whatsapp_business_tools
+```
+
+- **Funciona en** Claude Code, Claude Desktop, ChatGPT y Codex. Meta explica [cómo conectar cada uno](https://developers.facebook.com/documentation/mcp/connect-an-mcp-client).
+- **Necesitas** acceso de administrador al negocio y a una app de Meta con WhatsApp.
+- **Es una beta** que Meta está habilitando de forma gradual, así que tu cuenta quizá todavía no la tenga.
+- **No incluye:** crear ni publicar Flows, crear plantillas de códigos de inicio de sesión, ni enviar una plantilla que tenga un botón de Flow. Para eso, usa el servidor instalado de más abajo.
+- **Las imágenes, los videos y los documentos** en un encabezado necesitan un archivo de muestra: un enlace público, el handle de un archivo que hayas subido a Meta o una plantilla existente de la cual copiarlo.
+- **Para desconectarlo**, abre **Settings > Your Activity > Business Integrations** en Facebook.
+
+Luego pídele a tu agente que envíe la plantilla a revisión. Llama a `get_code` con `all: true`, que escribe `create_template.json`, la entrada para la herramienta de Meta, y te pregunta qué cuenta de WhatsApp usar.
+
+Inicias sesión en Meta, y este sitio nunca ve tu cuenta ni un token. Las herramientas de Meta muestran un resumen antes de crear o enviar, pero es tu agente el que transmite tu aprobación. Enviar a revisión y mandar mensajes requieren cada uno su propia aprobación. Mantén activada la aprobación propia de tu cliente para estas acciones y lee primero el texto y el destinatario.
+
 ## Instálalo para enviar a revisión y mandar mensajes
 
 Este se ejecuta en tu computadora, con tus propias credenciales, así que también puede enviar a revisión, publicar y mandar mensajes.

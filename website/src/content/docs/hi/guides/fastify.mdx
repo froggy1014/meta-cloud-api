@@ -1,13 +1,13 @@
 ---
 title: Fastify के साथ WhatsApp Webhooks
-description: Fastify से WhatsApp webhooks और Flows receive करें, raw body से signature verification के साथ
+description: Fastify से WhatsApp webhooks और Flows receive करें, raw body पर signature verification के साथ
 sidebar:
     label: Fastify Integration गाइड
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-`fastifyWebhookHandler` meta-cloud-api को [Fastify](https://fastify.dev/) से जोड़ता है। इसके handlers का signature वही आम `(request, reply)` वाला है। `fastify` meta-cloud-api की dependency नहीं है; request और reply को structural typing से type किया गया है।
+`toNodeHandler` webhook handler को `request.raw` और `reply.raw` (Node के अपने request और response) के ज़रिए [Fastify](https://fastify.dev/) से जोड़ता है। किसी plugin की ज़रूरत नहीं।
 
 ## Install करें
 
@@ -15,42 +15,14 @@ import { Aside } from '@astrojs/starlight/components';
 pnpm add meta-cloud-api fastify
 ```
 
-## raw body को बचाकर रखें
-
-<Aside type="caution" title="Signature verification के लिए raw body चाहिए">
-Meta जो bytes भेजता है, ठीक उन्हीं को sign करता है। Fastify JSON parse करके वे bytes फेंक देता है, और `JSON.stringify(request.body)` से आम तौर पर वे दोबारा वैसे नहीं बनते (whitespace, keys का क्रम, escaped characters)। raw body न होने पर adapter `JSON.stringify(request.body)` का सहारा लेता है, और `verifyWebhookSignature: true` होने पर असली webhooks भी `401` के साथ reject हो जाएँगे। signatures verify करते समय हमेशा `request.rawBody` सेट करें।
-</Aside>
-
-body string को JSON content-type parser में सेव करें:
-
-```typescript
-import Fastify from 'fastify';
-
-const app = Fastify();
-
-app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
-    (request as typeof request & { rawBody?: string }).rawBody = body as string;
-    try {
-        done(null, JSON.parse(body as string));
-    } catch (error) {
-        done(error as Error, undefined);
-    }
-});
-```
-
-या [`fastify-raw-body`](https://github.com/Eomm/fastify-raw-body) plugin register करें, जो वही `request.rawBody` property सेट करता है (string या `Buffer`; दोनों चलते हैं):
-
-```typescript
-await app.register(import('fastify-raw-body'), { field: 'rawBody', global: true, encoding: 'utf8' });
-```
-
 ## Webhook और Flow routes
 
 ```typescript
-import { fastifyWebhookHandler } from 'meta-cloud-api';
+import Fastify from 'fastify';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
 // Cached per phoneNumberId, so calling it again returns the same instance.
-const wa = fastifyWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
@@ -59,21 +31,63 @@ const wa = fastifyWebhookHandler({
     privatePem: process.env.FLOW_API_PRIVATE_PEM, // only needed for Flows
 });
 
-wa.processor.onText(async (whatsapp, { message }) => {
-    await whatsapp.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
+whatsapp.processor.onText(async (wa, { message }) => {
+    await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
 });
 
-app.get('/webhook', wa.GET); // Meta's verification request
-app.post('/webhook', wa.POST); // Messages, statuses and other webhook fields
-app.post('/flow', wa.flow); // WhatsApp Flows data endpoint
+const webhook = toNodeHandler(whatsapp.webhook);
+const flow = toNodeHandler(whatsapp.flow);
+
+const app = Fastify();
+
+app.register(async (scope) => {
+    // Leave the body unread, for these routes only
+    scope.removeAllContentTypeParsers();
+    scope.addContentTypeParser('*', (_request, _payload, done) => done(null));
+
+    // Meta's verification request (GET) and events (POST)
+    scope.all('/webhook', (request, reply) => {
+        reply.hijack();
+        return webhook(request.raw, reply.raw);
+    });
+
+    // WhatsApp Flows data endpoint
+    scope.post('/flow', (request, reply) => {
+        reply.hijack();
+        return flow(request.raw, reply.raw);
+    });
+});
 
 await app.listen({ port: 3000 });
 ```
 
-`app.route({ method: ['GET', 'POST'], url: '/webhook', handler: wa.webhook })` एक ही route पर दोनों methods संभालता है। handler object में `processor` (अंदर का `WebhookProcessor`) और `destroy()` भी मिलते हैं, जो सभी handlers हटाता है और cached instance निकाल देता है।
+<Aside title="body को बिना पढ़े क्यों छोड़ते हैं">
+Meta जो bytes भेजता है, ठीक उन्हीं को sign करता है। Fastify JSON parse करके वे bytes फेंक देता है, इसलिए parser वाली दो लाइनें इस `register` block के अंदर parsing बंद कर देती हैं। आपके बाकी routes में Fastify का JSON parser बना रहता है।
+</Aside>
 
-Flow requests भी signed होती हैं, इसलिए `flow` route भी `request.rawBody` को उसी तरह पढ़ता है।
+`reply.hijack()` Fastify को बताता है कि response handler खुद भेजेगा। इन routes पर `onSend` hooks नहीं चलते, और `reply.header()` से set किए गए headers नहीं भेजे जाते।
+
+## raw body plugin के साथ
+
+अगर आपका app पहले से `request.rawBody` रखता है, जैसे [`fastify-raw-body`](https://github.com/Eomm/fastify-raw-body) से, तो उसी से `Request` बनाएँ। तब response Fastify भेजता है, hooks समेत:
+
+```typescript
+app.post('/webhook', async (request) => {
+    const { rawBody } = request as typeof request & { rawBody: string };
+    return whatsapp.webhook(
+        new Request(`http://localhost${request.url}`, {
+            method: 'POST',
+            headers: { 'x-hub-signature-256': String(request.headers['x-hub-signature-256']) },
+            body: rawBody,
+        }),
+    );
+});
+```
+
+Meta की verification request का जवाब एक `GET` route से दें, जो `` whatsapp.webhook(new Request(`http://localhost${request.url}`)) `` return करे।
 
 ## NestJS
 
-`@nestjs/platform-fastify` पर ऐप को `rawBody: true` के साथ बनाएँ और controller से `@Req()` और `@Res()` के साथ handlers कॉल करें। [NestJS गाइड](/hi/guides/nestjs/) देखें।
+`@nestjs/platform-fastify` पर यही handler `main.ts` में mount करें। [NestJS गाइड](/hi/guides/nestjs/) देखें।
+
+`fastifyWebhookHandler` इस्तेमाल कर रहे हैं? यह अब भी काम करता है। देखें कि [नए तरीके पर कैसे आएँ](/hi/guides/any-framework/#per-framework-handlers-से-आ-रहे-हैं)।

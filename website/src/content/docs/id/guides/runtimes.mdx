@@ -17,7 +17,7 @@ meta-cloud-api tidak punya dependency runtime maupun import statis `node:*`. Lib
 | Cloudflare Workers | Didukung, tanpa flag `nodejs_compat` |
 | Vercel Edge / Next.js `runtime = 'edge'` | Didukung |
 
-Setiap pull request membangun paket dan menjalankan smoke test di masing-masing runtime tersebut: mengirim pesan, memverifikasi webhook bertanda tangan (secara langsung, lewat `fetchWebhookHandler`, dan lewat adapter Hono), serta melakukan round-trip request Flow terenkripsi.
+Setiap pull request membangun paket dan menjalankan smoke test di masing-masing runtime tersebut: mengirim pesan, memverifikasi webhook bertanda tangan (secara langsung dan lewat `fetchWebhookHandler`), serta melakukan round-trip request Flow terenkripsi.
 
 ## Konfigurasi tanpa `process.env`
 
@@ -46,15 +46,15 @@ export default {
 };
 ```
 
-[Framework Lainnya](/id/guides/any-framework/) menunjukkan handler yang sama di Bun, Deno, SvelteKit, Astro, dan lainnya.
+[Gunakan Server Anda Sendiri](/id/guides/any-framework/) menunjukkan handler yang sama di Bun, Deno, SvelteKit, Astro, dan lainnya.
 
 ### Hono di Cloudflare Workers
 
-Dengan [Hono](/id/guides/hono/), `honoWebhookHandler` mengurus routing dan `Response` untuk Anda. Buat saat pertama kali dipakai, karena secret datang bersama setiap request di `c.env`:
+Dengan [Hono](/id/guides/hono/), secret datang bersama setiap request di `c.env`. Instance di-cache, jadi membuat handler di dalam route tidak membuat instance baru setiap kali:
 
 ```typescript
 import { Hono } from 'hono';
-import { type HonoWebhookHandlers, honoWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 
 type Bindings = {
     CLOUD_API_ACCESS_TOKEN: string;
@@ -63,31 +63,26 @@ type Bindings = {
     M4D_APP_SECRET: string;
 };
 
-let wa: HonoWebhookHandlers | undefined;
-
-function whatsapp(env: Bindings): HonoWebhookHandlers {
-    if (!wa) {
-        wa = honoWebhookHandler({
-            accessToken: env.CLOUD_API_ACCESS_TOKEN,
-            phoneNumberId: Number(env.WA_PHONE_NUMBER_ID),
-            webhookVerificationToken: env.WEBHOOK_VERIFICATION_TOKEN,
-            appSecret: env.M4D_APP_SECRET,
-            verifyWebhookSignature: true,
-        });
-        wa.processor.onText(async (client, { message }) => {
-            await client.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
-        });
-    }
-    return wa;
-}
-
 const app = new Hono<{ Bindings: Bindings }>();
-app.all('/webhook', (c) => whatsapp(c.env).webhook(c));
+
+app.all('/webhook', (c) => {
+    const whatsapp = fetchWebhookHandler({
+        accessToken: c.env.CLOUD_API_ACCESS_TOKEN,
+        phoneNumberId: Number(c.env.WA_PHONE_NUMBER_ID),
+        webhookVerificationToken: c.env.WEBHOOK_VERIFICATION_TOKEN,
+        appSecret: c.env.M4D_APP_SECRET,
+        verifyWebhookSignature: true,
+    });
+
+    whatsapp.processor.onText(async (wa, { message }) => {
+        await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
+    });
+
+    return whatsapp.webhook(c.req.raw);
+});
 
 export default app;
 ```
-
-Smoke test runtime menjalankan `honoWebhookHandler` di semua runtime di atas.
 
 ## Tanda tangan dan enkripsi Flow
 

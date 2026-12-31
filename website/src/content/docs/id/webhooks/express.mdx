@@ -8,7 +8,7 @@ sidebar:
 
 import { Aside, Code, Tabs, TabItem } from '@astrojs/starlight/components';
 
-SDK menyediakan adapter webhook Express.js bawaan yang menangani verifikasi webhook sekaligus pemrosesan pesan. Panduan ini menunjukkan cara membangun bot WhatsApp lengkap dengan Express.
+`fetchWebhookHandler` menangani verifikasi webhook sekaligus pemrosesan pesan, dan `toNodeHandler` memasangnya di Express. Panduan ini menunjukkan cara membangun bot WhatsApp lengkap dengan Express.
 
 ## Mulai Cepat
 
@@ -25,12 +25,12 @@ pnpm add meta-cloud-api express
 ```typescript
 // server.ts
 import express from 'express';
-import { expressWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
 const app = express();
 
 // Create webhook handler
-const whatsapp = expressWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -48,8 +48,7 @@ whatsapp.processor.onText(async (client, { message }) => {
 });
 
 // Set up routes
-app.get('/webhook', whatsapp.GET);
-app.post('/webhook', express.json(), whatsapp.POST);
+app.all('/webhook', toNodeHandler(whatsapp.webhook));
 
 // Start server
 const PORT = process.env.PORT || 3000;
@@ -58,54 +57,11 @@ app.listen(PORT, () => {
 });
 ```
 
-<Aside type="tip">
-`expressWebhookHandler` mengembalikan objek dengan properti `GET`, `POST`, `webhook`, dan `processor` untuk routing yang fleksibel.
+<Aside type="tip" title="Pasang sebelum express.json()">
+Meta menandatangani byte body persis apa adanya, jadi `toNodeHandler` membaca request sendiri. Jika parser harus berjalan lebih dulu, lihat [cara menyimpan raw body](/id/guides/any-framework/#jika-parser-harus-berjalan-lebih-dulu).
 </Aside>
 
-## Pola Pendaftaran Handler
-
-Adapter Express menyediakan beberapa pola routing:
-
-### Pola 1: GET/POST Terpisah (Disarankan)
-
-```typescript
-const { GET, POST, processor } = whatsapp;
-
-// Clean destructuring
-app.get('/webhook', GET);
-app.post('/webhook', express.json(), POST);
-
-// Register handlers on processor
-processor.onText(async (client, { message }) => {
-    // Handle text messages
-});
-```
-
-### Pola 2: Auto-routing
-
-```typescript
-const { webhook, processor } = whatsapp;
-
-// Single handler for both GET and POST
-app.use('/webhook', express.json());
-app.all('/webhook', webhook);
-
-processor.onText(async (client, { message }) => {
-    // Handle text messages
-});
-```
-
-### Pola 3: Akses Method Langsung
-
-```typescript
-// Access handlers directly
-app.get('/webhook', whatsapp.GET);
-app.post('/webhook', express.json(), whatsapp.POST);
-
-whatsapp.processor.onText(async (client, { message }) => {
-    // Handle text messages
-});
-```
+`whatsapp.webhook` menjawab permintaan verifikasi Meta (`GET`) dan event (`POST`) di satu route. Untuk WhatsApp Flow, pasang `whatsapp.flow` dengan cara yang sama: `app.post('/flow', toNodeHandler(whatsapp.flow))`.
 
 ## Handler Pesan
 
@@ -366,13 +322,13 @@ Berikut server webhook Express dengan fitur lengkap:
 // server.ts
 import 'dotenv/config';
 import express from 'express';
-import { expressWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 import { MessageTypesEnum } from 'meta-cloud-api/enums';
 
 const app = express();
 
 // Configuration
-const whatsapp = expressWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -447,8 +403,7 @@ whatsapp.processor.onStatus(async (client, { status }) => {
 });
 
 // Routes
-app.get('/webhook', whatsapp.GET);
-app.post('/webhook', express.json(), whatsapp.POST);
+app.all('/webhook', toNodeHandler(whatsapp.webhook));
 
 // Health check
 app.get('/', (req, res) => {
@@ -601,12 +556,12 @@ processor.onText(async (whatsapp, { message }) => {
 
 ## Caching Singleton
 
-Factory handler webhook memakai caching singleton per `phoneNumberId`. Memanggil `expressWebhookHandler()` berkali-kali dengan config yang sama akan mengembalikan instance yang sama. Ini mencegah handler terdaftar ganda saat re-evaluasi HMR di framework pengembangan seperti Next.js atau Vite.
+Factory handler webhook memakai caching singleton per `phoneNumberId`. Memanggil `fetchWebhookHandler()` berkali-kali dengan config yang sama akan mengembalikan instance yang sama. Ini mencegah handler terdaftar ganda saat re-evaluasi HMR di framework pengembangan seperti Next.js atau Vite.
 
 ```typescript
 // Both calls return the same instance
-const handler1 = expressWebhookHandler({ accessToken, phoneNumberId: 123, /* ... */ });
-const handler2 = expressWebhookHandler({ accessToken, phoneNumberId: 123, /* ... */ });
+const handler1 = fetchWebhookHandler({ accessToken, phoneNumberId: 123, /* ... */ });
+const handler2 = fetchWebhookHandler({ accessToken, phoneNumberId: 123, /* ... */ });
 // handler1 === handler2 ✓
 ```
 
@@ -615,14 +570,14 @@ const handler2 = expressWebhookHandler({ accessToken, phoneNumberId: 123, /* ...
 Gunakan `destroy()` untuk membersihkan cache dan menghapus semua handler. Ini berguna dalam test atau saat Anda perlu inisialisasi ulang:
 
 ```typescript
-const whatsapp = expressWebhookHandler({ accessToken /* , ... */ });
+const whatsapp = fetchWebhookHandler({ accessToken /* , ... */ });
 
 // Register handlers
 whatsapp.processor.onText(async (client, { message }) => { /* ... */ });
 
 // Later: clean up
 whatsapp.destroy();
-// Next call to expressWebhookHandler() creates a fresh instance
+// Next call to fetchWebhookHandler() creates a fresh instance
 ```
 
 ## Deployment
