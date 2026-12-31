@@ -100,6 +100,6 @@ describe('the endpoint of a Flow with live choices', () => {
     });
 
     it('refuses requests that Meta did not sign', async () => {
-        expect(await (await run(live))('BOOK_A_CUT', first, 'other')).toBe(401);
+        expect(await (await run(live))('BOOK_A_CUT', first, 'other')).toBe(432);
     });
 });

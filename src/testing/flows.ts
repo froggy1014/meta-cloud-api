@@ -166,9 +166,9 @@ async function responseText(response: FlowResponseLike): Promise<string> {
 }
 
 /**
- * Read a Flow endpoint reply. Encrypted replies (ping, data_exchange) are
- * decrypted with the request's AES key and the bit-flipped IV, as Meta does;
- * plain JSON replies (error notification acknowledgements) are parsed as is.
+ * Read a Flow endpoint reply: decrypt it with the request's AES key and the
+ * bit-flipped IV, as Meta does. Plain JSON, such as the body of a 4xx or 5xx
+ * reply, is parsed as is.
  */
 export async function decryptFlowResponse<T = FlowDataExchangeResponse>(
     response: FlowResponseLike,

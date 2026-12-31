@@ -2,7 +2,12 @@ import type { FlowEndpointRequest } from '../../../api/flow';
 import { FlowTypeEnum } from '../../../api/flow/types';
 import type { DedupeStore, WabaConfigType } from '../../../types/config';
 import { MessageTypesEnum, WabaConfigEnum } from '../../../types/enums';
-import { decryptFlowRequestAsync, encryptFlowResponseAsync } from '../../../utils/flowEncryptionUtils';
+import {
+    type DecryptedFlowRequest,
+    decryptFlowRequestAsync,
+    encryptFlowResponseAsync,
+    FlowDecryptionError,
+} from '../../../utils/flowEncryptionUtils';
 import { isFlowDataExchangeRequest, isFlowErrorRequest, isFlowPingRequest } from '../../../utils/flowTypeGuards';
 import Logger from '../../../utils/logger';
 import { hmacSha256Hex, isDebugEnv, requireNodeCrypto, timingSafeEqualString } from '../../../utils/runtime';
@@ -589,6 +594,21 @@ export function createFlowErrorResponse() {
     };
 }
 
+// Docs: https://developers.facebook.com/documentation/business-messaging/whatsapp/flows/reference/error-codes#endpoint_error_codes
+/** Makes the WhatsApp client fetch the public key again and retry, as after a key change. */
+const FLOW_NOT_DECRYPTED = 421;
+const FLOW_SIGNATURE_INVALID = 432;
+
+function parseFlowEnvelope(body: string): Record<string, string> | undefined {
+    try {
+        const data = JSON.parse(body);
+        const fields = ['encrypted_aes_key', 'encrypted_flow_data', 'initial_vector'];
+        return fields.every((field) => data?.[field] && typeof data[field] === 'string') ? data : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 /**
  * Handle flow requests
  */
@@ -618,13 +638,27 @@ export async function processFlowRequest(
         }
         if (!(await verifyWebhookSignature(body, signature, signingKey))) {
             LOGGER.warn('Invalid request signature');
-            return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
+            return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: FLOW_SIGNATURE_INVALID });
         }
 
-        const data = JSON.parse(body);
+        const data = parseFlowEnvelope(body);
+        if (!data) {
+            LOGGER.warn('Flow request is not an encrypted Flow payload');
+            return new Response(JSON.stringify({ error: 'Invalid request body' }), { status: 400 });
+        }
 
         // Decrypt the request and get decrypted AES key and IV
-        const { decryptedBody, aesKeyBuffer, initialVectorBuffer } = await decryptFlowRequestAsync(data, config);
+        let decrypted: DecryptedFlowRequest;
+        try {
+            decrypted = await decryptFlowRequestAsync(data, config);
+        } catch (error) {
+            // A missing or unreadable private key is a server error: another public key would not help.
+            if (!(error instanceof FlowDecryptionError)) throw error;
+            return new Response(JSON.stringify({ error: 'Could not decrypt the request' }), {
+                status: FLOW_NOT_DECRYPTED,
+            });
+        }
+        const { decryptedBody, aesKeyBuffer, initialVectorBuffer } = decrypted;
 
         // Determine flow type
         const isPing = isFlowPingRequest(decryptedBody);
@@ -667,20 +701,14 @@ export async function processFlowRequest(
         // Return response based on flow type
         if (isError) {
             LOGGER.warn('Flow error notification received', { error: decryptedBody.data });
-
-            // If user handler didn't return a response, use default acknowledgement
-            const errorResponse = result || createFlowErrorResponse();
-
-            return new Response(JSON.stringify(errorResponse), {
-                status: 200,
-                headers: { 'Content-Type': 'application/json' },
-            });
         }
 
-        // Both ping and data_exchange responses need to be encrypted
-        if (isPing || isDataExchange) {
+        // Every response has to be encrypted
+        if (isPing || isError || isDataExchange) {
+            // Meta accepts only the acknowledgement for an error notification, whatever the handler returned
+            const reply = isError ? createFlowErrorResponse() : result;
             // Encrypt the response using decrypted AES key and IV
-            const encryptedResponse = await encryptFlowResponseAsync(result, aesKeyBuffer, initialVectorBuffer);
+            const encryptedResponse = await encryptFlowResponseAsync(reply, aesKeyBuffer, initialVectorBuffer);
 
             // Meta expects the encrypted response as a plain base64 string (not wrapped in JSON)
             return new Response(encryptedResponse, {
