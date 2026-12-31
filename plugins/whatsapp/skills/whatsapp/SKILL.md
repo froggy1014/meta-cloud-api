@@ -9,17 +9,24 @@ You do the work: write the message, design the form, get it checked, put the cod
 
 The `whatsapp` MCP server has the tools. If they are missing, tell the user to run `claude mcp add whatsapp -- npx -y meta-cloud-api-mcp@2`, or to add the same command to their client.
 
-## Choose the server
+## Choose where to submit
 
-Use one server for submitting and sending, never both for the same draft.
+Designing needs no account. For submitting and sending, use one of these and never both for the same draft.
 
-| What is there | Submit and send with |
+| What is there | Use |
 |---|---|
-| The token in `.env.local` (`check_setup` says so) | The `whatsapp` tools, for everything |
-| No token, but Meta's `whatsapp_biz_` tools | Meta's tools for templates. Get `template.json` from `get_code` with `all: true`, show the user the whole text and the account, and set `confirm` only after their yes. |
-| Neither | Nothing yet. Design first, then let the user choose: the token in `.env.local`, or [signing in with Meta](https://meta-cloud-api.site/getting-started/ai-agents/). |
+| `check_setup` finds the credentials the task needs | The `whatsapp` tools, for everything |
+| They are missing, but Meta's `whatsapp_biz_` tools are there | Meta's tools, for templates. See below. |
+| Neither | Design first. Then let the user choose: credentials in `.env.local`, or [signing in with Meta](https://meta-cloud-api.site/getting-started/ai-agents/). |
 
-Meta's tools create no Flows and no AUTHENTICATION templates, and cannot send a template with a FLOW button. In `template.json` the example of a link is the whole address, but their `url_example` takes only what replaces `{{1}}`.
+Meta's tools create no Flows and no AUTHENTICATION templates, and cannot send a template with a FLOW button. Those need the credentials.
+
+With Meta's tools:
+
+1. `get_code` with `all: true` writes `create_template.json`, the input for `whatsapp_biz_create_template`. Its note says what the user still has to supply.
+2. Call the tool without `confirm`. Show the user its whole summary and the account. Only after their yes, call it again with the same arguments and `confirm: true`.
+3. Follow the review with `whatsapp_biz_list_templates`. Offer to send only when it says APPROVED.
+4. Sending with `whatsapp_biz_send_message` is a new decision with its own summary and its own yes. Show the sender, the recipient and the text with the real values. If anything changes, ask again.
 
 ## Choose what to build
 
@@ -35,7 +42,7 @@ Meta's tools create no Flows and no AUTHENTICATION templates, and cannot send a 
 1. **Read the project first**: the framework, the business, the language its customers read, an existing WhatsApp client. Ask only for what you cannot find and cannot sensibly choose. Never invent facts customers will rely on, such as prices, addresses, opening hours or links; use an obvious placeholder and say so.
 2. **Draft** with `design_template` or `design_flow`. Fix what it reports and call it again until it passes.
 3. **Show** the preview link and the text. If the user edits it in the builder, they paste the link back and you call `open_draft`.
-4. **Submit** when the user says so: `submit_template`, or `submit_flow` and then `publish_flow`. Run `check_setup` first if you have not.
+4. **Submit** when the user says so, with Meta's tools as above or with `submit_template`, or `submit_flow` and then `publish_flow`. Run `check_setup` first if you have not.
 5. **Write the code** from `get_code`, fitted to the project: its client, its webhook route, its style. Handle every quick reply and every Flow answer you designed. Then run the project's type check and tests.
 6. **Try it**: once `list_templates` says APPROVED, offer to send one to the user's own number with `send_message`.
 
