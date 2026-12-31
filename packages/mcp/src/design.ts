@@ -4,7 +4,9 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { flowCode, templateCode } from '../../../website/src/builder/code.ts';
 import { fitsLink, type Shared } from '../../../website/src/builder/share.ts';
+import type { TemplateDraft } from '../../../website/src/builder/template.ts';
 import { check, type Drafts, flowInput, type Kind, readable, templateInput, toFlow, toTemplate } from './drafts.ts';
+import { createTemplateInput } from './handoff.ts';
 import { shortLink } from './pack.ts';
 
 declare const __VERSION__: string | undefined;
@@ -21,7 +23,12 @@ export const id = () => z.string().regex(/^\d+$/);
 export const draftName = z.string().describe('Name of the draft');
 
 const flowId = id().optional().describe('Id of the Flow in the account, which submit_flow returns');
-const all = z.boolean().default(false).describe('Also the script that creates it and the JSON Meta takes');
+const all = z
+    .boolean()
+    .default(false)
+    .describe(
+        "Also the script that creates it, the JSON Meta takes, and for a template the input of Meta's own MCP server",
+    );
 const fullLink = z
     .boolean()
     .default(false)
@@ -56,6 +63,22 @@ function passing<S extends Shared>(shared: S): S {
     return shared;
 }
 
+/** For Meta's own MCP server, with what the user still has to supply. */
+function handoff(shared: Shared) {
+    const input = shared.mode === 'template' && createTemplateInput(shared.draft);
+    if (!input) return [];
+    const { header, buttons } = shared.draft as TemplateDraft;
+    const note = [
+        "The input of whatsapp_biz_create_template on Meta's own MCP server. Add waba_id.",
+        header.type !== 'none' &&
+            header.type !== 'text' &&
+            'Add one sample file: header_media_url, header_handle or header_media_from_template_id.',
+        buttons.some(({ type }) => type === 'FLOW') &&
+            'flow_id has to be a published Flow of that account, and most Flows also need navigate_screen, the id of their first screen.',
+    ];
+    return [`create_template.json: ${note.filter(Boolean).join(' ')}\n\`\`\`json\n${pretty(input)}\n\`\`\``];
+}
+
 const code = (shared: Shared, flowId: string | undefined, all: boolean) =>
     text(
         ...(shared.mode === 'flow' ? flowCode(shared.draft) : templateCode(shared.draft))
@@ -64,6 +87,7 @@ const code = (shared: Shared, flowId: string | undefined, all: boolean) =>
                 const filled = flowId ? code.replace('YOUR_FLOW_ID', flowId) : code;
                 return `${file}: ${note}\n\`\`\`${lang}\n${filled}\n\`\`\``;
             }),
+        ...(all ? handoff(shared) : []),
     );
 
 /**
