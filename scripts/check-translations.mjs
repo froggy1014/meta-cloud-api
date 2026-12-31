@@ -143,16 +143,19 @@ function linkProblems({ file, locale }, links) {
     return problems;
 }
 
-/** The files this branch changes, committed or not. Empty when the base is not known, as in a shallow clone. */
+/** The files this branch changes, committed or not, new files included. Only a warning when the base is not known. */
 function changedFiles() {
     const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' }).trim();
     try {
         const base = process.env.TRANSLATIONS_BASE || git('merge-base', 'origin/main', 'HEAD');
         const files = git('-c', 'core.quotePath=false', 'diff', '--name-only', base);
-        return new Set(files.split('\n'));
+        const untracked = git('-c', 'core.quotePath=false', 'ls-files', '--others', '--exclude-standard');
+        return new Set([...files.split('\n'), ...untracked.split('\n')]);
     } catch (error) {
         // CI names its base, so there a failure is a mistake in the workflow.
         if (process.env.TRANSLATIONS_BASE) throw error;
+        console.warn('No origin/main to compare with, so edited translations that are out of date are only warnings.');
+        console.warn('Fetch it, or set TRANSLATIONS_BASE to the commit this branch started from.');
         return new Set();
     }
 }
