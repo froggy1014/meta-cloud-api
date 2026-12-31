@@ -169,6 +169,9 @@ jobs:
             -d '{"type":"text","body":{"body":"Hi"}}' http://localhost:3000/api/simulate
           curl --fail --silent --cookie jar http://localhost:3000/api/chats | grep '"from":"business"'
 
+      - name: Live mode is closed and saves messages
+        run: sh test/live-smoke.sh
+
   scaffold:
     name: create-whatsapp-app smoke (${{ matrix.template }})
     runs-on: ubuntu-latest

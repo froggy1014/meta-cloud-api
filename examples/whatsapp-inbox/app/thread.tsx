@@ -17,16 +17,16 @@ interface Props {
 
 export function Thread({ messages, label, children, ...view }: Props) {
     const log = useRef<HTMLDivElement>(null);
-    const count = messages.length;
+    const newest = messages.at(-1)?.id;
     // To the newest message: when one arrives, and when this pane appears or changes size.
-    // biome-ignore lint/correctness/useExhaustiveDependencies: `count` stands for a new message
+    // biome-ignore lint/correctness/useExhaustiveDependencies: `newest` stands for a new message
     useEffect(() => {
         const element = log.current;
         if (!element) return;
         const observer = new ResizeObserver(() => element.scrollTo({ top: element.scrollHeight }));
         observer.observe(element);
         return () => observer.disconnect();
-    }, [count]);
+    }, [newest]);
 
     const byId = new Map(messages.map((message) => [message.id, message]));
     const reactions = new Map<string, string>();

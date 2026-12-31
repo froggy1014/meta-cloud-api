@@ -15,6 +15,18 @@ import type { Message } from '@/lib/types';
 
 const clock = (at: number) => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
+function formAnswers(json?: string): string | undefined {
+    try {
+        const { flow_token: _, ...answers } = JSON.parse(json ?? '{}');
+        const values = Object.values(answers).map((value) =>
+            typeof value === 'object' ? JSON.stringify(value) : value,
+        );
+        return values.join(', ') || undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 interface Props {
     message: Message;
     quoted?: Message;
@@ -150,12 +162,11 @@ function Bubble({ message, quoted, business, customer, side, onReply, onShareLoc
             );
         default: {
             // The customer's answer to one of these.
-            const { flow_token: _, ...answers } = body.nfm_reply ? JSON.parse(body.nfm_reply.response_json) : {};
             return (
                 <InteractiveReplyBubble
                     {...common}
                     title={previewOf(message)}
-                    description={Object.values(answers).join(', ') || undefined}
+                    description={formAnswers(body.nfm_reply?.response_json)}
                     quotedAuthor={quoted && (quoted.from === side ? 'You' : side === 'customer' ? business : customer)}
                     quotedText={quoted && previewOf(quoted)}
                 />

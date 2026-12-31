@@ -10,7 +10,7 @@ const LABELS: Record<string, string> = {
 
 /** One line for the chat list and for quotes. */
 export function previewOf({ type, body }: Pick<Message, 'type' | 'body'>): string {
-    const text: string =
+    const text: unknown =
         type === 'text'
             ? body.body
             : type === 'location'
@@ -22,9 +22,11 @@ export function previewOf({ type, body }: Pick<Message, 'type' | 'body'>): strin
                   : type === 'interactive'
                     ? (body.button_reply?.title ??
                       body.list_reply?.title ??
-                      (body.nfm_reply && 'Response sent') ??
+                      (body.nfm_reply && 'Form sent') ??
                       body.body?.text ??
                       '')
                     : (LABELS[type] ?? type);
-    return text.replace(/([*_~])(\S(?:.*?\S)?)\1/g, '$2').slice(0, 200);
+    return String(text ?? '')
+        .replace(/([*_~])(\S(?:.*?\S)?)\1/g, '$2')
+        .slice(0, 200);
 }

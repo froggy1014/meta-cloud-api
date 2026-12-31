@@ -20,7 +20,7 @@ export async function visitorNumber(): Promise<string> {
 
 export function numberFor(id: string): string {
     const digits = BigInt(`0x${createHash('sha256').update(id).digest('hex')}`).toString();
-    return `1555${digits.slice(0, 11)}`;
+    return `1${digits.slice(0, 14)}`;
 }
 
 /** The chat a request may touch: in the demo always the visitor's own. */

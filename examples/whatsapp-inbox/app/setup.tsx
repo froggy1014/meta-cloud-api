@@ -91,6 +91,12 @@ export function SetupDialog({ onClose }: { onClose: () => void }) {
                             <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
                         </button>
                     </div>
+                    {/^http:/.test(callback) && (
+                        <p className="mt-2 text-wa-text-secondary">
+                            Meta cannot reach this address. Open the inbox under its public https address to get the
+                            right one.
+                        </p>
+                    )}
                 </li>
                 <li>
                     <h3 className="font-semibold">3. Write to your number from a phone</h3>

@@ -1,6 +1,6 @@
 import { verifyWebhookSignature } from 'meta-cloud-api';
-import { after } from 'next/server';
-import { processor } from '@/lib/inbox';
+import { receive } from '@/lib/inbox';
+import { processor } from '@/lib/whatsapp';
 
 /** Meta calls this once, when you save the callback URL. */
 export async function GET(request: Request): Promise<Response> {
@@ -24,7 +24,5 @@ export async function POST(request: Request): Promise<Response> {
     if (!(await verifyWebhookSignature(body, request.headers.get('x-hub-signature-256'), secret))) {
         return new Response('Invalid signature', { status: 401 });
     }
-    // Meta wants a quick answer and repeats slow webhooks, so the bot runs after it.
-    after(() => processor.processWebhook(new Request(request.url, { method: 'POST', body })));
-    return new Response('OK');
+    return receive(new Request(request.url, { method: 'POST', body }));
 }

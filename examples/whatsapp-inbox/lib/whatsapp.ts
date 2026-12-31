@@ -20,35 +20,43 @@ async function fakeGraphApi(_input: unknown, init?: RequestInit): Promise<Respon
 export const recordingFetch: typeof fetch = async (input, init) => {
     const response = await (isDemo ? fakeGraphApi(input, init) : fetch(input, init));
     if (response.ok && typeof init?.body === 'string' && init.body.startsWith('{')) {
-        const sent = JSON.parse(init.body);
-        const id = (await response.clone().json())?.messages?.[0]?.id;
-        if (id && sent.to && sent.type) {
-            const message: Message = {
-                id,
-                from: 'business',
-                at: Date.now(),
-                type: sent.type,
-                body: sent[sent.type],
-                contextId: sent.context?.message_id,
-                status: isDemo ? 'read' : 'sent',
-            };
-            await store.addMessage(sent.to, message);
-            await store.saveContact(
-                sent.to,
-                sent.type === 'reaction' ? { lastAt: message.at } : { lastAt: message.at, preview: previewOf(message) },
-            );
-        }
+        // WhatsApp has the message: a problem here must not look like one with sending.
+        await record(JSON.parse(init.body), response.clone()).catch((error) =>
+            console.error('[inbox] A sent message was not saved:', error instanceof Error ? error.message : error),
+        );
     }
     return response;
 };
+
+async function record(sent: any, response: Response) {
+    const id = (await response.json())?.messages?.[0]?.id;
+    const to = sent.to || sent.recipient;
+    if (id && to && sent.type) {
+        const message: Message = {
+            id,
+            from: 'business',
+            at: Date.now(),
+            type: sent.type,
+            body: sent[sent.type],
+            contextId: sent.context?.message_id,
+            status: isDemo ? 'read' : 'sent',
+        };
+        await store.addMessage(to, message);
+        await store.saveContact(
+            to,
+            sent.type === 'reaction' ? { lastAt: message.at } : { lastAt: message.at, preview: previewOf(message) },
+        );
+    }
+}
+
+/** A customer is known by phone number, or by a user ID such as `US.123` if they hide it. */
+export const addressOf = (id: string) => (/^\d+$/.test(id) ? { to: id } : { recipient: id });
 
 export const processor = new WebhookProcessor({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN || 'demo',
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID || 100000000000001),
     businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN,
-    // Meta repeats a webhook it is not sure about.
-    dedupe: { store },
     fetch: recordingFetch,
 });
 

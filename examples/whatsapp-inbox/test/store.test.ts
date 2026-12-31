@@ -52,9 +52,17 @@ describe.each(stores)('%s store', (_name, create) => {
         expect((await store.messages('a'))[0].status).toBe('read');
     });
 
-    it('lets a webhook through once', async () => {
+    it('keeps the highest status when updates arrive together', async () => {
         const store = create();
-        expect(await store.setIfAbsent('k', 60)).toBe(true);
-        expect(await store.setIfAbsent('k', 60)).toBe(false);
+        await store.addMessage('a', text('m', 'business'));
+        await Promise.all((['read', 'delivered', 'sent'] as const).map((status) => store.setStatus('a', 'm', status)));
+        expect((await store.messages('a'))[0].status).toBe('read');
+    });
+
+    it('adds a repeated message once', async () => {
+        const store = create();
+        const added = await Promise.all([store.addMessage('a', text('m')), store.addMessage('a', text('m'))]);
+        expect(added.sort()).toEqual([false, true]);
+        expect(await store.messages('a')).toHaveLength(1);
     });
 });

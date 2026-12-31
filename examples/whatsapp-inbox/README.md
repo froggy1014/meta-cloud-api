@@ -24,7 +24,7 @@ Or with Node.js 20.12 or newer and pnpm: `pnpm install && pnpm dev`. Then open h
 
 1. Create a [Meta app with WhatsApp](https://developers.facebook.com/docs/whatsapp/cloud-api/get-started).
 2. Set the variables below. On Vercel: Settings, Environment Variables, then redeploy. With Docker: `cp .env.example .env`, fill it in, then `docker compose up`.
-3. Open the app, sign in as `admin` with your password, and copy the callback URL from **Setup** into your Meta app under WhatsApp, Configuration. Subscribe to `messages`.
+3. Open the app at its public https address, sign in as `admin` with your password, and copy the callback URL from **Setup** into your Meta app under WhatsApp, Configuration. Subscribe to `messages`.
 4. Write to your number from a phone.
 
 | Variable | |
@@ -37,7 +37,7 @@ Or with Node.js 20.12 or newer and pnpm: `pnpm install && pnpm dev`. Then open h
 | `RETENTION_DAYS` | Optional. Chats without a new message are deleted after 30 days |
 | `ANTHROPIC_API_KEY` | Optional. Claude answers free text; otherwise the bot shows its menu |
 
-**On Vercel, add Redis before you go live**: Storage, Create Database, Upstash for Redis. It sets `KV_URL` or `REDIS_URL` for you. Without it, chats are in the memory of one instance and get lost.
+**On Vercel, add Redis**, for the demo too if others will see it: Storage, Create Database, Upstash for Redis. It sets `KV_URL` or `REDIS_URL` for you. Without it, chats are in the memory of one instance: they get lost, and a second instance does not see them.
 
 **With Docker, Meta needs a public https address.** For a test, `docker compose --profile tunnel up` prints a temporary one (`docker compose logs tunnel`). For a fixed address, set `TUNNEL_TOKEN` from a [Cloudflare tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) that points to `http://app:3000`, or put your own proxy in front.
 

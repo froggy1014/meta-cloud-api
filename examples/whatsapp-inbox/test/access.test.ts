@@ -1,4 +1,6 @@
 import { createHmac } from 'node:crypto';
+import type { WhatsAppMessage } from 'meta-cloud-api';
+import { createMessageWebhook } from 'meta-cloud-api/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const background: (() => unknown)[] = [];
@@ -17,6 +19,8 @@ const LIVE = { CLOUD_API_ACCESS_TOKEN: 'token', WA_PHONE_NUMBER_ID: '1', REDIS_U
 const DEMO = { CLOUD_API_ACCESS_TOKEN: '', WA_PHONE_NUMBER_ID: '' };
 afterEach(() => {
     vi.unstubAllEnvs();
+    // The store survives module resets, as it does hot reloads.
+    delete (globalThis as { __inboxStore?: unknown }).__inboxStore;
     background.length = 0;
 });
 
@@ -49,8 +53,16 @@ describe('the inbox in live mode', () => {
 });
 
 describe('the webhook', () => {
-    const body = '{"object":"whatsapp_business_account","entry":[]}';
-    const post = async (env: Record<string, string>, signature?: string) => {
+    const message = (phoneNumberId: string, id: string) =>
+        JSON.stringify(
+            createMessageWebhook(
+                { from: '15550100001', id, timestamp: '1', type: 'text', text: { body: 'Hi' } } as WhatsAppMessage,
+                { phoneNumberId },
+            ),
+        );
+    const body = message('1', 'wamid.ours');
+    const sign = (text: string) => `sha256=${createHmac('sha256', 'app-secret').update(text).digest('hex')}`;
+    const post = async (env: Record<string, string>, signature?: string, body = message('1', 'wamid.ours')) => {
         const { POST } = await load(() => import('../app/api/webhook/route'), { ...LIVE, ...env });
         return POST(
             new Request('https://inbox.test/api/webhook', {
@@ -62,13 +74,22 @@ describe('the webhook', () => {
     };
 
     it('accepts only what Meta signed', async () => {
-        const signature = `sha256=${createHmac('sha256', 'app-secret').update(body).digest('hex')}`;
+        const signature = sign(body);
         expect((await post({ APP_SECRET: '' }, signature)).status).toBe(503);
         expect((await post({ APP_SECRET: 'app-secret' })).status).toBe(401);
         expect((await post({ APP_SECRET: 'app-secret' }, `sha256=${'0'.repeat(64)}`)).status).toBe(401);
         expect(background).toHaveLength(0);
         expect((await post({ APP_SECRET: 'app-secret' }, signature)).status).toBe(200);
+        // Saved before the answer to Meta; only the bot runs after it.
+        const { store } = await import('../lib/store');
+        expect(await store.messages('15550100001')).toHaveLength(1);
         expect(background).toHaveLength(1);
+    });
+
+    it('ignores messages to another number of the account', async () => {
+        const other = message('2', 'wamid.other');
+        expect((await post({ APP_SECRET: 'app-secret' }, sign(other), other)).status).toBe(200);
+        expect(background).toHaveLength(0);
     });
 });
 

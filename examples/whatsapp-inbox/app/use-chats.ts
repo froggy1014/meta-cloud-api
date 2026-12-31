@@ -24,9 +24,11 @@ export function useChats(open: string | undefined) {
     const [chat, setChat] = useState<{ id?: string; messages: Message[] }>({ messages: [] });
     const [offline, setOffline] = useState(false);
     const latest = useRef(0);
+    const loading = useRef(false);
 
     const refresh = useCallback(async () => {
         const turn = ++latest.current;
+        loading.current = true;
         try {
             const response = await fetch(`/api/chats${open ? `?contact=${encodeURIComponent(open)}` : ''}`);
             if (!response.ok) throw new Error(String(response.status));
@@ -38,12 +40,17 @@ export function useChats(open: string | undefined) {
             setOffline(false);
         } catch {
             if (turn === latest.current) setOffline(true);
+        } finally {
+            if (turn === latest.current) loading.current = false;
         }
     }, [open]);
 
     useEffect(() => {
         refresh();
-        const timer = setInterval(() => document.visibilityState === 'visible' && refresh(), EVERY_MS);
+        const timer = setInterval(() => {
+            // On a slow connection, wait for the last answer instead of replacing it.
+            if (document.visibilityState === 'visible' && !loading.current) refresh();
+        }, EVERY_MS);
         document.addEventListener('visibilitychange', refresh);
         return () => {
             clearInterval(timer);

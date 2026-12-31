@@ -11,10 +11,9 @@ export interface Store {
     /** Creates the contact if needed. `unread` is added to the count, or resets it when 0. */
     saveContact(id: string, change: Partial<Omit<Contact, 'id'>>): Promise<void>;
     messages(contact: string): Promise<Message[]>;
-    addMessage(contact: string, message: Message): Promise<void>;
+    /** `false` if it was there already: Meta repeats a webhook it is not sure about. */
+    addMessage(contact: string, message: Message): Promise<boolean>;
     setStatus(contact: string, id: string, status: Status, error?: string): Promise<void>;
-    /** For the SDK: `true` only for the first of several deliveries of a webhook. */
-    setIfAbsent(key: string, ttlSeconds: number): Promise<boolean>;
 }
 
 const RANK: Record<Status, number> = { sent: 0, delivered: 1, read: 2, failed: 3 };
@@ -34,7 +33,6 @@ const newContact = (id: string): Contact => ({
 /** For local use and the demo. Lost on restart, and not shared between instances. */
 export function memoryStore(ttlSeconds: number): Store {
     const chats = new Map<string, { contact: Contact; messages: Message[] }>();
-    const seen = new Map<string, number>();
     const alive = () => {
         const oldest = Date.now() - ttlSeconds * 1000;
         for (const [id, { contact }] of chats) if (contact.lastAt && contact.lastAt < oldest) chats.delete(id);
@@ -60,8 +58,10 @@ export function memoryStore(ttlSeconds: number): Store {
         messages: async (id) => (alive().get(id)?.messages ?? []).map((message) => ({ ...message })),
         async addMessage(id, message) {
             const { messages } = chat(id);
+            if (messages.some((m) => m.id === message.id)) return false;
             messages.push(message);
             messages.splice(0, messages.length - MAX_MESSAGES);
+            return true;
         },
         async setStatus(id, messageId, status, error) {
             const message = alive()
@@ -69,15 +69,23 @@ export function memoryStore(ttlSeconds: number): Store {
                 ?.messages.find((m) => m.id === messageId);
             if (message && isNewer(status, message.status)) Object.assign(message, { status, error });
         },
-        async setIfAbsent(key, ttl) {
-            const now = Date.now();
-            for (const [k, until] of seen) if (until < now) seen.delete(k);
-            if (seen.has(key)) return false;
-            seen.set(key, now + ttl * 1000);
-            return true;
-        },
     };
 }
+
+// Scripts, because each has to happen as a whole: webhooks arrive at the same time.
+const ADD_MESSAGE = `
+if not redis.call('SET', KEYS[1], '1', 'NX', 'EX', ARGV[3]) then return 0 end
+redis.call('RPUSH', KEYS[2], ARGV[1])
+redis.call('LTRIM', KEYS[2], -tonumber(ARGV[2]), -1)
+redis.call('EXPIRE', KEYS[2], ARGV[3])
+return 1`;
+const SET_STATUS = `
+local rank = { sent = 0, delivered = 1, read = 2, failed = 3 }
+local now = redis.call('HGET', KEYS[1], ARGV[1])
+if now and rank[cjson.decode(now).status] >= tonumber(ARGV[3]) then return 0 end
+redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
+redis.call('EXPIRE', KEYS[1], ARGV[4])
+return 1`;
 
 /** Any Redis, including Upstash over `rediss://`. */
 export function redisStore(url: string, prefix: string, ttlSeconds: number): Store {
@@ -146,39 +154,24 @@ export function redisStore(url: string, prefix: string, ttlSeconds: number): Sto
             });
         },
         async addMessage(id, message) {
-            const client = await ready();
-            await client
-                .multi()
-                .rPush(messagesKey(id), JSON.stringify(message))
-                .lTrim(messagesKey(id), -MAX_MESSAGES, -1)
-                .expire(messagesKey(id), ttlSeconds)
-                .exec();
+            const added = await (await ready()).eval(ADD_MESSAGE, {
+                keys: [`${prefix}:seen:${id}:${message.id}`, messagesKey(id)],
+                arguments: [JSON.stringify(message), String(MAX_MESSAGES), String(ttlSeconds)],
+            });
+            return added === 1;
         },
         async setStatus(id, messageId, status, error) {
-            const client = await ready();
-            const now = await client.hGet(statusKey(id), messageId);
-            if (!isNewer(status, now ? JSON.parse(now).status : undefined)) return;
-            await client
-                .multi()
-                .hSet(statusKey(id), messageId, JSON.stringify({ status, error }))
-                .expire(statusKey(id), ttlSeconds)
-                .exec();
-        },
-        async setIfAbsent(key, ttl) {
-            const client = await ready();
-            return (
-                (await client.set(`${prefix}:seen:${key}`, '1', {
-                    condition: 'NX',
-                    expiration: { type: 'EX', value: ttl },
-                })) === 'OK'
-            );
+            await (await ready()).eval(SET_STATUS, {
+                keys: [statusKey(id)],
+                arguments: [messageId, JSON.stringify({ status, error }), String(RANK[status]), String(ttlSeconds)],
+            });
         },
     };
 }
 
-// Demo chats never mix with real ones, even in the same database.
-const create = () =>
-    redisUrl ? redisStore(redisUrl, isDemo ? 'wa-demo' : 'wa-live', retention) : memoryStore(retention);
+// Demo chats and other numbers never mix with these, even in the same database.
+const prefix = isDemo ? 'wa-demo' : `wa-live:${process.env.WA_PHONE_NUMBER_ID}`;
+const create = () => (redisUrl ? redisStore(redisUrl, prefix, retention) : memoryStore(retention));
 
 // On globalThis, so hot reload keeps the chats and the connection.
 const kept = globalThis as typeof globalThis & { __inboxStore?: Store };
