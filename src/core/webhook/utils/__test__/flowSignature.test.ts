@@ -44,7 +44,7 @@ describe('Flow signatures use the App Secret', () => {
             appSecret: 'app-secret',
             webhookVerificationToken: 'verify-token',
         });
-        expect((await processFlowRequest(request('verify-token'), config, client, new Map())).status).toBe(401);
+        expect((await processFlowRequest(request('verify-token'), config, client, new Map())).status).toBe(432);
         expect(decryptFlowRequestAsync).not.toHaveBeenCalled();
     });
     it('keeps the documented legacy fallback when App Secret is absent', async () => {

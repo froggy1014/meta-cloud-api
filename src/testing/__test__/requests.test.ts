@@ -1,5 +1,5 @@
 import { FlowTypeEnum, generateEncryption, WebhookProcessor } from 'meta-cloud-api';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
     createFlowRequest,
     createSignedWebhookRequest,
@@ -140,7 +140,81 @@ describe('Flow requests', () => {
         });
         const flow = await createFlowRequest({ screen: 'START', data: {} }, { publicKey: keys.publicPem });
         expect(flow.request.headers.get('x-hub-signature-256')).toBeNull();
-        expect((await processor.processFlow(flow.request)).status).toBe(401);
+        expect((await processor.processFlow(flow.request)).status).toBe(432);
+    });
+
+    it('is answered with 421 when it was encrypted for another key', async () => {
+        const [current, old] = [await generateFlowKeyPair(), await generateFlowKeyPair()];
+        const processor = new WebhookProcessor({
+            accessToken: 'test-token',
+            phoneNumberId: 1,
+            appSecret: APP_SECRET,
+            privatePem: current.privatePem,
+        });
+        const handler = vi.fn();
+        processor.onFlow(FlowTypeEnum.All, handler);
+        const flow = await createFlowRequest({ data: {} }, { publicKey: old.publicPem, appSecret: APP_SECRET });
+        expect((await processor.processFlow(flow.request)).status).toBe(421);
+        expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('keeps 500 for a missing private key and for a handler that throws', async () => {
+        const keys = await generateFlowKeyPair();
+        const config = { accessToken: 'test-token', phoneNumberId: 1, appSecret: APP_SECRET };
+        const request = async () =>
+            (await createFlowRequest({ data: {} }, { publicKey: keys.publicPem, appSecret: APP_SECRET })).request;
+
+        const withoutKey = new WebhookProcessor({ ...config, privatePem: '' });
+        expect((await withoutKey.processFlow(await request())).status).toBe(500);
+
+        const failing = new WebhookProcessor({ ...config, privatePem: keys.privatePem });
+        failing.onFlow(FlowTypeEnum.Change, () => {
+            throw new Error('database is down');
+        });
+        expect((await failing.processFlow(await request())).status).toBe(500);
+    });
+
+    it("recognises Meta's error notification and encrypts the acknowledgement", async () => {
+        const keys = await generateFlowKeyPair();
+        const processor = new WebhookProcessor({
+            accessToken: 'test-token',
+            phoneNumberId: 1,
+            appSecret: APP_SECRET,
+            privatePem: keys.privatePem,
+        });
+        const [onChange, onError] = [vi.fn(), vi.fn()];
+        processor.onFlow(FlowTypeEnum.Change, onChange);
+        const send = async () => {
+            const flow = await createFlowRequest(
+                { data: { error: 'invalid-screen-transition', error_message: 'Not in the routing model' } },
+                { publicKey: keys.publicPem, appSecret: APP_SECRET },
+            );
+            const response = await processor.processFlow(flow.request);
+            expect(response.body).not.toContain('acknowledged');
+            return flow.decryptResponse(response);
+        };
+
+        expect(await send()).toEqual({ data: { acknowledged: true } });
+        processor.onFlow(FlowTypeEnum.Error, onError);
+        expect(await send()).toEqual({ data: { acknowledged: true } });
+        expect(onError).toHaveBeenCalledOnce();
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it.each(['INIT', 'BACK'] as const)('passes a %s request without data to the handler', async (action) => {
+        const keys = await generateFlowKeyPair();
+        const processor = new WebhookProcessor({
+            accessToken: 'test-token',
+            phoneNumberId: 1,
+            appSecret: APP_SECRET,
+            privatePem: keys.privatePem,
+        });
+        processor.onFlow(FlowTypeEnum.Change, () => ({ screen: 'START', data: {} }));
+        const flow = await createFlowRequest({ action }, { publicKey: keys.publicPem, appSecret: APP_SECRET });
+        expect(await flow.decryptResponse(await processor.processFlow(flow.request))).toEqual({
+            screen: 'START',
+            data: {},
+        });
     });
 
     it('explains an unsupported public key format', async () => {

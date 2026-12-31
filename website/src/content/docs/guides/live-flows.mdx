@@ -63,6 +63,18 @@ In the endpoint, look up `flow_token` before you save, and refuse one you did no
 
 Checking and saving are two steps, and two customers can pass the check together. Let your database decide: put a unique constraint on the slot, and when the insert fails, return the same screen with an `error_message`, as the endpoint already does for a time that is gone.
 
+## What the SDK answers for you
+
+The SDK replies with the statuses WhatsApp expects, before or after your handler runs:
+
+| Request | Status | What WhatsApp does |
+|---|---|---|
+| Encrypted for an old or different key | 421 | Fetches your public key again and retries |
+| Wrong or missing signature | 432 | Shows a general error |
+| Your handler throws, or the private key is missing | 500 | Shows a general error |
+
+When an earlier answer of yours was not valid, Meta sends an error notification. The SDK logs it and acknowledges it. To act on it, register a handler for `FlowTypeEnum.Error`; the reason is in `data.error_message`.
+
 ## Test it
 
 `createFlowRequest()` from `meta-cloud-api/testing` encrypts and signs a request the way Meta does, so you can test the endpoint without an account. See the [testing guide](/guides/testing/).

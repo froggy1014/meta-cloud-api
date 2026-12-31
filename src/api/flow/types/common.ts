@@ -287,7 +287,7 @@ export interface FlowSuccessScreenResponse {
 export interface FlowErrorNotificationRequest {
     version: '3.0';
     action: Exclude<FlowActionEnum, FlowActionEnum.BACK>;
-    screen: string;
+    screen?: string;
     flow_token: string;
     data: {
         error: string;

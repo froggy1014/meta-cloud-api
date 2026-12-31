@@ -48,7 +48,7 @@ export function isFlowDataExchangeRequest(request: FlowEndpointRequest): request
         return false;
     }
 
-    const { action, version, screen, data } = request;
+    const { action, version, screen } = request;
 
     // Validate API version
     const hasValidVersion = version === '3.0';
@@ -59,11 +59,8 @@ export function isFlowDataExchangeRequest(request: FlowEndpointRequest): request
     // Screen is optional, but when present must be a string and not 'SUCCESS'
     const hasValidScreen = typeof screen === 'undefined' || (isString(screen) && screen !== 'SUCCESS');
 
-    // Data is required except for DATA_EXCHANGE action
-    const hasValidData = action === FlowActionEnum.DATA_EXCHANGE || isObject(data);
-
-    // All conditions must be met for a valid data exchange request
-    return hasValidVersion && hasValidAction && hasValidScreen && hasValidData;
+    // Meta may leave out the data of INIT and BACK requests, so it is not checked
+    return hasValidVersion && hasValidAction && hasValidScreen;
 }
 
 /**
@@ -75,7 +72,7 @@ export function isFlowDataExchangeRequest(request: FlowEndpointRequest): request
  */
 export function isFlowErrorRequest(request: FlowEndpointRequest): request is FlowErrorNotificationRequest & {
     action: (typeof ERROR_ACTIONS)[number];
-    screen: string;
+    screen?: string;
     flow_token: string;
     data: {
         error: string;
@@ -92,16 +89,11 @@ export function isFlowErrorRequest(request: FlowEndpointRequest): request is Flo
     // Check if the action is one of the allowed actions for error notifications
     const hasValidAction = ERROR_ACTIONS.includes(action as any);
 
-    // Screen is required for error notifications
-    const hasValidScreen = isString(screen);
+    // Meta's own example leaves the screen out
+    const hasValidScreen = typeof screen === 'undefined' || isString(screen);
 
     // Validate error data structure
-    const hasValidData =
-        isObject(data) &&
-        'error_key' in data &&
-        isString(data.error) &&
-        'error_message' in data &&
-        isString(data.error_message);
+    const hasValidData = isObject(data) && isString(data.error) && isString(data.error_message);
 
     // All conditions must be met for a valid error notification request
     return hasValidAction && hasValidScreen && hasValidData;

@@ -170,11 +170,11 @@ describe('fastifyWebhookHandler with a real Fastify app', () => {
             expect(await flow.decryptResponse(res.body)).toEqual({ data: { status: 'active' }, version: '3.0' });
         });
 
-        it('rejects an unsigned Flow request with 401', async () => {
+        it('rejects an unsigned Flow request with 432', async () => {
             const flow = await createEncryptedFlowPing();
             const { app } = setup({ privatePem: flow.privatePem });
             const res = await app.inject(post('/flow', flow.body));
-            expect(res.statusCode).toBe(401);
+            expect(res.statusCode).toBe(432);
         });
     });
 
