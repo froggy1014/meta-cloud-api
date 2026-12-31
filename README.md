@@ -24,7 +24,7 @@ cd my-bot && npm run dev
 
 It opens in mock mode: you play the customer in the browser, your message runs through the SDK as a real webhook payload, and `lib/bot.ts` replies. Add credentials to `.env.local` and the same code talks to real WhatsApp. See [create-whatsapp-app](./packages/create-whatsapp-app).
 
-**Rather have an AI do it?** Give Claude or ChatGPT this address as a custom connector. Nothing to install, no account needed:
+**Rather have an AI do it?** Give Claude or ChatGPT this address as a custom connector. Nothing to install, no Meta account needed:
 
 ```text
 https://meta-cloud-api.site/mcp

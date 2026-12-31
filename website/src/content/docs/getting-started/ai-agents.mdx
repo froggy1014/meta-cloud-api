@@ -5,17 +5,15 @@ description: Connect Claude, ChatGPT, Claude Code, Cursor or another agent, and 
 
 import { LinkButton, Tabs, TabItem } from '@astrojs/starlight/components';
 
-Say what you want to send. Your agent writes the template or [Flow](/api/flows/), checks it against Meta's rules, and gives you a preview you can tap through. When you say so, it submits the draft to your own account and adds the TypeScript to your project.
+Say what you want to send. Your agent writes the template or [Flow](/api/flows/), checks it against Meta's rules, and gives you a preview you can tap through and the TypeScript. Installed on your computer, it also submits the draft to your own account when you say so.
 
 > **You:** Make a booking form for my salon, and a reminder for the day before.
 >
 > **Agent:** Both drafts pass. Here are the previews.
->
-> **You:** Good. Submit them.
 
 ## Connect by address
 
-Nothing to install, and no account or token needed:
+Nothing to install, and no Meta account or token needed:
 
 ```text
 https://meta-cloud-api.site/mcp
@@ -46,7 +44,7 @@ Any client that takes a remote [MCP](https://modelcontextprotocol.io) server ove
 </TabItem>
 </Tabs>
 
-This server designs, checks, previews and writes the code. It cannot reach a WhatsApp account, and it does not save your drafts: the preview link holds the whole draft, so anyone who has the link can read it.
+This server designs, checks, previews and writes the code. It cannot reach a WhatsApp account, and it does not save your drafts. The preview link holds the whole draft, so anyone who has the link can read it, and opening it sends the draft to this site, whose host may keep the address in its request log. Leave customer data out of drafts.
 
 ## Install to submit and send
 

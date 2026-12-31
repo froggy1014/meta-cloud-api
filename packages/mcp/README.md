@@ -12,7 +12,7 @@ It is an [MCP](https://modelcontextprotocol.io) server for the official WhatsApp
 
 ## Connect by address
 
-Claude, ChatGPT and other chats can use `https://meta-cloud-api.site/mcp` as a custom connector without authentication. It designs, checks, previews and writes the code. It takes no credentials and does not save drafts; the preview link holds the draft itself.
+Claude, ChatGPT and other chats can use `https://meta-cloud-api.site/mcp` as a custom connector without authentication. It designs, checks, previews and writes the code. It takes no credentials and does not save drafts; the preview link holds the draft itself, and opening it sends that link to the site.
 
 Everything below is about this package, which runs on your computer and can also submit and send.
 

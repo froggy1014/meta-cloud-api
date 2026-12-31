@@ -17,7 +17,6 @@ permissions:
 jobs:
   publish:
     name: Publish
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -25,27 +24,36 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v5
+        with:
+          # The commit that was released, not what main has become since.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Look for a new version
         id: version
         run: |
           name="$(jq -r .mcpName package.json)"
           version="$(jq -r .version package.json)"
-          listed="$(curl -fsS --get https://registry.modelcontextprotocol.io/v0/servers --data-urlencode "search=$name" \
-            | jq --arg v "$version" '[.servers[] | (.server // .) | select(.version == $v)] | length')"
-          if [ "$listed" -gt 0 ]; then
+          curl -fsS --get https://registry.modelcontextprotocol.io/v0/servers \
+            --data-urlencode "search=$name" --data-urlencode "version=$version" > listed.json
+          if jq -e --arg n "$name" --arg v "$version" \
+            'any(.servers[]?; (.server // .) | .name == $n and .version == $v)' listed.json > /dev/null; then
             echo "$name $version is already listed."
             exit 0
           fi
           # A release shows up on npm a few minutes after it is published.
           for _ in $(seq 40); do
-            if [ "$(curl -fsS "https://registry.npmjs.org/meta-cloud-api-mcp" | jq -r --arg v "$version" '.versions[$v].mcpName // ""')" = "$name" ]; then
-              echo "publish=$version" >> "$GITHUB_OUTPUT"
+            if curl -fsS "https://registry.npmjs.org/meta-cloud-api-mcp/$version" -o npm.json; then
+              if [ "$(jq -r '.mcpName // ""' npm.json)" = "$name" ]; then
+                echo "publish=$version" >> "$GITHUB_OUTPUT"
+              else
+                echo "::notice::meta-cloud-api-mcp@$version was published without this mcpName and cannot be listed."
+              fi
               exit 0
             fi
             sleep 15
           done
-          echo "::notice::meta-cloud-api-mcp@$version with mcpName $name is not on npm, so there is nothing to list."
+          echo "::error::meta-cloud-api-mcp@$version is not on npm."
+          exit 1
 
       - name: Publish
         if: steps.version.outputs.publish

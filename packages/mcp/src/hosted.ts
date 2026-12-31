@@ -23,27 +23,22 @@ const HEADERS = {
 /** Well above any draft, whose link has to fit into an address anyway. */
 const MAX_BODY = 256 * 1024;
 
-const refuse = (status: number, message: string, headers = {}) =>
-    Response.json({ jsonrpc: '2.0', error: { code: -32000, message }, id: null }, { status, headers });
-
 async function answer(request: Request): Promise<Response> {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204 });
     // Every answer comes with its request, so there is no stream to open and no session to end.
-    if (request.method !== 'POST') return refuse(405, 'Use POST', { allow: 'POST, OPTIONS' });
-    const body = await request.text();
-    if (body.length > MAX_BODY) return refuse(413, 'Request too large');
-    let parsedBody: unknown;
-    try {
-        parsedBody = JSON.parse(body);
-    } catch {
-        return refuse(400, 'Not JSON');
+    if (request.method !== 'POST') {
+        const error = { code: -32000, message: 'Use POST' };
+        return Response.json({ jsonrpc: '2.0', error, id: null }, { status: 405, headers: { allow: 'POST, OPTIONS' } });
     }
     const server = new McpServer({ name: 'whatsapp', version }, { instructions: INSTRUCTIONS });
     designTools(server, new Drafts(), true);
-    const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
+    const transport = new WebStandardStreamableHTTPServerTransport({
+        enableJsonResponse: true,
+        maxRequestBodySize: MAX_BODY,
+    });
     await server.connect(transport);
     try {
-        return await transport.handleRequest(request, { parsedBody });
+        return await transport.handleRequest(request);
     } finally {
         await server.close();
     }

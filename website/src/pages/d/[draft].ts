@@ -5,12 +5,18 @@ import { unpack } from '../../../../packages/mcp/src/pack.ts';
 export const prerender = false;
 
 export const GET: APIRoute = ({ params }) => {
-    const hash = unpack(params.draft ?? '');
-    // Without a draft the builder says that the link is incomplete.
-    const headers = {
-        location: `/builder/${hash ?? '#flow='}`,
-        'x-robots-tag': 'noindex',
-        'cache-control': 'no-store',
-    };
-    return new Response(null, { status: 302, headers });
+    // Without a draft the builder says that the link is incomplete. The hash has only letters, digits, #, =, - and _.
+    const hash = unpack(params.draft ?? '') ?? '#flow=';
+    // A page and not a redirect: a whole draft can be longer than a header may be.
+    return new Response(
+        `<!doctype html><title>Opening the draft</title><script>location.replace('/builder/${hash}')</script>`,
+        {
+            headers: {
+                'content-type': 'text/html; charset=utf-8',
+                'x-robots-tag': 'noindex',
+                'referrer-policy': 'no-referrer',
+                'cache-control': 'no-store',
+            },
+        },
+    );
 };

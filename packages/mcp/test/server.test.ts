@@ -410,7 +410,6 @@ describe('the account', () => {
 
 describe('the hosted server', () => {
     const ADDRESS = 'https://meta-cloud-api.site/mcp';
-    const post = (body: string) => handle(new Request(ADDRESS, { method: 'POST', body }));
 
     it('designs without an account and remembers nothing', async () => {
         const client = new Client({ name: 'test', version: '1' });
@@ -446,9 +445,25 @@ describe('the hosted server', () => {
         expect(unpack(deflateRawSync('{"mode":"other","draft":{}}').toString('base64url'))).toBeNull();
     });
 
+    it('stops at drafts no link can carry', async () => {
+        const { call } = await connect();
+        const [screen] = booking.screens;
+        const options = Array.from({ length: 201 }, (_, i) => `${i}`);
+        const fields = [{ kind: 'input', label: 'Name', options }];
+        const large = await call('design_flow', { ...booking, screens: [{ ...screen, fields }] });
+        expect(large.failed).toBe(true);
+        const started = performance.now();
+        const spaces = await call('design_template', { ...good, body: `{{${' '.repeat(200_000)}` });
+        expect(spaces.said).toContain('Too large');
+        await call('design_template', { ...good, body: `a {{${' '.repeat(4_900)}` });
+        expect(performance.now() - started).toBeLessThan(1000);
+    });
+
     it('refuses what it cannot read', async () => {
+        const headers = { 'content-type': 'application/json', accept: 'application/json, text/event-stream' };
+        const post = (body: string) => handle(new Request(ADDRESS, { method: 'POST', body, headers }));
         expect((await post('no')).status).toBe(400);
-        expect((await post('x'.repeat(300_000))).status).toBe(413);
+        expect((await post(`"${'가'.repeat(100_000)}"`)).status).toBe(413);
         expect((await handle(new Request(ADDRESS))).status).toBe(405);
         const preflight = await handle(new Request(ADDRESS, { method: 'OPTIONS' }));
         expect(preflight.headers.get('access-control-allow-origin')).toBe('*');

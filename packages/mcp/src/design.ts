@@ -3,7 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { flowCode, templateCode } from '../../../website/src/builder/code.ts';
-import type { Shared } from '../../../website/src/builder/share.ts';
+import { fitsLink, type Shared } from '../../../website/src/builder/share.ts';
 import { check, type Drafts, flowInput, type Kind, readable, templateInput, toFlow, toTemplate } from './drafts.ts';
 import { shortLink } from './pack.ts';
 
@@ -72,6 +72,9 @@ const code = (shared: Shared, flowId: string | undefined, all: boolean) =>
  */
 export function designTools(server: McpServer, drafts: Drafts, hosted = false) {
     async function report(shared: Shared, full = false) {
+        if (!fitsLink(shared)) {
+            throw new Error('Too large for a draft: at most 10 buttons, 200 options and 5000 characters in one text.');
+        }
         drafts.save(shared);
         const { name } = shared.draft;
         const problems = problemsOf(shared);
