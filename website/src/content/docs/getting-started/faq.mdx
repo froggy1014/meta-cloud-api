@@ -13,7 +13,7 @@ No. It is an independent open-source project and is not affiliated with Meta or 
 
 ## Is it free?
 
-The SDK is free and MIT licensed. Meta charges your WhatsApp Business account for messages that are delivered, with rates that depend on the message category and the country of the recipient. Meta changes these rules from time to time, so check [Meta's pricing page](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing) before you plan a budget.
+The SDK is free and MIT licensed. Meta charges your WhatsApp Business account per delivered message, with rates that depend on the message category and the country of the recipient, and some messages are free. Meta changes these rules from time to time, so check [Meta's pricing page](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing) before you plan a budget.
 
 ## How is it different from whatsapp-web.js and Baileys?
 
@@ -21,7 +21,7 @@ Those libraries automate a personal WhatsApp account through the WhatsApp Web pr
 
 ## Can I send a message to anyone at any time?
 
-You can send a [template](/api/templates/) that Meta has approved to a customer who agreed to hear from you. Free-form messages, such as plain text or images, only work in the 24 hours after the customer last messaged or called you. The [customer service window helpers](/guides/production-helpers/#customer-service-window) check whether that window is open.
+No. The customer must have agreed to hear from you, and free-form messages, such as a plain text reply, only work in the 24 hours after the customer last messaged or called you. Outside that window, send a [template](/api/templates/) that Meta has approved, or a utility message with [Direct Send](/api/direct-send/), which creates the template for you. The [customer service window helpers](/guides/production-helpers/#customer-service-window) check whether that window is open.
 
 ## Can I try it without a Meta account?
 
@@ -33,7 +33,7 @@ It runs on Node.js 20.12 or later, Bun, Deno, Cloudflare Workers and Vercel Edge
 
 ## How do I receive WhatsApp messages in Node.js?
 
-Meta sends each incoming message to an HTTPS webhook on your server. The adapter answers Meta's verification request, checks the signature of every delivery and passes your handler a typed message. Start with the [webhook overview](/webhooks/overview/).
+Meta sends each incoming message to an HTTPS webhook on your server. The adapter answers Meta's verification request and passes your handler a typed message. In production, also set `verifyWebhookSignature: true` with your `appSecret`, so that it [rejects deliveries Meta did not sign](/webhooks/overview/#2-signature-verification); this is off by default. Start with the [webhook overview](/webhooks/overview/).
 
 ## How do I move from Meta's archived SDK?
 

@@ -20,11 +20,17 @@ export function toMarkdown(mdx: string): string {
                 indent = '';
                 continue;
             }
-            const aside = line.match(/^\s*<Aside\b(?:[^>]*\btitle="([^"]+)")?[^>]*>(.*?)(?:<\/Aside>)?$/);
-            if (aside) {
-                lines.push(`**${aside[1] ?? 'Note'}:** ${aside[2]}`.trimEnd());
+            const aside = line.match(/^\s*<Aside\b([^>]*)>(.*?)(?:<\/Aside>)?$/);
+            const directive = line.match(/^\s*:::(note|tip|caution|danger)(?:\[(.*)\])?\s*$/);
+            if (aside || directive) {
+                const type = directive?.[1] ?? aside?.[1].match(/\btype="([^"]+)"/)?.[1] ?? 'note';
+                const title = directive?.[2] ?? aside?.[1].match(/\btitle="([^"]+)"/)?.[1];
+                const label = type[0].toUpperCase() + type.slice(1);
+                lines.push(`**${title ? `${label}: ${title}` : label}**`, '');
+                if (aside?.[2]) lines.push(aside[2]);
                 continue;
             }
+            if (/^\s*:::\s*$/.test(line)) continue;
             if (/^\s*<\/TabItem>/.test(line)) indent = undefined;
             if (/^\s*<\/?(Tabs|TabItem|Aside|Steps)\b[^>]*>\s*$/.test(line)) continue;
         }

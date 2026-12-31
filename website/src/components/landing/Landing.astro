@@ -188,8 +188,8 @@ const frameworks = [
             <div class="lp-head">
                 <h2>Webhooks in the framework you already use</h2>
                 <p>
-                    The adapter answers Meta’s verification request, checks the signature on every POST, and hands you a typed
-                    message.
+                    The adapter answers Meta’s verification request and hands you a typed message. Set
+                    <code>verifyWebhookSignature</code> and it rejects every POST that Meta did not sign.
                 </p>
                 <p>
                     Turn on <a href="/webhooks/overview/">deduplication</a> when Meta redelivers, and
