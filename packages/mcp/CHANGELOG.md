@@ -1,5 +1,17 @@
 # meta-cloud-api-mcp
 
+## 2.3.0
+
+### Minor Changes
+
+- 266c994: `get_code` with `all: true` also writes a template as the input of Meta's own WhatsApp MCP server, where you sign in with Meta instead of copying a token.
+
+### Patch Changes
+
+- 0ebc3d4: Generated webhook code uses `fetchWebhookHandler` instead of the deprecated `nextjsAppWebhookHandler`.
+- Updated dependencies [0ebc3d4]
+  - meta-cloud-api@3.18.0
+
 ## 2.2.0
 
 ### Minor Changes
