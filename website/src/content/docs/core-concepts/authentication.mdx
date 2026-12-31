@@ -1,6 +1,6 @@
 ---
-title: "Authentication"
-description: "Setting up access tokens and credentials for the WhatsApp Cloud API"
+title: WhatsApp Cloud API Access Tokens
+description: Get a WhatsApp Cloud API access token, phone number ID and WABA ID, and pass them to the meta-cloud-api client safely.
 ---
 
 All requests to the WhatsApp Cloud API require authentication via an access token. This guide covers how to configure credentials, manage tokens securely, and handle token rotation.
@@ -218,4 +218,4 @@ const client = new WhatsApp({
 });
 ```
 
-This token is used during the webhook subscription handshake. Meta sends a `GET` request with a `hub.verify_token` parameter, and your server must respond with the `hub.challenge` value only if the token matches. See the [webhook verification page](/webhooks/verification) for full setup details.
+This token is used during the webhook subscription handshake. Meta sends a `GET` request with a `hub.verify_token` parameter, and your server must respond with the `hub.challenge` value only if the token matches. See the [webhook verification page](/webhooks/verification/) for full setup details.

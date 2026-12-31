@@ -1,16 +1,16 @@
 ---
-title: Introduction
-description: Learn about meta-cloud-api — WhatsApp TypeScript SDK
+title: "WhatsApp TypeScript SDK: Introduction"
+description: meta-cloud-api is an open-source TypeScript SDK for Meta's WhatsApp Cloud API. See what it covers, what it needs, and a first message.
 ---
 
-**meta-cloud-api** is a WhatsApp TypeScript SDK. It provides a type-safe, modular interface for building WhatsApp Business Platform integrations.
+**meta-cloud-api** is an open-source TypeScript SDK for the official WhatsApp Cloud API. It sends messages, manages templates, Flows, calls and phone numbers, and turns webhooks into typed messages, with no runtime dependencies. It is MIT licensed and is not affiliated with Meta.
 
 ## Why meta-cloud-api?
 
 - **Type-safe** — Full TypeScript strict mode with types for every endpoint
-- **Comprehensive** — 20 API modules covering all WhatsApp Cloud API features
+- **Comprehensive** — 22 modules, from messages and templates to Flows, calling and payments
 - **Modular** — Tree-shakeable imports, use only what you need
-- **Framework-ready** — Built-in webhook adapters for Express.js and Next.js
+- **Framework-ready** — Webhook adapters for Next.js, Express.js, Hono and Fastify, and [one handler for any other framework](/guides/any-framework/)
 
 ## Quick Example
 
@@ -18,7 +18,7 @@ description: Learn about meta-cloud-api — WhatsApp TypeScript SDK
 import WhatsApp from 'meta-cloud-api';
 
 const client = new WhatsApp({
-    accessToken: process.env.CLOUD_API_ACCESS_TOKEN,
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
 });
@@ -32,18 +32,20 @@ await client.messages.template({
     body: {
         name: 'hello_world',
         language: { code: 'en_US' },
-    },nistic', code: 'en_US' },
+    },
 });
 ```
 
 ## Prerequisites
 
-- Node.js >= 18
+- Node.js 20.12 or later, or [Bun, Deno, Cloudflare Workers or Vercel Edge](/guides/runtimes/)
 - A [Meta WhatsApp Business Account](https://business.facebook.com/)
 - Cloud API access token, phone number ID, and WABA ID
 
 ## Next Steps
 
-- [Installation](/getting-started/installation) — Add the SDK to your project
-- [Quick Start](/getting-started/quick-start) — Send your first message
-- [Architecture](/core-concepts/architecture) — Understand how the SDK works
+- [Installation](/getting-started/installation/) — Add the SDK to your project
+- [Quick Start](/getting-started/quick-start/) — Send your first message
+- [Architecture](/core-concepts/architecture/) — Understand how the SDK works
+- [Compare WhatsApp SDKs](/getting-started/why-meta-cloud-api/) — See the alternatives side by side
+- [FAQ](/getting-started/faq/) — Cost, limits and choosing a library

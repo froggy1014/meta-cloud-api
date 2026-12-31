@@ -86,23 +86,23 @@ If you're building on the official Cloud API and don't want to bet on an unmaint
 
 Other maintained TypeScript clients for the same official API:
 
-| | meta-cloud-api | [@kapso/whatsapp-cloud-api](https://www.npmjs.com/package/@kapso/whatsapp-cloud-api) | [whatsapp-api-js](https://www.npmjs.com/package/whatsapp-api-js) |
-|---|---|---|---|
-| Messages, media, signed webhooks | Yes | Yes | Yes |
-| Template management | Yes | Yes | No |
-| Flows: create, publish, encrypted endpoint | Yes | Yes | No |
-| Calling | Yes | Yes | Yes |
-| Groups, QR codes, blocked users | Yes | No | Yes |
-| Marketing Messages API | Yes | No | No |
-| Payments in India, commerce settings | Yes | No | No |
-| Thread control, contact book | Yes | No | No |
-| Webhook deduplication | Yes | No | No |
-| Hosted inbox and phone numbers | No | With a Kapso account | No |
-| Framework and runtime adapters | 4, plus any that takes a `Request` | Bring your own | 11 targets |
-| Runtime dependencies | None | zod | None |
-| Minimum Node.js | 20.12 | 20.19 | 22.13 |
+| | meta-cloud-api | [@great-detail/whatsapp](https://www.npmjs.com/package/@great-detail/whatsapp) | [@kapso/whatsapp-cloud-api](https://www.npmjs.com/package/@kapso/whatsapp-cloud-api) | [whatsapp-api-js](https://www.npmjs.com/package/whatsapp-api-js) |
+|---|---|---|---|---|
+| Messages, media, signed webhooks | Yes | Yes | Yes | Yes |
+| Template management | Yes | Yes | Yes | No |
+| Flows: create, publish, encrypted endpoint | Yes | No | Yes | No |
+| Calling | Yes | No | Yes | Yes |
+| Groups, QR codes, blocked users | Yes | No | No | Yes |
+| Marketing Messages API | Yes | No | No | No |
+| Payments in India, commerce settings | Yes | No | No | No |
+| Thread control, contact book | Yes | No | No | No |
+| Webhook deduplication | Yes | No | No | No |
+| Hosted inbox and phone numbers | No | No | With a Kapso account | No |
+| Framework and runtime adapters | 4, plus any that takes a `Request` | Bring your own | Bring your own | 11 targets |
+| Runtime dependencies | None | ky, openapi-fetch | zod | None |
+| Minimum Node.js | 20.12 | 22 | 20.19 | 22.13 |
 
-Read from the published npm packages on 31 December 2026 (3.16.0, 0.4.0 and 6.4.1). "No" means the endpoint does not appear in the package. Found a mistake? [Open an issue](https://github.com/froggy1014/meta-cloud-api/issues).
+Read from the published npm packages on 31 December 2026 (3.17.1, 9.2.0, 0.4.0 and 6.4.1). "No" means the package has no method for it. @great-detail/whatsapp also exports an experimental client generated from Meta's OpenAPI file, which is not counted here. Found a mistake? [Open an issue](https://github.com/froggy1014/meta-cloud-api/issues).
 
 **Coming from the `whatsapp` package?** The [migration guide](https://meta-cloud-api.site/getting-started/migrate-from-whatsapp-nodejs-sdk) maps every API of the archived SDK (config, messages, templates, webhooks, errors) to meta-cloud-api, with a checklist.
 

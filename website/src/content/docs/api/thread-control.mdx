@@ -1,6 +1,6 @@
 ---
-title: Thread Control API
-description: Pass, release, and take WhatsApp thread ownership under Conversation Routing
+title: WhatsApp Thread Control API
+description: Pass, release and take WhatsApp thread ownership between apps under Conversation Routing, with typed TypeScript calls.
 ---
 
 Use `client.threadControl` to pass, release, or take ownership of a WhatsApp thread when more than one responder shares a WhatsApp account.
@@ -213,9 +213,9 @@ Sending a Service message while you do not own the thread, including while it is
 
 ## Related Documentation
 
-- [Messages API](/api/messages) - Send messages once you own the thread
-- [Custom webhook handlers](/webhooks/custom) - `onMessagingHandovers` and `onStandby`
-- [Error Handling](/guides/error-handling) - `WhatsAppApiError` and its subclasses
+- [Messages API](/api/messages/) - Send messages once you own the thread
+- [Custom webhook handlers](/webhooks/custom/) - `onMessagingHandovers` and `onStandby`
+- [Error Handling](/guides/error-handling/) - `WhatsAppApiError` and its subclasses
 - [Conversation Routing overview](https://developers.facebook.com/documentation/business-messaging/whatsapp/conversation-routing/overview/) - How Meta routes threads between responders
 
 ## Source Code

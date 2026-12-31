@@ -1,6 +1,6 @@
 ---
-title: "Architecture"
-description: "Understanding the SDK's composite architecture and module system"
+title: SDK Architecture
+description: "How meta-cloud-api is built: one WhatsApp client that composes a typed module for each area of the WhatsApp Cloud API."
 ---
 
 The meta-cloud-api SDK uses a **composite architecture** where a single `WhatsApp` class composes 17 domain-specific API modules, each backed by a shared HTTP client and configuration.

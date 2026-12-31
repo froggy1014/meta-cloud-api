@@ -1,6 +1,6 @@
 ---
 title: Configuration
-description: Advanced configuration options for meta-cloud-api
+description: "Every meta-cloud-api client option: credentials, Graph API version, timeouts, retries, logging and environment variables."
 ---
 
 Learn how to configure meta-cloud-api for your specific needs with advanced options and best practices.
@@ -38,7 +38,7 @@ const client = new WhatsApp({
 | `webhookVerificationToken` | `string` | `undefined` | Token for webhook URL verification |
 | `requestTimeout` | `number` | `undefined` | Request timeout in milliseconds |
 | `retry` | `RetryConfig` | `undefined` | Automatic retry config for throttling errors |
-| `onRateLimitInfo` | `(info, context) => void` | `undefined` | Called with parsed rate limit headers of every response that has them ([guide](/guides/production-helpers#rate-limit-awareness)) |
+| `onRateLimitInfo` | `(info, context) => void` | `undefined` | Called with parsed rate limit headers of every response that has them ([guide](/guides/production-helpers/#rate-limit-awareness)) |
 | `fetch` | `typeof fetch` | global `fetch` | Custom fetch for every request: proxies, tracing, test doubles ([below](#custom-fetch-and-proxies)) |
 | `onRequest` | `(context) => void` | `undefined` | Called before every request with method, URL, redacted headers, body and attempt ([below](#request-and-response-hooks)) |
 | `onResponse` | `(context) => void` | `undefined` | Called after every response with status, headers and duration ([below](#request-and-response-hooks)) |
@@ -248,7 +248,7 @@ The request context carries `method`, `url`, `headers` (with `Authorization` red
 
 `onResponse` is not called when no response arrives (timeout, DNS failure, proxy refusal); those
 requests reject with `WhatsAppNetworkError`. For `X-App-Usage` and `Retry-After` parsing, use
-[`onRateLimitInfo`](/guides/production-helpers#rate-limit-awareness) instead of parsing headers here.
+[`onRateLimitInfo`](/guides/production-helpers/#rate-limit-awareness) instead of parsing headers here.
 
 ## Custom Fetch and Proxies
 

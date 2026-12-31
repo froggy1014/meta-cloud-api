@@ -1,6 +1,6 @@
 ---
-title: "Error Handling"
-description: "Handling API errors, retries, and edge cases"
+title: WhatsApp Cloud API Errors
+description: The error classes meta-cloud-api throws, what the Graph API error fields mean, and which WhatsApp errors to retry.
 ---
 
 Understanding how the WhatsApp Cloud API reports errors is essential for building reliable integrations. This page covers the error response format, common error codes, classification strategies, and retry patterns.
@@ -38,7 +38,7 @@ All errors from the WhatsApp Cloud API follow a consistent JSON structure:
 | Code | Description | Resolution |
 |---|---|---|
 | 100 | Invalid parameter / missing access token | Check that the access token is set and valid |
-| 190 | Access token has expired | Refresh or rotate the token (see [Authentication](/core-concepts/authentication)) |
+| 190 | Access token has expired | Refresh or rotate the token (see [Authentication](/core-concepts/authentication/)) |
 
 ### Rate Limiting
 
@@ -179,7 +179,7 @@ const response = await withRetry(
 
 Throttling errors (codes `4`, `80007`, `130429`, `131048`, `131056`) are thrown as
 `WhatsAppThrottlingError` and retried automatically according to the [`retry`
-config](/getting-started/configuration#retry-configuration). When Meta says how long to wait
+config](/getting-started/configuration/#retry-configuration). When Meta says how long to wait
 (`Retry-After`, or `estimated_time_to_regain_access` in `X-Business-Use-Case-Usage`), the retry waits
 that long, capped at `retry.maxServerDelayMs` (30 seconds by default). Once the attempts are used up,
 the error carries the parsed headers so you can reschedule:
@@ -199,7 +199,7 @@ try {
 }
 ```
 
-See [Production Helpers](/guides/production-helpers#rate-limit-awareness) to watch usage before Meta
+See [Production Helpers](/guides/production-helpers/#rate-limit-awareness) to watch usage before Meta
 starts throttling.
 
 ## Handling the 24-Hour Window
@@ -274,4 +274,4 @@ Always return a `200` status to Meta's webhook delivery system, even if your pro
 
 ## Further Reading
 
-For advanced patterns including circuit breakers, structured logging, and error monitoring integration, see the [Error Handling Guide](/guides/error-handling).
+For advanced patterns including circuit breakers, structured logging, and error monitoring integration, see the [Error Handling Guide](/guides/error-handling/).
