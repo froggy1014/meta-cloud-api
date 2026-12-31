@@ -51,7 +51,7 @@ Semua error dari WhatsApp Cloud API mengikuti struktur JSON yang konsisten:
 |---|---|---|
 | 100 | Parameter tidak didukung atau salah ketik | Perbaiki request |
 | 131026 | Pesan tidak bisa dikirim: nomor tidak ada di WhatsApp, belum menyetujui ketentuan terbaru, atau memakai versi lama | Jangan coba ulang; minta penerima memeriksanya |
-| 131031 | Akun dibatasi atau dinonaktifkan karena melanggar kebijakan | Periksa status akun di WhatsApp Manager |
+| 131031 | Akun dibatasi atau dinonaktifkan karena melanggar kebijakan, atau data request seperti PIN dua langkah tidak dapat diverifikasi | Baca `error_data.details` dan periksa status akun di WhatsApp Manager |
 | 131047 | Sudah lebih dari 24 jam sejak balasan terakhir penerima | Kirim pesan template |
 | 131051 | Jenis pesan tidak didukung | Gunakan jenis yang didukung |
 | 132001 | Template tidak ada dalam bahasa ini atau belum disetujui | Periksa nama, bahasa, dan persetujuannya |
@@ -67,7 +67,7 @@ Semua error dari WhatsApp Cloud API mengikuti struktur JSON yang konsisten:
 | Kode | Deskripsi | Solusi |
 |---|---|---|
 | HTTP 5xx | Internal server error di sisi Meta | Coba ulang dengan backoff -- error ini bersifat sementara |
-| 131000, 131016 | Error tidak dikenal atau layanan tidak tersedia | Coba ulang dengan backoff |
+| 2, 131000, 131016, 133004 | Error tidak dikenal atau layanan tidak tersedia | Coba ulang dengan backoff |
 
 ## Mengklasifikasikan Error
 
@@ -78,11 +78,11 @@ function classifyError(code: number, statusCode?: number) {
     // Authentication -- do not retry, get a new token
     if ([0, 190].includes(code)) return 'authentication';
 
-    // Rate limiting -- retry after backoff
-    if ([4, 80007, 130429, 131048, 131056].includes(code)) return 'rate_limit';
+    // Rate limiting -- the SDK has already retried, reschedule for later
+    if ([4, 80007, 130429, 131056].includes(code)) return 'rate_limit';
 
-    // Business policy -- do not retry, change approach
-    if ([368, 131031, 131047].includes(code)) return 'business_policy';
+    // Business policy or low quality (131048) -- do not retry, change approach
+    if ([368, 131031, 131047, 131048].includes(code)) return 'business_policy';
 
     // Invalid input -- do not retry, fix the request
     if ([100, 131008, 131009, 131051, 132000, 132001, 132012].includes(code)) return 'invalid_input';
@@ -94,13 +94,13 @@ function classifyError(code: number, statusCode?: number) {
     if (code === 131026) return 'undeliverable';
 
     // Temporary problems at Meta -- retry with backoff
-    if ([131000, 131016].includes(code) || (statusCode ?? 0) >= 500) return 'server_error';
+    if ([2, 131000, 131016, 133004].includes(code) || (statusCode ?? 0) >= 500) return 'server_error';
 
     return 'unknown';
 }
 ```
 
-Perbedaan utamanya: error yang **bisa dicoba ulang** (batas laju, error server, gangguan jaringan sementara) sebaiknya memicu percobaan ulang otomatis, sedangkan error yang **tidak bisa dicoba ulang** (autentikasi, input tidak valid, pelanggaran kebijakan) memerlukan perbaikan oleh manusia atau program.
+Perbedaan utamanya: coba ulang secara otomatis hanya hal yang bisa berhasil nanti dan aman diulang, seperti masalah sementara di Meta. Error seperti autentikasi, input tidak valid, dan pelanggaran kebijakan perlu diperbaiki oleh manusia atau program.
 
 ## Penanganan Error Dasar
 
@@ -138,7 +138,7 @@ try {
 
 ## Percobaan Ulang dengan Exponential Backoff
 
-Untuk error yang bisa dicoba ulang, terapkan exponential backoff agar tidak membebani API:
+SDK sudah mencoba ulang saat terkena rate limit, jadi percobaan ulang Anda sendiri hanya perlu menangani masalah sementara di Meta. Jangan kirim ulang pesan secara otomatis setelah `WhatsAppNetworkError`: Meta mungkin sudah menerimanya sebelum koneksi terputus, dan penerima akan mendapatkannya dua kali.
 
 ```typescript
 async function withRetry<T>(
@@ -155,10 +155,8 @@ async function withRetry<T>(
             lastError = error;
             const category = error.error && classifyError(error.error.code, error.statusCode);
 
-            // Retry only what can succeed later: no answer, rate limits and problems at Meta
-            if (!(error instanceof WhatsAppNetworkError) && category !== 'rate_limit' && category !== 'server_error') {
-                throw error;
-            }
+            // Not after a network error: the message may have been sent
+            if (category !== 'server_error') throw error;
 
             if (attempt < maxRetries) {
                 const delay = initialDelay * Math.pow(2, attempt);

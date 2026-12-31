@@ -30,6 +30,11 @@ WhatsApp (main class)
   |-- marketingMessages (MarketingMessagesApi)
   |-- commerce (CommerceApi)
   |-- payments (PaymentsApi)
+  |-- business (BusinessApi)
+  |-- contactBook (ContactBookApi)
+  |-- messageHistory (MessageHistoryApi)
+  |-- solutions (SolutionsApi)
+  |-- threadControl (ThreadControlApi)
 ```
 
 ## The Composite Pattern
@@ -59,7 +64,7 @@ Under the hood, the constructor creates a shared `Requester` instance and passes
 class WhatsApp {
     messages: MessageApi;
     media: MediaApi;
-    // ... 15 more modules
+    // ... 20 more modules
     private config: WabaConfigType;
     private requester: Requester;
 
@@ -161,7 +166,7 @@ const client = new WhatsApp({
     phoneNumberId: 123456789,
     businessAcctId: 'your-waba-id',
     apiVersion: 'v23.0',        // optional, has default
-    requestTimeout: 20000,       // optional, defaults to 10000ms
+    requestTimeout: 20000,       // optional, defaults to 20000ms
     debug: true,                 // optional, enables verbose logging
 });
 ```

@@ -51,7 +51,7 @@ WhatsApp Cloud API के सभी errors एक जैसे JSON structure �
 |---|---|---|
 | 100 | Parameter support नहीं है या उसका नाम गलत लिखा है | Request ठीक करें |
 | 131026 | मैसेज deliver नहीं हो सकता: number WhatsApp पर नहीं है, नई terms accept नहीं की हैं या पुराना version इस्तेमाल कर रहा है | Retry न करें; पाने वाले से जाँचने को कहें |
-| 131031 | Policy तोड़ने की वजह से account restricted या disabled है | WhatsApp Manager में account का status जाँचें |
+| 131031 | Policy तोड़ने की वजह से account restricted या disabled है, या two-step PIN जैसा request data verify नहीं हो सका | `error_data.details` पढ़ें और WhatsApp Manager में account का status जाँचें |
 | 131047 | पाने वाले के आखिरी जवाब को 24 घंटे से ज़्यादा हो गए | टेम्पलेट मैसेज भेजें |
 | 131051 | Message type support नहीं है | Support किया जाने वाला type इस्तेमाल करें |
 | 132001 | टेम्पलेट इस भाषा में मौजूद नहीं है या approved नहीं है | नाम, भाषा और approval जाँचें |
@@ -67,7 +67,7 @@ WhatsApp Cloud API के सभी errors एक जैसे JSON structure �
 | Code | विवरण | हल |
 |---|---|---|
 | HTTP 5xx | Meta की तरफ़ internal server error | Backoff के साथ retry करें -- ये थोड़ी देर के होते हैं |
-| 131000, 131016 | Unknown error या service उपलब्ध नहीं है | Backoff के साथ retry करें |
+| 2, 131000, 131016, 133004 | Unknown error या service उपलब्ध नहीं है | Backoff के साथ retry करें |
 
 ## Errors को वर्गों में बाँटना
 
@@ -78,11 +78,11 @@ function classifyError(code: number, statusCode?: number) {
     // Authentication -- do not retry, get a new token
     if ([0, 190].includes(code)) return 'authentication';
 
-    // Rate limiting -- retry after backoff
-    if ([4, 80007, 130429, 131048, 131056].includes(code)) return 'rate_limit';
+    // Rate limiting -- the SDK has already retried, reschedule for later
+    if ([4, 80007, 130429, 131056].includes(code)) return 'rate_limit';
 
-    // Business policy -- do not retry, change approach
-    if ([368, 131031, 131047].includes(code)) return 'business_policy';
+    // Business policy or low quality (131048) -- do not retry, change approach
+    if ([368, 131031, 131047, 131048].includes(code)) return 'business_policy';
 
     // Invalid input -- do not retry, fix the request
     if ([100, 131008, 131009, 131051, 132000, 132001, 132012].includes(code)) return 'invalid_input';
@@ -94,13 +94,13 @@ function classifyError(code: number, statusCode?: number) {
     if (code === 131026) return 'undeliverable';
 
     // Temporary problems at Meta -- retry with backoff
-    if ([131000, 131016].includes(code) || (statusCode ?? 0) >= 500) return 'server_error';
+    if ([2, 131000, 131016, 133004].includes(code) || (statusCode ?? 0) >= 500) return 'server_error';
 
     return 'unknown';
 }
 ```
 
-मुख्य फ़र्क यह है: **retry हो सकने वाले** errors (rate limits, server errors, कुछ देर की network दिक्कतें) पर अपने-आप retry होना चाहिए, जबकि **retry न हो सकने वाले** errors (authentication, गलत input, policy violations) को किसी इंसान या code से ठीक करना पड़ता है।
+मुख्य अंतर: अपने आप retry सिर्फ़ वही करें जो बाद में सफल हो सकता है और जिसे दोहराना सुरक्षित है, जैसे Meta की अस्थायी दिक्कतें। Authentication, invalid input और policy violation जैसे errors को इंसान या program से ठीक करना पड़ता है।
 
 ## Basic Error Handling
 
@@ -138,7 +138,7 @@ try {
 
 ## Exponential Backoff के साथ Retry
 
-Retry हो सकने वाले errors के लिए exponential backoff लगाएँ, ताकि API पर बोझ न पड़े:
+SDK rate limits पर पहले से retry करता है, इसलिए आपके अपने retry को सिर्फ़ Meta की अस्थायी दिक्कतें संभालनी हैं। `WhatsAppNetworkError` के बाद message अपने आप दोबारा न भेजें: हो सकता है connection टूटने से पहले Meta उसे स्वीकार कर चुका हो, और तब वह message पाने वाले को दो बार मिलेगा।
 
 ```typescript
 async function withRetry<T>(
@@ -155,10 +155,8 @@ async function withRetry<T>(
             lastError = error;
             const category = error.error && classifyError(error.error.code, error.statusCode);
 
-            // Retry only what can succeed later: no answer, rate limits and problems at Meta
-            if (!(error instanceof WhatsAppNetworkError) && category !== 'rate_limit' && category !== 'server_error') {
-                throw error;
-            }
+            // Not after a network error: the message may have been sent
+            if (category !== 'server_error') throw error;
 
             if (attempt < maxRetries) {
                 const delay = initialDelay * Math.pow(2, attempt);

@@ -590,7 +590,7 @@ try {
 
         switch (code) {
             case 131031:
-                console.error('Account restricted or disabled for a policy violation');
+                console.error('Account restricted, or request data could not be verified:', error.error.error_data?.details);
                 break;
             case 131000:
                 console.error('Unknown error at Meta, try again later');
