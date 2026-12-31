@@ -1,6 +1,6 @@
 // Docs: https://hono.dev/docs/api/context
 import type { WhatsAppConfig } from '../../../../types/config';
-import { WebhookProcessor, type WebhookResponse } from '../../WebhookProcessor';
+import { createFetchHandlers } from '../fetch/fetch';
 
 /**
  * The part of Hono's `Context` this adapter uses, typed locally so `hono` is
@@ -27,17 +27,6 @@ const handlerCache = new Map<string, HonoWebhookHandlers>();
 
 function getCacheKey(config: HonoWebhookConfig): string {
     return `hono:${config.phoneNumberId ?? 'default'}`;
-}
-
-function toResponse(result: WebhookResponse): Response {
-    return new Response(result.body, { status: result.status, headers: result.headers });
-}
-
-function internalError(): Response {
-    return new Response(JSON.stringify({ error: 'Internal Server Error' }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' },
-    });
 }
 
 /**
@@ -72,73 +61,28 @@ export function honoWebhookHandler(config: HonoWebhookConfig): HonoWebhookHandle
 }
 
 function createHandlers(config: HonoWebhookConfig, key: string) {
-    const processor = new WebhookProcessor(config);
+    const web = createFetchHandlers(config);
 
-    const GET = async (c: HonoWebhookContext): Promise<Response> => {
-        try {
-            const { searchParams } = new URL(c.req.raw.url);
-            const result = await processor.processVerification(
-                searchParams.get('hub.mode'),
-                searchParams.get('hub.verify_token'),
-                searchParams.get('hub.challenge'),
-            );
-            return toResponse(result);
-        } catch (error) {
-            console.error('Webhook verification error:', error);
-            return internalError();
-        }
-    };
-
-    const POST = async (c: HonoWebhookContext): Promise<Response> => {
-        try {
-            return toResponse(await processor.processWebhook(await getRequest(c)));
-        } catch (error) {
-            console.error('Webhook processing error:', error);
-            return internalError();
-        }
-    };
-
-    const handlers = {
-        GET,
-        POST,
+    return {
+        GET: (c: HonoWebhookContext): Promise<Response> => web.GET(c.req.raw),
+        POST: async (c: HonoWebhookContext): Promise<Response> => web.POST(await getRequest(c)),
 
         // Auto-routing webhook handler (`app.all('/webhook', wa.webhook)`)
-        webhook: async (c: HonoWebhookContext): Promise<Response> => {
-            switch (c.req.raw.method.toUpperCase()) {
-                case 'GET':
-                    return GET(c);
-                case 'POST':
-                    return POST(c);
-                default:
-                    return new Response(JSON.stringify({ error: 'Method Not Allowed' }), {
-                        status: 405,
-                        headers: { 'Content-Type': 'application/json', Allow: 'GET, POST' },
-                    });
-            }
-        },
+        webhook: async (c: HonoWebhookContext): Promise<Response> => web.webhook(await getRequest(c)),
 
         // Flow handler
-        flow: async (c: HonoWebhookContext): Promise<Response> => {
-            try {
-                return toResponse(await processor.processFlow(await getRequest(c)));
-            } catch (error) {
-                console.error('Flow processing error:', error);
-                return internalError();
-            }
-        },
+        flow: async (c: HonoWebhookContext): Promise<Response> => web.flow(await getRequest(c)),
 
         // Expose processor for handler registration
-        processor,
+        processor: web.processor,
 
         /**
          * Destroy this handler instance: removes all registered handlers
          * and clears it from the singleton cache so the next call creates a fresh instance.
          */
         destroy: () => {
-            processor.removeAllHandlers();
+            web.processor.removeAllHandlers();
             handlerCache.delete(key);
         },
     };
-
-    return handlers;
 }

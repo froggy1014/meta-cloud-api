@@ -15,18 +15,19 @@ meta-cloud-api has no runtime dependencies and no static `node:*` imports. It ta
 | Cloudflare Workers | Supported, no `nodejs_compat` flag needed |
 | Vercel Edge / Next.js `runtime = 'edge'` | Supported |
 
-Every pull request builds the package and runs a smoke test on each of these runtimes: it sends a message, verifies a signed webhook (directly and through the Hono adapter) and round-trips an encrypted Flow request.
+Every pull request builds the package and runs a smoke test on each of these runtimes: it sends a message, verifies a signed webhook (directly, through `fetchWebhookHandler` and through the Hono adapter) and round-trips an encrypted Flow request.
 
 ## Configuration without `process.env`
 
 On Node.js, Bun and Deno the SDK reads `CLOUD_API_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID` and friends from `process.env`. Cloudflare Workers pass secrets through the `env` argument instead, so pass them to the constructor:
 
 ```typescript
-import { WebhookProcessor } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 
 export default {
-    async fetch(request: Request, env: Env): Promise<Response> {
-        const processor = new WebhookProcessor({
+    fetch(request: Request, env: Env): Promise<Response> {
+        // Cached per phone number, so this is the same instance every time.
+        const whatsapp = fetchWebhookHandler({
             accessToken: env.CLOUD_API_ACCESS_TOKEN,
             phoneNumberId: Number(env.WA_PHONE_NUMBER_ID),
             appSecret: env.M4D_APP_SECRET,
@@ -34,25 +35,16 @@ export default {
             verifyWebhookSignature: true,
         });
 
-        processor.onText(async (whatsapp, { message }) => {
-            await whatsapp.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
+        whatsapp.processor.onText(async (wa, { message }) => {
+            await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
         });
 
-        const url = new URL(request.url);
-        if (request.method === 'GET') {
-            const result = await processor.processVerification(
-                url.searchParams.get('hub.mode'),
-                url.searchParams.get('hub.verify_token'),
-                url.searchParams.get('hub.challenge'),
-            );
-            return new Response(result.body, { status: result.status, headers: result.headers });
-        }
-
-        const result = await processor.processWebhook(request);
-        return new Response(result.body, { status: result.status, headers: result.headers });
+        return whatsapp.webhook(request);
     },
 };
 ```
+
+[Any Other Framework](/guides/any-framework/) shows the same handler on Bun, Deno, SvelteKit, Astro and more.
 
 ### Hono on Cloudflare Workers
 

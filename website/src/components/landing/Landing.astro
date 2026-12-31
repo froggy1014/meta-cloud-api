@@ -4,10 +4,15 @@ import '../../styles/landing.css';
 import { Image } from 'astro:assets';
 import mock from '../../../public/create-whatsapp-app-mock.png';
 import { parseSample } from '../../landing/code';
+import astro from '../../landing/code/astro.ts?raw';
+import bun from '../../landing/code/bun.ts?raw';
+import deno from '../../landing/code/deno.ts?raw';
 import express from '../../landing/code/express.ts?raw';
 import fastify from '../../landing/code/fastify.ts?raw';
 import hono from '../../landing/code/hono.ts?raw';
 import next from '../../landing/code/next.ts?raw';
+import sveltekit from '../../landing/code/sveltekit.ts?raw';
+import workers from '../../landing/code/workers.ts?raw';
 import { samples, scenarios } from '../../landing/scenarios';
 import CodeBlock from './CodeBlock.astro';
 import CommandChat from './CommandChat';
@@ -68,6 +73,21 @@ const frameworks = [
     { id: 'express', label: 'Express', sample: parseSample(express), guide: '/guides/express' },
     { id: 'hono', label: 'Hono', sample: parseSample(hono), guide: '/guides/hono' },
     { id: 'fastify', label: 'Fastify', sample: parseSample(fastify), guide: '/guides/fastify' },
+    { id: 'bun', label: 'Bun', sample: parseSample(bun), guide: '/guides/any-framework#bun' },
+    { id: 'deno', label: 'Deno', sample: parseSample(deno), guide: '/guides/any-framework#deno' },
+    {
+        id: 'workers',
+        label: 'Workers',
+        sample: parseSample(workers),
+        guide: '/guides/any-framework#cloudflare-workers',
+    },
+    {
+        id: 'sveltekit',
+        label: 'SvelteKit',
+        sample: parseSample(sveltekit),
+        guide: '/guides/any-framework#sveltekit',
+    },
+    { id: 'astro', label: 'Astro', sample: parseSample(astro), guide: '/guides/any-framework#astro' },
 ];
 ---
 
@@ -155,7 +175,10 @@ const frameworks = [
                     Turn on <a href="/webhooks/overview">deduplication</a> when Meta redelivers, and
                     <a href="/guides/production-helpers">retries</a> that wait as long as Meta asks.
                 </p>
-                <p>Runs on Node.js, Bun, Deno, Cloudflare Workers and Vercel Edge.</p>
+                <p>
+                    Not in the list? If it can hand over a <code>Request</code>, <a href="/guides/any-framework">it connects in a
+                    line or two</a>.
+                </p>
             </div>
             <landing-tabs>
                 <div class="lp-tabs" role="tablist" aria-label="Framework">

@@ -310,9 +310,9 @@ app.listen(3000);
 <TabItem label="meta-cloud-api (fetch / edge)">
 
 ```typescript
-import { WebhookProcessor } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 
-const processor = new WebhookProcessor({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
@@ -320,23 +320,12 @@ const processor = new WebhookProcessor({
     verifyWebhookSignature: true,
 });
 
-processor.onText(async (wa, { message }) => {
+whatsapp.processor.onText(async (wa, { message }) => {
     await wa.messages.text({ to: message.from, body: `Echo: ${message.text.body}` });
 });
 
-// Works with Bun.serve, Deno.serve, Cloudflare Workers, or any (Request) => Response server
-export async function handle(request: Request): Promise<Response> {
-    const url = new URL(request.url);
-    const result =
-        request.method === 'GET'
-            ? await processor.processVerification(
-                  url.searchParams.get('hub.mode'),
-                  url.searchParams.get('hub.verify_token'),
-                  url.searchParams.get('hub.challenge'),
-              )
-            : await processor.processWebhook(request);
-    return new Response(result.body, { status: result.status, headers: result.headers });
-}
+// Works with Bun.serve, Deno.serve, SvelteKit, Astro, or any (Request) => Response server
+export const handle = whatsapp.webhook;
 ```
 
 </TabItem>

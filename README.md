@@ -65,7 +65,7 @@ await wa.messages.image({ to: '1234567890', body: { link: 'https://example.com/i
 | Maintenance | Active (tracks OpenAPI v23) | **Archived since 2023** | Varies |
 | TypeScript | Strict, full request/response types | Partial | Varies |
 | API coverage | 22 modules (Messages, Flows, Calling, Payments, and more) | Messaging-focused | Personal-account features |
-| Webhook adapters | Built-in Express.js, Next.js, Hono, Fastify (NestJS via Express) | Manual | Custom event system |
+| Webhook adapters | Built-in Express.js, Next.js, Hono, Fastify (NestJS via Express), and `fetchWebhookHandler` for any framework with a web `Request` | Manual | Custom event system |
 
 If you're building on the official Cloud API and don't want to bet on an unmaintained SDK, this is what the archived one would look like if Meta had kept shipping it.
 
@@ -83,7 +83,7 @@ Other maintained TypeScript clients for the same official API:
 | Thread control, contact book | Yes | No | No |
 | Webhook deduplication | Yes | No | No |
 | Hosted inbox and phone numbers | No | With a Kapso account | No |
-| Framework and runtime adapters | 4 frameworks | Bring your own | 11 targets |
+| Framework and runtime adapters | 4, plus any that takes a `Request` | Bring your own | 11 targets |
 | Runtime dependencies | None | zod | None |
 | Minimum Node.js | 20.12 | 20.19 | 22.13 |
 
@@ -169,6 +169,7 @@ Other frameworks use the same handler object (`GET`, `POST`, `webhook`, `flow`, 
 | Next.js Pages Router | `nextjsPagesWebhookHandler` | [Next.js Pages Router](https://meta-cloud-api.site/guides/nextjs-pages/) |
 | Hono (Node.js, Bun, Deno, Workers, Edge) | `honoWebhookHandler` | [Hono](https://meta-cloud-api.site/guides/hono/) |
 | Fastify | `fastifyWebhookHandler` | [Fastify](https://meta-cloud-api.site/guides/fastify/) |
+| Bun, Deno, Cloudflare Workers, SvelteKit, Astro, React Router, Nitro, Elysia, AWS Lambda | `fetchWebhookHandler` | [Any other framework](https://meta-cloud-api.site/guides/any-framework/) |
 | NestJS | `expressWebhookHandler` or `fastifyWebhookHandler` | [NestJS](https://meta-cloud-api.site/guides/nestjs/) |
 
 All 30+ webhook field types are supported — messages, statuses, templates, flows, groups, calls, and more. See the [Webhooks documentation](https://meta-cloud-api.site/) for the full list of handlers.

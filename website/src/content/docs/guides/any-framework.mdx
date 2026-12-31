@@ -1,0 +1,215 @@
+---
+title: Any Other Framework
+description: Connect meta-cloud-api to Bun, Deno, Cloudflare Workers, SvelteKit, Astro, React Router, Elysia, Nitro, AWS Lambda or your own server with fetchWebhookHandler
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+`fetchWebhookHandler` takes a web [`Request`](https://developer.mozilla.org/en-US/docs/Web/API/Request) and returns a `Response`. Most frameworks and runtimes speak those two types today, so connecting one takes a line or two and no adapter package.
+
+Next.js, Express, Hono, Fastify and NestJS have their own [adapters and guides](/guides/nextjs-app/). Use this page for everything else.
+
+## Create the handler
+
+Every example below imports this file:
+
+```typescript
+// whatsapp.ts
+import { fetchWebhookHandler } from 'meta-cloud-api';
+
+export const whatsapp = fetchWebhookHandler({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+    appSecret: process.env.M4D_APP_SECRET!,
+    verifyWebhookSignature: true,
+});
+
+whatsapp.processor.onText(async (wa, { message }) => {
+    await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
+});
+```
+
+| Handler | Use |
+| --- | --- |
+| `webhook` | Meta's verification request (`GET`) and webhook events (`POST`) on one route. Other methods get `405` |
+| `GET`, `POST` | The same two, for routers that want them apart |
+| `flow` | The data endpoint of a [WhatsApp Flow](/api/flows/) |
+| `processor` | The [`WebhookProcessor`](/webhooks/custom/) your handlers are registered on |
+| `destroy()` | Removes all handlers and evicts the cached instance |
+
+The handlers do not use `this`, so you can pass them around on their own. The instance is cached per `phoneNumberId`: calling `fetchWebhookHandler` again returns the same one.
+
+<Aside type="caution" title="Pass the request on unread">
+Meta signs the exact bytes of the body. If a body parser reads the request first, the handler has nothing left to check. Turn the parser off for this route, as the Elysia example does.
+</Aside>
+
+## Runtimes
+
+### Bun
+
+```typescript
+import { whatsapp } from './whatsapp';
+
+Bun.serve({
+    routes: {
+        '/webhook': whatsapp.webhook,
+        '/flow': { POST: whatsapp.flow },
+    },
+});
+```
+
+### Deno
+
+Also for Supabase Edge Functions, which run `Deno.serve`.
+
+```typescript
+import { whatsapp } from './whatsapp.ts';
+
+Deno.serve(whatsapp.webhook);
+```
+
+In Deno, import the SDK as `npm:meta-cloud-api`. Reading `process.env` works there too, with `--allow-env`.
+
+### Cloudflare Workers
+
+Workers get their secrets with each request, so create the handler inside `fetch`. Because the instance is cached, this does not build a new one each time, and registering a handler again replaces the previous one.
+
+```typescript
+import { fetchWebhookHandler } from 'meta-cloud-api';
+
+interface Env {
+    CLOUD_API_ACCESS_TOKEN: string;
+    WA_PHONE_NUMBER_ID: string;
+    WEBHOOK_VERIFICATION_TOKEN: string;
+    M4D_APP_SECRET: string;
+}
+
+export default {
+    fetch(request: Request, env: Env): Promise<Response> {
+        const whatsapp = fetchWebhookHandler({
+            accessToken: env.CLOUD_API_ACCESS_TOKEN,
+            phoneNumberId: Number(env.WA_PHONE_NUMBER_ID),
+            webhookVerificationToken: env.WEBHOOK_VERIFICATION_TOKEN,
+            appSecret: env.M4D_APP_SECRET,
+            verifyWebhookSignature: true,
+        });
+
+        whatsapp.processor.onText(async (wa, { message }) => {
+            await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
+        });
+
+        return whatsapp.webhook(request);
+    },
+};
+```
+
+### Node.js without a framework
+
+[`@hono/node-server`](https://github.com/honojs/node-server) turns Node's request into a web `Request`. It works on its own, without Hono:
+
+```typescript
+import { serve } from '@hono/node-server';
+import { whatsapp } from './whatsapp';
+
+serve({ fetch: whatsapp.webhook, port: 3000 });
+```
+
+### AWS Lambda
+
+For a function URL or an HTTP API. Lambda hands you an event instead of a `Request`, so build one from it:
+
+```typescript
+import type { APIGatewayProxyEventV2 } from 'aws-lambda';
+import { whatsapp } from './whatsapp';
+
+export async function handler(event: APIGatewayProxyEventV2) {
+    const { domainName, http } = event.requestContext;
+    const response = await whatsapp.webhook(
+        new Request(`https://${domainName}${event.rawPath}?${event.rawQueryString}`, {
+            method: http.method,
+            headers: event.headers as Record<string, string>,
+            body: event.body ? Buffer.from(event.body, event.isBase64Encoded ? 'base64' : 'utf8') : undefined,
+        }),
+    );
+    return {
+        statusCode: response.status,
+        headers: Object.fromEntries(response.headers),
+        body: await response.text(),
+    };
+}
+```
+
+The same shape works for any server that does not use web types: build a `Request` with the method, URL, headers and raw body, then copy the `Response` back.
+
+## Frameworks
+
+### SvelteKit
+
+```typescript
+// src/routes/webhook/+server.ts
+import type { RequestHandler } from './$types';
+import { whatsapp } from '$lib/server/whatsapp';
+
+export const GET: RequestHandler = ({ request }) => whatsapp.webhook(request);
+export const POST: RequestHandler = ({ request }) => whatsapp.webhook(request);
+```
+
+### Astro
+
+The route needs [on-demand rendering](https://docs.astro.build/en/guides/on-demand-rendering/), so the site needs an adapter.
+
+```typescript
+// src/pages/webhook.ts
+import type { APIRoute } from 'astro';
+import { whatsapp } from '../whatsapp';
+
+export const prerender = false;
+export const ALL: APIRoute = ({ request }) => whatsapp.webhook(request);
+```
+
+### React Router and Remix
+
+A route file without a component is a resource route. `loader` gets the `GET`, `action` gets the `POST`.
+
+```typescript
+// app/routes/webhook.ts
+import type { Route } from './+types/webhook';
+import { whatsapp } from '../whatsapp';
+
+export const loader = ({ request }: Route.LoaderArgs) => whatsapp.webhook(request);
+export const action = ({ request }: Route.ActionArgs) => whatsapp.webhook(request);
+```
+
+### Nuxt and Nitro
+
+```typescript
+// server/routes/webhook.ts
+import { defineEventHandler, toWebRequest } from 'h3';
+import { whatsapp } from '../whatsapp';
+
+export default defineEventHandler((event) => whatsapp.webhook(toWebRequest(event)));
+```
+
+On h3 v2, the event already carries the request: `whatsapp.webhook(event.req)`.
+
+### Elysia
+
+`parse: 'none'` keeps Elysia from reading the body before the signature check.
+
+```typescript
+import { Elysia } from 'elysia';
+import { whatsapp } from './whatsapp';
+
+new Elysia().all('/webhook', ({ request }) => whatsapp.webhook(request), { parse: 'none' }).listen(3000);
+```
+
+## Check the connection
+
+Start your server and ask it what Meta will ask. It should print `it-works`:
+
+```bash
+curl "http://localhost:3000/webhook?hub.mode=subscribe&hub.verify_token=$WEBHOOK_VERIFICATION_TOKEN&hub.challenge=it-works"
+```
+
+To test deliveries as well, send a signed one from [`meta-cloud-api/testing`](/guides/testing/).

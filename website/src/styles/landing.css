@@ -206,6 +206,10 @@ body {
     outline-offset: -2px;
 }
 
+.lp-adapters .lp-tabs {
+    flex-wrap: wrap;
+}
+
 /* ---------- Code ---------- */
 
 .lp-code {
