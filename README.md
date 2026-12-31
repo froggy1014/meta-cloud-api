@@ -67,9 +67,9 @@ await wa.messages.image({ to: '1234567890', body: { link: 'https://example.com/i
 
 > **Meta's own WhatsApp Node.js SDK has been [archived since June 2023](https://github.com/WhatsApp/WhatsApp-Nodejs-SDK)** — no fixes, no updates, no OpenAPI v23 support. meta-cloud-api is a maintained, type-safe alternative built on the same official Cloud API.
 
-| | meta-cloud-api | Official SDK | Unofficial libraries (whatsapp-web.js, Baileys) |
+| | meta-cloud-api | Official SDK | WhatsApp Web libraries (whatsapp-web.js, Baileys) |
 |---|---|---|---|
-| API basis | Official Cloud API | Official Cloud API | Reverse-engineered, unofficial |
+| API basis | Official Cloud API | Official Cloud API | Reverse-engineered WhatsApp Web |
 | Account ban risk | None | None | Yes — violates WhatsApp ToS |
 | Maintenance | Active (tracks OpenAPI v23) | **Archived since 2023** | Varies |
 | TypeScript | Strict, full request/response types | Partial | Varies |
