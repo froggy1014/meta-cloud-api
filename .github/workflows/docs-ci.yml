@@ -5,11 +5,14 @@ on:
         branches: [main]
         paths:
             - 'README.md'
+            - 'docs/i18n/**'
             - 'package.json'
             - 'website/**'
             - 'src/**'
             - 'scripts/check-doc-snippets.mjs'
             - 'scripts/check-builder-code.mjs'
+            - 'scripts/check-translations.mjs'
+            - 'scripts/translations.json'
             - '.github/workflows/docs-ci.yml'
 
 jobs:
@@ -40,6 +43,10 @@ jobs:
             # The code the builder writes for its examples and every button and field type.
             - name: Type-check builder output
               run: pnpm docs:check-builder
+
+            # Translations keep the code and links of the English pages. Out-of-date ones are warnings.
+            - name: Check translations
+              run: pnpm docs:check-translations
 
     build:
         name: Build

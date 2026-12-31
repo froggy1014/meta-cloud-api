@@ -111,6 +111,12 @@ Then cross-check the relevant official docs:
 - Keep commits small and scoped to a single change.
 - PRs should describe behavior changes and list commands run (e.g., `pnpm test`).
 
+## Translations
+
+- The site pages in `getting-started`, `core-concepts`, `webhooks`, `guides` and `use-cases` have translations in `website/src/content/docs/{es,pt-br,id,hi}/`; the README has them in `docs/i18n/`. The API and type reference is English only.
+- When you change one of these English files, make the same change in its translations in the same PR. Copy code blocks, inline code and links from the English file; internal links take the locale prefix (`/es/guides/...`).
+- Then run `pnpm docs:check-translations --accept <translated files>`, and `pnpm docs:check-translations` to see what is out of date.
+
 ## Security & Configuration Tips
 
 - Never commit access tokens or secrets.
