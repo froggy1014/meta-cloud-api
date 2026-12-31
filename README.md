@@ -102,7 +102,7 @@ Other maintained TypeScript clients for the same official API:
 | Hosted inbox and phone numbers | No | No | With a Kapso account | No |
 | Webhook server support | Any that takes a web `Request` or Node's `(req, res)` | Bring your own adapter | Bring your own adapter | 11 targets |
 | Runtime dependencies | None | ky, openapi-fetch | zod | None |
-| Minimum Node.js | 20.12 | 22 | 20.19 | 22.13 |
+| Minimum Node.js | 22 | 22 | 20.19 | 22.13 |
 
 Read from the published npm packages on 31 December 2026 (3.17.1, 9.2.0, 0.4.0 and 6.4.1). "No" means the package has no method for it. @great-detail/whatsapp also exports an experimental client generated from Meta's OpenAPI file, which is not counted here. Found a mistake? [Open an issue](https://github.com/froggy1014/meta-cloud-api/issues).
 
@@ -186,13 +186,13 @@ Bring your own server. The handler takes a web `Request` and returns a `Response
 | Hono | `app.all('/webhook', (c) => whatsapp.webhook(c.req.raw))` | [Hono](https://meta-cloud-api.site/guides/hono/) |
 | Bun, Deno, Cloudflare Workers, SvelteKit, Astro, React Router, Nitro, Elysia, Koa, AWS Lambda, `node:http` | One or two lines | [Bring your own server](https://meta-cloud-api.site/guides/any-framework/) |
 
-`expressWebhookHandler` and the other per-framework handlers from earlier versions still work. They are deprecated in favor of this one.
+Version 4 removed `expressWebhookHandler` and the other per-framework handlers. [Moving over](https://meta-cloud-api.site/guides/any-framework/#coming-from-the-per-framework-handlers) changes only the route.
 
 All 30+ webhook field types are supported — messages, statuses, templates, flows, groups, calls, and more. See the [Webhooks documentation](https://meta-cloud-api.site/) for the full list of handlers.
 
 ## Requirements
 
-- **Node.js** 20.12+, **Bun**, **Deno**, **Cloudflare Workers** or **Vercel Edge** — no runtime dependencies, no `node:*` imports ([runtime guide](https://meta-cloud-api.site/guides/runtimes))
+- **Node.js** 22+, **Bun**, **Deno**, **Cloudflare Workers** or **Vercel Edge** — no runtime dependencies, no `node:*` imports ([runtime guide](https://meta-cloud-api.site/guides/runtimes))
 - **TypeScript** 4.5+ (for TypeScript projects)
 
 ## Resources

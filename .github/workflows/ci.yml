@@ -65,7 +65,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runtime: [node-20-floor, node-20, node-22, node-24, bun, deno, workerd]
+        runtime: [node-22-floor, node-22, node-24, node-26, bun, deno, workerd]
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v5
@@ -92,7 +92,7 @@ jobs:
         if: startsWith(matrix.runtime, 'node-')
         uses: actions/setup-node@v5
         with:
-          node-version: ${{ fromJSON('{"node-20-floor":"20.12.0","node-20":"20","node-22":"22","node-24":"24"}')[matrix.runtime] }}
+          node-version: ${{ fromJSON('{"node-22-floor":"22.0.0","node-22":"22","node-24":"24","node-26":"26"}')[matrix.runtime] }}
 
       - name: Setup Bun
         if: matrix.runtime == 'bun'
@@ -206,7 +206,7 @@ jobs:
       # Scaffold both templates, then validate against this commit’s SDK.
       # No ANTHROPIC_API_KEY: the ai-agent runs in echo mode.
       - name: Scaffold
-        run: node packages/create-whatsapp-app/bin/index.mjs "$RUNNER_TEMP/app" --yes --pm npm --template ${{ matrix.template }}
+        run: node packages/create-whatsapp-app/bin/index.mjs "$RUNNER_TEMP/app" --yes --no-install --pm npm --template ${{ matrix.template }}
 
       - name: Use the packed SDK
         working-directory: ${{ runner.temp }}/app

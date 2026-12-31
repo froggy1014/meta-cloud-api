@@ -1,4 +1,4 @@
-// Real (unmocked) fixtures for the Hono and Fastify adapter tests: a signed
+// Real (unmocked) fixtures for the webhook handler tests: a signed
 // text-message webhook and an encrypted Flow ping, built with Web Crypto.
 import { generateXHub256SigAsync } from '../../utils/generateXHub256Sig';
 

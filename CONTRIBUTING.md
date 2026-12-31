@@ -37,7 +37,7 @@ By participating in this project, you are expected to uphold our Code of Conduct
 
 ### Development Setup
 
-You need Node.js 20.12+ and pnpm 10+. The repository is a pnpm workspace (SDK at the root, plus
+You need Node.js 22+ and pnpm 10+. The repository is a pnpm workspace (SDK at the root, plus
 `website/`, `examples/*` and `packages/*`).
 
 1. **Fork and clone the repository**

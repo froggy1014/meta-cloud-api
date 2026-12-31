@@ -74,8 +74,7 @@ export function fetchWebhookHandler(config: FetchWebhookConfig): FetchWebhookHan
     return handlers;
 }
 
-/** The uncached handlers, shared with adapters that wrap a web `Request`. */
-export function createFetchHandlers(config: WhatsAppConfig) {
+function createFetchHandlers(config: WhatsAppConfig) {
     const processor = new WebhookProcessor(config);
 
     /** Answers Meta's verification request. */

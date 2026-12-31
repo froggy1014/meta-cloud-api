@@ -3,7 +3,7 @@
 # ===================================
 # Stage 1: Dependencies
 # ===================================
-FROM node:20-alpine AS dependencies
+FROM node:24-alpine AS dependencies
 
 # Install pnpm
 RUN npm install -g pnpm@10
@@ -23,7 +23,7 @@ RUN pnpm prisma:generate
 # ===================================
 # Stage 2: Builder
 # ===================================
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 
 # Install pnpm
 RUN npm install -g pnpm@10
@@ -42,7 +42,7 @@ RUN pnpm build
 # ===================================
 # Stage 3: Production
 # ===================================
-FROM node:20-alpine AS production
+FROM node:24-alpine AS production
 
 # Install pnpm
 RUN npm install -g pnpm@10

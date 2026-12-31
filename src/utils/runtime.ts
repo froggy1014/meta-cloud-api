@@ -55,7 +55,7 @@ export function requireNodeCrypto(feature: string): NodeCrypto {
     if (!crypto) {
         throw new Error(
             `${feature} needs the node:crypto module, which is not available in this runtime. ` +
-                'Use the async Web Crypto variant instead, or run on Node.js >= 20.12, Bun or Deno.',
+                'Use the async Web Crypto variant instead, or run on Node.js >= 22, Bun or Deno.',
         );
     }
     return crypto;
