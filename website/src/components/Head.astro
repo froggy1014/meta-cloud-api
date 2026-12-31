@@ -3,6 +3,7 @@ import StarlightHead from '@astrojs/starlight/components/Head.astro';
 import type { Props } from '@astrojs/starlight/props';
 import Analytics from '@vercel/analytics/astro';
 import SpeedInsights from '@vercel/speed-insights/astro';
+import { firstPublished } from '../lib/last-modified.mjs';
 
 const gaId = import.meta.env.PUBLIC_GA_ID;
 
@@ -13,18 +14,31 @@ const repo = 'https://github.com/froggy1014/meta-cloud-api';
 const url = new URL(Astro.url.pathname, site).href;
 const slug = Astro.url.pathname.replace(/^\/|\/$/g, '');
 
+// Google reads these types, except the software and the builder: it shows apps only with ratings, and there are none.
 const author = {
     '@type': 'Person',
     '@id': `${site}/#author`,
     name: 'froggy1014',
     url: 'https://github.com/froggy1014',
 };
+const organization = {
+    '@type': 'Organization',
+    '@id': `${site}/#organization`,
+    name: 'meta-cloud-api',
+    description: 'The open-source project behind the meta-cloud-api SDK. Not affiliated with Meta or WhatsApp.',
+    url: `${site}/`,
+    logo: { '@type': 'ImageObject', url: `${site}/og-image-square.png`, width: 600, height: 600 },
+    founder: { '@id': author['@id'] },
+    sameAs: [repo, 'https://www.npmjs.com/package/meta-cloud-api'],
+};
 const website = {
     '@type': 'WebSite',
     '@id': `${site}/#website`,
     name: 'meta-cloud-api',
+    alternateName: ['meta-cloud-api SDK', 'meta-cloud-api.site'],
     url: `${site}/`,
-    publisher: { '@id': author['@id'] },
+    inLanguage: 'en',
+    publisher: { '@id': organization['@id'] },
 };
 const software = {
     '@type': 'SoftwareSourceCode',
@@ -52,30 +66,62 @@ const sections: Record<string, string> = {
 const section = sections[slug.split('/')[0]];
 const markdown = section && `/${slug}.md`;
 
-const graph: object[] = [author, website, software];
+const film = {
+    '@type': 'VideoObject',
+    '@id': `${site}/#film`,
+    name: 'WhatsApp replies from one line of TypeScript',
+    description:
+        'A customer taps Confirm in a WhatsApp chat, one line of code runs, and the reply arrives. The same happens for a parcel, a florist and a clinic.',
+    thumbnailUrl: `${site}/film/launch.webp`,
+    contentUrl: `${site}/film/launch.mp4`,
+    uploadDate: '2026-12-31T09:55:05+09:00',
+    duration: 'PT26S',
+    publisher: { '@id': organization['@id'] },
+};
+const builder = {
+    '@type': 'WebApplication',
+    '@id': `${site}/builder/#app`,
+    name: title,
+    description,
+    url,
+    applicationCategory: 'DeveloperApplication',
+    operatingSystem: 'Any',
+    browserRequirements: 'Requires JavaScript',
+    offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
+    publisher: { '@id': organization['@id'] },
+};
+const breadcrumb = {
+    '@type': 'BreadcrumbList',
+    // Sections have no page of their own, so they are left out of the trail.
+    itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'meta-cloud-api', item: `${site}/` },
+        { '@type': 'ListItem', position: 2, name: title, item: url },
+    ],
+};
+
+const graph: object[] = [author, organization, website, software];
+if (slug === '') graph.push(film);
+if (slug === 'builder') graph.push(builder, breadcrumb);
 if (section) {
+    const published = firstPublished(url);
     graph.push(
         {
-            '@type': 'TechArticle',
+            // Google knows only Article; TechArticle tells the others more.
+            '@type': ['Article', 'TechArticle'],
             headline: title,
             description,
             url,
             mainEntityOfPage: url,
-            image: `${site}/og-image-1200x630.png`,
+            image: [`${site}/og-image-1200x630.png`, `${site}/og-image-square.png`],
             inLanguage: 'en',
+            ...(published && { datePublished: published }),
             ...(lastUpdated && { dateModified: lastUpdated.toISOString() }),
-            author: { '@id': author['@id'] },
+            author,
+            publisher: { '@id': organization['@id'] },
             isPartOf: { '@id': website['@id'] },
             about: { '@id': software['@id'] },
         },
-        {
-            '@type': 'BreadcrumbList',
-            // Sections have no page of their own, so they are left out of the trail.
-            itemListElement: [
-                { '@type': 'ListItem', position: 1, name: 'meta-cloud-api', item: `${site}/` },
-                { '@type': 'ListItem', position: 2, name: title, item: url },
-            ],
-        },
+        breadcrumb,
     );
 }
 ---
