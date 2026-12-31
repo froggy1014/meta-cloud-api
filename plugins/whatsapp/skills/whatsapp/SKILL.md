@@ -9,6 +9,18 @@ You do the work: write the message, design the form, get it checked, put the cod
 
 The `whatsapp` MCP server has the tools. If they are missing, tell the user to run `claude mcp add whatsapp -- npx -y meta-cloud-api-mcp@2`, or to add the same command to their client.
 
+## Choose the server
+
+Use one server for submitting and sending, never both for the same draft.
+
+| What is there | Submit and send with |
+|---|---|
+| The token in `.env.local` (`check_setup` says so) | The `whatsapp` tools, for everything |
+| No token, but Meta's `whatsapp_biz_` tools | Meta's tools for templates. Get `template.json` from `get_code` with `all: true`, show the user the whole text and the account, and set `confirm` only after their yes. |
+| Neither | Nothing yet. Design first, then let the user choose: the token in `.env.local`, or [signing in with Meta](https://meta-cloud-api.site/getting-started/ai-agents/). |
+
+Meta's tools create no Flows and no AUTHENTICATION templates, and cannot send a template with a FLOW button. In `template.json` the example of a link is the whole address, but their `url_example` takes only what replaces `{{1}}`.
+
 ## Choose what to build
 
 | The user wants to | Build |
@@ -40,7 +52,7 @@ The `whatsapp` MCP server has the tools. If they are missing, tell the user to r
 
 - Ask only what the business will use. Three to five questions on one or two screens is typical.
 - Use a dropdown, a date or a choice before free text.
-- Flows made here have fixed choices. Live data, such as free time slots, needs a Flow endpoint: https://meta-cloud-api.site/api/flows/
+- When choices depend on real data, such as free times, mark that question `live` on the last screen. `get_code` then also writes the endpoint, which has to be online before `publish_flow`: https://meta-cloud-api.site/guides/live-flows/
 
 ## Rules
 
