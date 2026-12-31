@@ -1,13 +1,13 @@
 ---
 title: Why meta-cloud-api?
-description: How meta-cloud-api compares to Meta's archived Node.js SDK and unofficial WhatsApp libraries
+description: How meta-cloud-api compares to Meta's archived Node.js SDK and WhatsApp Web libraries
 ---
 
 ## Comparison
 
-| | meta-cloud-api | Official SDK | Unofficial libraries (whatsapp-web.js, Baileys) |
+| | meta-cloud-api | Official SDK | WhatsApp Web libraries (whatsapp-web.js, Baileys) |
 |---|---|---|---|
-| API basis | Official Cloud API | Official Cloud API | Reverse-engineered, unofficial |
+| API basis | Official Cloud API | Official Cloud API | Reverse-engineered WhatsApp Web |
 | Account ban risk | None | None | Yes — violates WhatsApp ToS |
 | Maintenance | Active (tracks OpenAPI v23) | **Archived since 2023** | Varies |
 | TypeScript | Strict, full request/response types | Partial | Varies |
@@ -42,11 +42,11 @@ Meta shipped an official [`WhatsApp-Nodejs-SDK`](https://github.com/WhatsApp/Wha
 
 meta-cloud-api is built on the same official Cloud API, tracks the current OpenAPI spec, and ships regular releases. It isn't affiliated with Meta — it's a maintained, type-safe alternative for teams who don't want to depend on unmaintained infrastructure.
 
-## Cloud API vs. unofficial libraries
+## Cloud API vs. WhatsApp Web libraries
 
 Libraries like whatsapp-web.js and Baileys automate a personal WhatsApp account by reverse-engineering the WhatsApp Web protocol. They're not built on the official Cloud API, which means Meta can break them at any time, and using them can violate WhatsApp's Terms of Service and risk account bans. The official Cloud API — what meta-cloud-api is built on — has none of that risk, but it's built for business-to-customer messaging (WABA-registered numbers, approved templates, a 24-hour customer service window), not automating a personal account.
 
-If you're building a product or business integration, the official Cloud API is the only path that doesn't carry ban risk. meta-cloud-api exists to make that path as easy to use as the unofficial libraries feel.
+If you're building a product or business integration, the official Cloud API is the only path that doesn't carry ban risk. meta-cloud-api exists to make that path as easy to use as those libraries feel.
 
 ## Migrating from the official SDK
 
