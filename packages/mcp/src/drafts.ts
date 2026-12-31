@@ -26,6 +26,7 @@ import {
     linkHasVariable,
     type TemplateDraft,
 } from '../../../website/src/builder/template.ts';
+import { unpack } from './pack.ts';
 
 export type Kind = Shared['mode'];
 
@@ -216,12 +217,16 @@ export class Drafts {
         return shared;
     }
 
-    /** Reads a link copied from the builder, so edits made there come back. */
+    /** Reads a link copied from the builder, so edits made there come back, or one from the hosted server. */
     open(link: string): Shared {
-        const hash = link.indexOf('#');
-        const shared = hash < 0 ? null : fromHash(link.slice(hash).trim());
+        const short = link.match(/\/d\/([\w-]+)/);
+        const at = link.indexOf('#');
+        const hash = at >= 0 ? link.slice(at).trim() : short && unpack(short[1]);
+        const shared = hash ? fromHash(hash) : null;
         if (!shared || shared === 'broken') {
-            throw new Error('That is not a complete builder link. Ask for the one that "Copy link" gives.');
+            throw new Error(
+                'That is not a complete draft link. Copy it again in full; in the builder, "Copy link" gives it.',
+            );
         }
         return this.save(shared);
     }

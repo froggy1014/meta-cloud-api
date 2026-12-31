@@ -921,6 +921,16 @@ body {
     justify-self: start;
     background: var(--sl-color-gray-6);
 }
+.lp-ai .lp-copy {
+    background: var(--sl-color-gray-6);
+}
+@media (max-width: 30rem) {
+    .lp-ai .lp-copy {
+        gap: 0.25rem;
+        padding: 0 0.875rem;
+        font-size: 0.8125rem;
+    }
+}
 .lp-start img {
     width: 100%;
     height: auto;

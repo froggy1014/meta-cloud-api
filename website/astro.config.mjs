@@ -1,14 +1,20 @@
+import { readFileSync } from 'node:fs';
 import react from '@astrojs/react';
 import sitemap from '@astrojs/sitemap';
 import starlight from '@astrojs/starlight';
+import vercel from '@astrojs/vercel';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
 import starlightLlmsTxt from 'starlight-llms-txt';
 
+const mcp = JSON.parse(readFileSync(new URL('../packages/mcp/package.json', import.meta.url), 'utf8'));
+
 // https://astro.build/config
 export default defineConfig({
     site: 'https://meta-cloud-api.site',
-    vite: { plugins: [tailwindcss()] },
+    // Every page is static except /mcp and /d, which answer requests.
+    adapter: vercel(),
+    vite: { plugins: [tailwindcss()], define: { __VERSION__: JSON.stringify(mcp.version) } },
     integrations: [
         react(),
         sitemap(),

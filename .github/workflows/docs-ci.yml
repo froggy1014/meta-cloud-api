@@ -70,4 +70,5 @@ jobs:
               uses: actions/upload-artifact@v5
               with:
                   name: docs-build
-                  path: website/dist
+                  path: website/.vercel/output/static
+                  include-hidden-files: true

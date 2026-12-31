@@ -24,14 +24,20 @@ cd my-bot && npm run dev
 
 It opens in mock mode: you play the customer in the browser, your message runs through the SDK as a real webhook payload, and `lib/bot.ts` replies. Add credentials to `.env.local` and the same code talks to real WhatsApp. See [create-whatsapp-app](./packages/create-whatsapp-app).
 
-**Rather have an agent do it?** Say what you want to send. It designs the template or Flow, shows you a preview, submits it when you say so, and writes the code:
+**Rather have an AI do it?** Give Claude or ChatGPT this address as a custom connector. Nothing to install, no Meta account needed:
+
+```text
+https://meta-cloud-api.site/mcp
+```
+
+Say what you want to send. It designs the template or Flow and gives you a preview and the code. To let it submit and send from your own account too, install it where you code:
 
 ```bash
 claude plugin marketplace add froggy1014/meta-cloud-api
 claude plugin install whatsapp@meta-cloud-api
 ```
 
-Cursor, VS Code and other clients run the same tools with `npx -y meta-cloud-api-mcp@2`. See [Build with an AI agent](https://meta-cloud-api.site/getting-started/ai-agents).
+[Add to VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522whatsapp%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522meta-cloud-api-mcp%25402%2522%255D%257D), [add to Cursor](https://meta-cloud-api.site/getting-started/ai-agents/#install-to-submit-and-send), or run `npx -y meta-cloud-api-mcp@2` in any MCP client. See [Build with an AI agent](https://meta-cloud-api.site/getting-started/ai-agents).
 
 **Existing project?**
 
