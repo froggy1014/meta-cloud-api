@@ -7,7 +7,7 @@ import {
     type SupabaseClient,
     type User,
 } from '@supabase/supabase-js';
-import { settings } from './access.ts';
+import { authFetch, settings } from './access.ts';
 
 export type Access =
     | { ok: true; userId: string; name: string; clientId: string }
@@ -35,7 +35,7 @@ function clientFor(token: string): SupabaseClient {
     const config = settings();
     if (!config) throw new Error('The sign-in is not configured');
     return createClient(config.url, config.key, {
-        global: { headers: { Authorization: `Bearer ${token}` } },
+        global: { fetch: authFetch, headers: { Authorization: `Bearer ${token}` } },
         auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
 }
@@ -45,6 +45,10 @@ const refused = (error: AuthError | null): Access => ({
     reason: isOutage(error) ? 'unavailable' : error?.code === 'user_banned' ? 'forbidden' : 'login',
 });
 
+/**
+ * The Supabase project has to be for this site alone: its tokens do not name the server they are meant for,
+ * so an app connected to anything else in the project would get in here as well.
+ */
 export async function authenticate(token: string | null, makeClient = clientFor): Promise<Access> {
     if (!token) return { ok: false, reason: 'login' };
     const supabase = makeClient(token);
@@ -58,4 +62,13 @@ export async function authenticate(token: string | null, makeClient = clientFor)
     const { data, error } = await supabase.auth.getUser(token);
     if (error || !data.user) return refused(error);
     return { ok: true, userId: data.user.id, name: accountName(data.user), clientId };
+}
+
+/** The user of the website's own session. An agent's token is not one: it could allow and cut other agents. */
+export async function signedIn(supabase: SupabaseClient): Promise<User | 'nobody' | 'unavailable'> {
+    const session = await supabase.auth.getClaims().catch(() => null);
+    if (!session?.data || session.data.claims.client_id)
+        return isOutage(session?.error ?? null) ? 'unavailable' : 'nobody';
+    const { data, error } = await supabase.auth.getUser();
+    return data.user ?? (isOutage(error) ? 'unavailable' : 'nobody');
 }

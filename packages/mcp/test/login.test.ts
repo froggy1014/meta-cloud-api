@@ -4,7 +4,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { AuthApiError, AuthRetryableFetchError, type SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bearerToken, returnPath, settings, siteOrigin } from '../src/login/access.ts';
-import { authenticate } from '../src/login/auth.ts';
+import { authenticate, signedIn } from '../src/login/auth.ts';
 import {
     AGENT_LOGOS,
     agentLogo,
@@ -116,6 +116,20 @@ describe('checking a token', () => {
     });
 });
 
+describe('signing in to the website', () => {
+    it('knows the user, and tells an outage from nobody', async () => {
+        expect(await signedIn(fake({ claims: { sub: 'u1' } }))).toMatchObject({ id: 'u1' });
+        expect(await signedIn(fake({ claims: { sub: 'u1' }, userError: gone }))).toBe('nobody');
+        expect(await signedIn(fake({ claims: { sub: 'u1' }, userError: down }))).toBe('unavailable');
+        expect(await signedIn(fake({ claims: null }))).toBe('nobody');
+        expect(await signedIn(fake({ claims: null, claimsError: down }))).toBe('unavailable');
+    });
+
+    it("does not take an agent's token, which could then allow and cut other agents", async () => {
+        expect(await signedIn(fake({ claims: { sub: 'u1', client_id: 'c1' } }))).toBe('nobody');
+    });
+});
+
 describe('the server behind the sign-in', () => {
     const post = (reason: 'login' | 'forbidden' | 'unavailable') =>
         handle(new Request(ADDRESS, { method: 'POST' }), async () => ({ ok: false, reason }));
@@ -136,11 +150,21 @@ describe('the server behind the sign-in', () => {
         }
     });
 
+    it('lets agents in a browser read its answers', async () => {
+        const preflight = await handle(new Request(ADDRESS, { method: 'OPTIONS' }));
+        expect(preflight.status).toBe(204);
+        expect(preflight.headers.get('access-control-allow-headers')).toContain('authorization');
+        for (const { headers } of [preflight, await post('login'), metadata()])
+            expect(headers.get('access-control-allow-origin')).toBe('*');
+        expect((await post('login')).headers.get('access-control-expose-headers')).toBe('www-authenticate');
+    });
+
     it('takes only POST', async () => {
         expect((await handle(new Request(ADDRESS))).status).toBe(405);
     });
 
     it('names the authorization server', async () => {
+        vi.stubEnv('SUPABASE_URL', 'https://ref.supabase.co/');
         expect(await metadata().json()).toEqual({
             resource: ADDRESS,
             authorization_servers: ['https://ref.supabase.co/auth/v1'],
@@ -165,11 +189,11 @@ describe('the consent page', () => {
     it('shows where the app returns to', () => {
         for (const [uri, label] of [
             ['https://claude.ai/api/mcp/auth_callback', 'claude.ai'],
-            ['http://localhost:54212/callback', 'An app on this computer'],
-            ['http://[::1]:9/cb', 'An app on this computer'],
+            ['http://localhost:54212/callback', 'An app on this computer (localhost:54212)'],
+            ['http://[::1]:9/cb', 'An app on this computer ([::1]:9)'],
             ['https://claude.ai.evil.com/cb', 'claude.ai.evil.com'],
             ['https://claude.ai@evil.com/cb', 'evil.com'],
-            ['cursor://anysphere/cb', 'The cursor app'],
+            ['cursor://anysphere/cb', 'A desktop app (cursor:)'],
             ['nonsense', 'An unknown address'],
         ])
             expect(redirectLabel(uri)).toBe(label);
@@ -188,6 +212,7 @@ describe('the consent page', () => {
             ['Visual Studio Code', 'https://vscode.dev/redirect', 'vscode'],
             ['GitHub Copilot CLI', 'http://127.0.0.1:5/', 'github-copilot'],
             ['Perplexity', 'https://www.perplexity.ai/rest/cb', 'perplexity'],
+            ['GitHub Copilot', 'https://github.com/anybody/cb', null],
             ['Claude Code', 'https://evil.com/cb', null],
             ['Claude', 'https://claude.ai.evil.com/cb', null],
             ['Claude', 'https://claude.ai@evil.com/cb', null],
@@ -219,7 +244,17 @@ describe('the consent page', () => {
         expect(isAuthorizationId('abcXYZ09-_')).toBe(true);
         for (const id of ['', '../user', 'a?b', 'a%2fb', 'a'.repeat(129), undefined, null])
             expect(isAuthorizationId(id)).toBe(false);
+    });
+
+    it('keeps the name an app gives itself short and plain', () => {
         expect(agentName('  ')).toBe('An unnamed app');
+        expect(agentName('\u202E\u200B')).toBe('An unnamed app');
+        expect(agentName(' Claude\u202E \n Code ')).toBe('Claude Code');
+        expect(agentName('a'.repeat(500))).toBe(`${'a'.repeat(40)}…`);
+    });
+
+    it('leaves for the address it checked', () => {
+        expect(safeRedirect('https://claude.ai/c\nb')).toBe('https://claude.ai/cb');
     });
 
     it('asks, passes on an earlier yes, and explains the rest', async () => {
@@ -242,6 +277,11 @@ describe('the consent page', () => {
             kind: 'redirect',
             url: 'https://claude.ai/cb?code=1',
         });
+        expect(await load({ data: { ...details, scope: 'openid email profile' }, error: null })).toMatchObject({
+            kind: 'ask',
+        });
+        // The page could not say what these allow.
+        expect(await load({ data: { ...details, scope: 'email phone' }, error: null })).toEqual({ kind: 'expired' });
         expect(await redirect('javascript:alert(1)')).toEqual({ kind: 'expired' });
         expect(await load({ data: null, error: gone })).toEqual({ kind: 'expired' });
         expect(await load({ data: null, error: down })).toEqual({ kind: 'unavailable' });

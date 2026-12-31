@@ -6,9 +6,13 @@ export const MCP_PATH = '/account/mcp';
 
 /** Null unless the switch is on and the sign-in service is configured. Everything answers 404 then. */
 export function settings(): { url: string; key: string } | null {
-    const { ACCOUNT_MCP_ENABLED, SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: key } = process.env;
+    const { ACCOUNT_MCP_ENABLED, SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY: key } = process.env;
+    const url = SUPABASE_URL?.replace(/\/+$/, '');
     return ACCOUNT_MCP_ENABLED === 'true' && url && key ? { url, key } : null;
 }
+
+/** Gives up in time to answer 503. Otherwise a service that hangs takes the whole request with it. */
+export const authFetch: typeof fetch = (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(8000) });
 
 export function bearerToken(header: string | null): string | null {
     return /^Bearer +(\S+)$/i.exec(header ?? '')?.[1] ?? null;

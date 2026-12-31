@@ -1,19 +1,18 @@
 ---
-import { accountName } from '../../../../packages/mcp/src/login/auth.ts';
+import { accountName, signedIn } from '../../../../packages/mcp/src/login/auth.ts';
 import { type Consent, decide, loadConsent } from '../../../../packages/mcp/src/login/consent.ts';
 import AccountLayout from '../../components/AccountLayout.astro';
 import AppLogo from '../../components/AppLogo.astro';
-import { connect, isOwnForm, protect, rememberReturn, signedIn } from '../../lib/account.ts';
+import { connect, ownForm, rememberReturn } from '../../lib/account.ts';
 
 export const prerender = false;
 
 const supabase = connect(Astro);
 if (!supabase) return new Response(null, { status: 404 });
-protect(Astro.response.headers);
 
 const posted = Astro.request.method === 'POST';
-if (posted && !isOwnForm(Astro.request)) return new Response(null, { status: 403 });
-const form = posted ? await Astro.request.formData() : null;
+const form = posted ? await ownForm(Astro.request) : null;
+if (posted && !form) return new Response(null, { status: 403 });
 const id = form ? form.get('authorization_id') : Astro.url.searchParams.get('authorization_id');
 
 const user = await signedIn(supabase);
@@ -86,8 +85,8 @@ if (consent.kind === 'expired') Astro.response.status = 400;
     {
         consent.kind === 'expired' && (
             <>
-                <h1>This request is no longer valid</h1>
-                <p>Go back to your agent and connect again.</p>
+                <h1>This request cannot be used</h1>
+                <p>It may have expired. Go back to your agent and connect again.</p>
             </>
         )
     }

@@ -1,9 +1,8 @@
 /** The website's own sign-in, for the pages under /account and /oauth. */
 import { createServerClient, parseCookieHeader } from '@supabase/ssr';
-import type { SupabaseClient, User } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { APIContext } from 'astro';
-import { returnPath, settings, siteOrigin } from '../../../packages/mcp/src/login/access.ts';
-import { isOutage } from '../../../packages/mcp/src/login/auth.ts';
+import { authFetch, returnPath, settings, siteOrigin } from '../../../packages/mcp/src/login/access.ts';
 
 type Context = Pick<APIContext, 'request' | 'cookies'>;
 
@@ -21,6 +20,7 @@ export function connect({ request, cookies }: Context): SupabaseClient | null {
     const config = settings();
     if (!config) return null;
     return createServerClient(config.url, config.key, {
+        global: { fetch: authFetch },
         cookies: {
             getAll: () =>
                 parseCookieHeader(request.headers.get('cookie') ?? '').map(({ name, value = '' }) => ({ name, value })),
@@ -32,13 +32,11 @@ export function connect({ request, cookies }: Context): SupabaseClient | null {
     });
 }
 
-export async function signedIn(supabase: SupabaseClient): Promise<User | 'nobody' | 'unavailable'> {
-    const { data, error } = await supabase.auth.getUser();
-    return data.user ?? (isOutage(error) ? 'unavailable' : 'nobody');
+/** Null unless this site sent it: another site must not be able to press "Allow" for the user. */
+export async function ownForm(request: Request): Promise<FormData | null> {
+    if (request.headers.get('origin') !== siteOrigin()) return null;
+    return request.formData().catch(() => null);
 }
-
-/** A form of this site. Another site must not be able to press "Allow" for the user. */
-export const isOwnForm = (request: Request) => request.headers.get('origin') === siteOrigin();
 
 /** Remembers a waiting request while the user signs in elsewhere. */
 export function rememberReturn({ cookies }: Pick<Context, 'cookies'>, path: string) {
@@ -56,6 +54,7 @@ export function protect(headers: Headers) {
     headers.set('cache-control', 'private, no-store');
     headers.set('x-robots-tag', 'noindex');
     headers.set('x-frame-options', 'DENY');
+    headers.set('x-content-type-options', 'nosniff');
     // Not "no-referrer": browsers then send "Origin: null" with our own forms.
     headers.set('referrer-policy', 'same-origin');
     // No form-action: it would also stop the redirect to the app after "Allow".

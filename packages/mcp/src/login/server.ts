@@ -25,6 +25,19 @@ function createServer({ name }: Extract<Access, { ok: true }>): McpServer {
     return server;
 }
 
+/** Any site may ask: the answer depends on the token alone, never on a cookie. */
+const CORS = {
+    'access-control-allow-origin': '*',
+    'access-control-allow-methods': 'POST, OPTIONS',
+    'access-control-allow-headers': 'authorization, content-type, accept, mcp-protocol-version, mcp-session-id',
+    'access-control-expose-headers': 'www-authenticate',
+};
+
+function shared(response: Response): Response {
+    for (const [name, value] of Object.entries(CORS)) response.headers.set(name, value);
+    return response;
+}
+
 const notFound = () => new Response(null, { status: 404 });
 
 /** Only a 401 says where to sign in. On the others an agent would sign in over and over. */
@@ -40,9 +53,10 @@ function refuse(reason: Extract<Access, { ok: false }>['reason']): Response {
 
 export async function handle(request: Request, check: typeof authenticate = authenticate): Promise<Response> {
     if (!settings()) return notFound();
-    if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
+    if (request.method === 'OPTIONS') return shared(new Response(null, { status: 204 }));
+    if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST, OPTIONS' } });
     const access = await check(bearerToken(request.headers.get('authorization')));
-    if (!access.ok) return refuse(access.reason);
+    if (!access.ok) return shared(refuse(access.reason));
 
     const server = createServer(access);
     const transport = new WebStandardStreamableHTTPServerTransport({
@@ -51,7 +65,7 @@ export async function handle(request: Request, check: typeof authenticate = auth
     });
     await server.connect(transport);
     try {
-        return await transport.handleRequest(request);
+        return shared(await transport.handleRequest(request));
     } finally {
         await server.close();
     }
@@ -61,10 +75,12 @@ export async function handle(request: Request, check: typeof authenticate = auth
 export function metadata(): Response {
     const config = settings();
     if (!config) return notFound();
-    return Response.json({
-        resource: `${siteOrigin()}${MCP_PATH}`,
-        authorization_servers: [`${config.url}/auth/v1`],
-        bearer_methods_supported: ['header'],
-        scopes_supported: ['email'],
-    });
+    return shared(
+        Response.json({
+            resource: `${siteOrigin()}${MCP_PATH}`,
+            authorization_servers: [`${config.url}/auth/v1`],
+            bearer_methods_supported: ['header'],
+            scopes_supported: ['email'],
+        }),
+    );
 }

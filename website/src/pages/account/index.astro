@@ -1,23 +1,22 @@
 ---
-import { accountName } from '../../../../packages/mcp/src/login/auth.ts';
+import { accountName, signedIn } from '../../../../packages/mcp/src/login/auth.ts';
 import { agentName } from '../../../../packages/mcp/src/login/consent.ts';
 import AccountLayout from '../../components/AccountLayout.astro';
 import AppLogo from '../../components/AppLogo.astro';
-import { connect, isOwnForm, protect, signedIn } from '../../lib/account.ts';
+import { connect, ownForm } from '../../lib/account.ts';
 
 export const prerender = false;
 
 const supabase = connect(Astro);
 if (!supabase) return new Response(null, { status: 404 });
-protect(Astro.response.headers);
 
 const user = await signedIn(supabase);
 if (user === 'nobody') return Astro.redirect('/account/signin/', 303);
 
 let failed = false;
 if (Astro.request.method === 'POST' && user !== 'unavailable') {
-    if (!isOwnForm(Astro.request)) return new Response(null, { status: 403 });
-    const form = await Astro.request.formData();
+    const form = await ownForm(Astro.request);
+    if (!form) return new Response(null, { status: 403 });
     if (form.get('action') === 'signout') {
         // Only this browser. The default would cut every agent off too.
         await supabase.auth.signOut({ scope: 'local' });

@@ -1,17 +1,16 @@
 ---
 import { siteOrigin } from '../../../../packages/mcp/src/login/access.ts';
 import AccountLayout from '../../components/AccountLayout.astro';
-import { connect, isOwnForm, protect } from '../../lib/account.ts';
+import { connect, ownForm } from '../../lib/account.ts';
 
 export const prerender = false;
 
 const supabase = connect(Astro);
 if (!supabase) return new Response(null, { status: 404 });
-protect(Astro.response.headers);
 
 let failed = Astro.url.searchParams.has('failed');
 if (Astro.request.method === 'POST') {
-    if (!isOwnForm(Astro.request)) return new Response(null, { status: 403 });
+    if (!(await ownForm(Astro.request))) return new Response(null, { status: 403 });
     const { data } = await supabase.auth.signInWithOAuth({
         provider: 'github',
         options: { redirectTo: `${siteOrigin()}/account/callback`, skipBrowserRedirect: true },

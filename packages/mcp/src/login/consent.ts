@@ -7,7 +7,13 @@ export function isAuthorizationId(value: unknown): value is string {
     return typeof value === 'string' && /^[\w-]{1,128}$/.test(value);
 }
 
-export const agentName = (name: string | null | undefined) => name?.trim() || 'An unnamed app';
+const MAX_NAME = 40;
+
+/** Apps choose their own name. Without this it could hide or reorder the text around it, or fill the page. */
+export function agentName(name: string | null | undefined): string {
+    const plain = [...(name ?? '').replace(/\s+/g, ' ').replace(/\p{C}/gu, '').replace(/ +/g, ' ').trim()];
+    return (plain.length > MAX_NAME ? `${plain.slice(0, MAX_NAME).join('')}…` : plain.join('')) || 'An unnamed app';
+}
 
 function parse(uri: string): URL | null {
     try {
@@ -23,8 +29,8 @@ const LOCAL = ['localhost', '127.0.0.1', '[::1]'];
 export function redirectLabel(uri: string): string {
     const url = parse(uri);
     if (!url) return 'An unknown address';
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return `The ${url.protocol.slice(0, -1)} app`;
-    return LOCAL.includes(url.hostname) ? 'An app on this computer' : url.hostname;
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return `A desktop app (${url.protocol})`;
+    return LOCAL.includes(url.hostname) ? `An app on this computer (${url.host})` : url.hostname;
 }
 
 /** Files in website/public/agents. */
@@ -72,7 +78,7 @@ const KNOWN: KnownApp[] = [
         scheme: 'vscode:',
         hosts: ['vscode.dev'],
     },
-    { logo: 'github-copilot', name: /^(github )?copilot\b/i, local: true, hosts: ['github.com'] },
+    { logo: 'github-copilot', name: /^(github )?copilot\b/i, local: true },
     { logo: 'perplexity', name: /^perplexity\b/i, hosts: ['perplexity.ai', 'www.perplexity.ai'] },
 ];
 
@@ -96,7 +102,7 @@ const UNSAFE = ['javascript:', 'data:', 'vbscript:', 'blob:', 'file:'];
 /** The address to leave for, or null when it would run code on this site or open a file. */
 export function safeRedirect(uri: string): string | null {
     const url = parse(uri);
-    return url && !UNSAFE.includes(url.protocol) ? uri : null;
+    return url && !UNSAFE.includes(url.protocol) ? url.href : null;
 }
 
 type Outcome = { kind: 'expired' } | { kind: 'unavailable' } | { kind: 'redirect'; url: string };
@@ -109,12 +115,16 @@ const leave = (uri: string): Outcome => {
     return url ? { kind: 'redirect', url } : { kind: 'expired' };
 };
 
+/** What the page explains. It cannot ask for a yes to anything else. */
+const SCOPES = ['openid', 'email', 'profile'];
+
 export async function loadConsent(supabase: SupabaseClient, id: unknown): Promise<Consent> {
     if (!isAuthorizationId(id)) return { kind: 'expired' };
     const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(id);
     if (error || !data) return { kind: isOutage(error) ? 'unavailable' : 'expired' };
     // The user allowed this app before.
     if ('redirect_url' in data) return leave(data.redirect_url);
+    if (data.scope?.split(' ').some((scope) => scope && !SCOPES.includes(scope))) return { kind: 'expired' };
     // The logo an app brings along is left out: it could be anybody's.
     const app = agentName(data.client.name);
     const { redirect_uri: uri } = data;
