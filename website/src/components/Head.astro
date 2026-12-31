@@ -141,6 +141,9 @@ if (section) {
 <meta property="og:image:alt" content="meta-cloud-api — WhatsApp TypeScript SDK" />
 <meta name="twitter:image" content="https://meta-cloud-api.site/og-image-1200x630.png" />
 
+{/* Bing Webmaster Tools checks the home page for this again later, so it has to stay. */}
+{slug === '' && <meta name="msvalidate.01" content="ADF353EB1844C347D5DB6CE04BC094DE" />}
+
 {markdown && <link rel="alternate" type="text/markdown" href={markdown} />}
 <script is:inline type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', '@graph': graph })} />
 
