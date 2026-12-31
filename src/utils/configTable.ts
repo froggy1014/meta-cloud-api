@@ -13,19 +13,9 @@ export function formatConfigTable(config: WabaConfigType): string {
         ['Phone Number ID', config[WabaConfigEnum.PhoneNumberId]?.toString() || 'Not Set'],
         ['Business Account ID', config[WabaConfigEnum.BusinessAcctId] || 'Not Set'],
         ['API Version', config[WabaConfigEnum.APIVersion] || 'Not Set'],
-        [
-            'Access Token',
-            config[WabaConfigEnum.AccessToken]
-                ? `${config[WabaConfigEnum.AccessToken].substring(0, 20)}...`
-                : 'Not Set',
-        ],
+        ['Access Token', config[WabaConfigEnum.AccessToken] ? 'Configured' : 'Not Set'],
         ['Webhook Endpoint', config[WabaConfigEnum.WebhookEndpoint] || 'Not Set'],
-        [
-            'Webhook Verification Token',
-            config[WabaConfigEnum.WebhookVerificationToken]
-                ? `${config[WabaConfigEnum.WebhookVerificationToken].substring(0, 10)}...`
-                : 'Not Set',
-        ],
+        ['Webhook Verification Token', config[WabaConfigEnum.WebhookVerificationToken] ? 'Configured' : 'Not Set'],
         ['Listener Port', config[WabaConfigEnum.ListenerPort]?.toString() || 'Not Set'],
         ['Debug Mode', config[WabaConfigEnum.Debug] ? 'Enabled' : 'Disabled'],
         ['Max Retries', config[WabaConfigEnum.MaxRetriesAfterWait]?.toString() || 'Not Set'],
