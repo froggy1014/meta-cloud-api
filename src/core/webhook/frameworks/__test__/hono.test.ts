@@ -149,11 +149,11 @@ describe('honoWebhookHandler with a real Hono app', () => {
             });
         });
 
-        it('rejects an unsigned Flow request with 401', async () => {
+        it('rejects an unsigned Flow request with 432', async () => {
             const flow = await createEncryptedFlowPing();
             const { app } = setup({ privatePem: flow.privatePem });
             const res = await app.request('/flow', post(flow.body));
-            expect(res.status).toBe(401);
+            expect(res.status).toBe(432);
         });
     });
 

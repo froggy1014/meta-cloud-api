@@ -70,7 +70,7 @@ describe('fetchWebhookHandler', () => {
         const res = await whatsapp.flow(post(flow.body, { 'x-hub-signature-256': await signatureHeader(flow.body) }));
         expect(res.status).toBe(200);
         expect(await flow.decryptResponse(await res.text())).toEqual({ data: { status: 'active' }, version: '3.0' });
-        expect((await whatsapp.flow(post(flow.body))).status).toBe(401);
+        expect((await whatsapp.flow(post(flow.body))).status).toBe(432);
     });
 
     it.each([

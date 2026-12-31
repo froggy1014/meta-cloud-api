@@ -459,6 +459,11 @@ function importFlowPrivateKey(privatePem: string, passphrase: string): Promise<C
     return key;
 }
 
+/** The private key loaded, but the request was not encrypted for it. */
+export class FlowDecryptionError extends Error {
+    override name = 'FlowDecryptionError';
+}
+
 /**
  * Decrypt a WhatsApp Flow request with Web Crypto. Works on Node.js, Bun, Deno,
  * Cloudflare Workers and Vercel Edge.
@@ -490,30 +495,27 @@ export async function decryptFlowRequestAsync(body: any, config: WabaConfigType)
     const subtle = getSubtle();
     const privateKey = await importFlowPrivateKey(privatePem, config.FLOW_API_PASSPHRASE || '');
 
-    let aesKeyBuffer: Uint8Array<ArrayBuffer>;
     try {
-        aesKeyBuffer = new Uint8Array(
+        const aesKeyBuffer = new Uint8Array(
             await subtle.decrypt({ name: 'RSA-OAEP' }, privateKey, base64ToBytes(encrypted_aes_key)),
         );
+        const initialVectorBuffer = base64ToBytes(initial_vector);
+        const aesKey = await subtle.importKey('raw', aesKeyBuffer, { name: 'AES-GCM' }, false, ['decrypt']);
+        // Meta sends ciphertext || 16-byte tag, which is exactly what Web Crypto expects.
+        const decrypted = await subtle.decrypt(
+            { name: 'AES-GCM', iv: initialVectorBuffer, tagLength: 128 },
+            aesKey,
+            base64ToBytes(encrypted_flow_data),
+        );
+        return {
+            decryptedBody: JSON.parse(utf8Decode(new Uint8Array(decrypted))),
+            aesKeyBuffer,
+            initialVectorBuffer,
+        };
     } catch (error) {
-        LOGGER.error('[decryptFlowRequestAsync] Failed to decrypt AES key:', error);
-        throw new Error('Failed to decrypt the request. Please verify your private key.');
+        LOGGER.error('[decryptFlowRequestAsync] Failed to decrypt the request:', error);
+        throw new FlowDecryptionError('Failed to decrypt the request. Please verify your private key.');
     }
-
-    const initialVectorBuffer = base64ToBytes(initial_vector);
-    const aesKey = await subtle.importKey('raw', aesKeyBuffer, { name: 'AES-GCM' }, false, ['decrypt']);
-    // Meta sends ciphertext || 16-byte tag, which is exactly what Web Crypto expects.
-    const decrypted = await subtle.decrypt(
-        { name: 'AES-GCM', iv: initialVectorBuffer, tagLength: 128 },
-        aesKey,
-        base64ToBytes(encrypted_flow_data),
-    );
-
-    return {
-        decryptedBody: JSON.parse(utf8Decode(new Uint8Array(decrypted))),
-        aesKeyBuffer,
-        initialVectorBuffer,
-    };
 }
 
 /**

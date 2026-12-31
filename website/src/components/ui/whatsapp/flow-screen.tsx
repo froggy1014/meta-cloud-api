@@ -62,6 +62,16 @@ export interface FlowScreenProps extends Omit<React.HTMLAttributes<HTMLDivElemen
   /** Called with the resolved payload when the last screen's button is tapped. */
   onComplete?: (payload: Record<string, unknown>) => void;
   onClose?: () => void;
+  /**
+   * Plays the endpoint of the Flow: gets each `data_exchange` request and returns the screen to show, or
+   * `SUCCESS` to finish. `data.error_message` is shown on the screen. Without it `data_exchange` does nothing.
+   */
+  onDataExchange?: (request: { screen: string; data: Record<string, unknown> }) => FlowExchange | Promise<FlowExchange>;
+}
+
+export interface FlowExchange {
+  screen: string;
+  data?: Record<string, unknown>;
 }
 
 type Value = string | string[] | boolean;
@@ -337,19 +347,33 @@ function Field(props: FieldProps) {
 /**
  * A WhatsApp Flow, drawn from its Flow JSON: fields can be filled in, `navigate`
  * opens the next screen, and `complete` returns the payload your webhook would get.
- * Actions that need an endpoint (`data_exchange`) do nothing here.
+ * `onDataExchange` stands in for the endpoint of Flows that need one.
  *
  * @example
  * <FlowScreen flow={flowJson} businessName="Vale Clinic" onComplete={(answers) => console.log(answers)} />
  */
 const FlowScreen = React.forwardRef<HTMLDivElement, FlowScreenProps>(
-  ({ className, flow, businessName, screen: screenId, onScreenChange, onComplete, onClose, ...props }, ref) => {
+  ({ className, flow, businessName, screen: screenId, onScreenChange, onComplete, onClose, onDataExchange, ...props }, ref) => {
     const [opened, setOpened] = React.useState<string>();
     const [values, setValues] = React.useState<Values>({});
     const [data, setData] = React.useState<Record<string, Record<string, unknown>>>({});
 
+    const [waiting, setWaiting] = React.useState(false);
+    const [error, setError] = React.useState("");
+
     const titleId = React.useId();
     const wanted = screenId ?? opened;
+    /** The request being answered. Closing, changing the Flow or opening another screen drops it. */
+    const pending = React.useRef<object>(null);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: these end a request, they are not read
+    React.useEffect(
+      () => () => {
+        pending.current = null;
+        setWaiting(false);
+        setError("");
+      },
+      [flow, wanted]
+    );
     const screen = flow.screens.find((s) => s.id === wanted) ?? flow.screens[0];
     if (!screen) return null;
 
@@ -363,13 +387,39 @@ const FlowScreen = React.forwardRef<HTMLDivElement, FlowScreenProps>(
       if (f.required && isEmpty(value)) return true;
       return Array.isArray(value) && value.length > 0 && value.length < Number(f["min-selected-items"] ?? 0);
     });
+    const routes = flow.routing_model as Record<string, string[]> | undefined;
     const previous = flow.screens.find((s) =>
-      flatten(s.layout.children).some((f) => f["on-click-action"]?.next?.name === screen.id && s.id !== screen.id)
+      routes?.[s.id]?.includes(screen.id) || flatten(s.layout.children).some((f) => f["on-click-action"]?.next?.name === screen.id && s.id !== screen.id)
     );
 
     const open = (id: string) => {
+      setError("");
       setOpened(id);
       onScreenChange?.(id);
+    };
+
+    const exchange = async (data: Record<string, unknown>) => {
+      if (!onDataExchange || waiting) return;
+      const request = {};
+      pending.current = request;
+      setWaiting(true);
+      setError("");
+      try {
+        const answer = await onDataExchange({ screen: screen.id, data });
+        if (pending.current !== request) return;
+        const { error_message: message, ...rest } = answer.data ?? {};
+        if (answer.screen === "SUCCESS") {
+          const response = rest.extension_message_response as { params?: Record<string, unknown> } | undefined;
+          return onComplete?.(response?.params ?? {});
+        }
+        setData((d) => ({ ...d, [answer.screen]: rest }));
+        if (answer.screen !== screen.id) open(answer.screen);
+        if (message) setError(String(message));
+      } catch {
+        if (pending.current === request) setError("Something went wrong. Try again.");
+      } finally {
+        if (pending.current === request) setWaiting(false);
+      }
     };
 
     const run = (action?: FlowAction) => {
@@ -381,6 +431,8 @@ const FlowScreen = React.forwardRef<HTMLDivElement, FlowScreenProps>(
         open(next);
       } else if (action.name === "complete") {
         onComplete?.(payload);
+      } else if (action.name === "data_exchange") {
+        void exchange(payload);
       } else if (action.name === "open_url" && action.url) {
         window.open(action.url, "_blank", "noopener,noreferrer");
       }
@@ -408,7 +460,7 @@ const FlowScreen = React.forwardRef<HTMLDivElement, FlowScreenProps>(
           </h2>
         </header>
 
-        <div key={screen.id} className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-4">
+        <div key={screen.id} inert={waiting} className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-4">
           {body.map((field, i) => (
             <Field
               key={field.name ?? `${field.type}-${i}`}
@@ -424,13 +476,19 @@ const FlowScreen = React.forwardRef<HTMLDivElement, FlowScreenProps>(
         </div>
 
         <footer className="flex-none border-0 border-t border-solid border-wa-border px-4 pb-3 pt-3 text-center">
+          {error && (
+            <p role="alert" className="mb-3 rounded-lg bg-wa-hover px-3 py-2 text-left text-[14px] leading-[20px] text-wa-text-primary">
+              {error}
+            </p>
+          )}
           {footer && (
             <Button
-              disabled={incomplete}
+              disabled={incomplete || waiting}
+              aria-busy={waiting}
               onClick={() => run(footer["on-click-action"])}
               className="h-11 w-full rounded-full bg-wa-emerald-600 px-4 text-[15px] font-medium text-wa-always-white transition-colors data-[disabled]:cursor-not-allowed data-[disabled]:bg-wa-hover data-[disabled]:text-wa-text-secondary"
             >
-              {String(resolve(footer.label) ?? "")}
+              {waiting ? "Loading…" : String(resolve(footer.label) ?? "")}
             </Button>
           )}
           <p className="mt-2 text-[12px] leading-[16px] text-wa-text-secondary">Managed by {businessName}</p>

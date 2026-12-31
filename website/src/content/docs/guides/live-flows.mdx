@@ -1,0 +1,81 @@
+---
+title: Flows with live choices
+description: Build a WhatsApp booking Flow that shows the times that are really free, asks your server while it is open, and refuses a time somebody else just took.
+---
+
+import { Aside, LinkButton, Steps } from '@astrojs/starlight/components';
+
+A plain Flow has its choices written into it. For a booking you want the ones that are free right now. Such a Flow asks your server while the customer is still in it.
+
+<LinkButton href="/builder/">Open the builder</LinkButton>
+
+Choose **Flow**, then **Live times** to try one. In your own Flow, tick **Get the choices from my server** on a dropdown, pick-one or pick-several question. It has to be on the last screen: your server chooses from the answers before it, and a customer whose time was just taken can pick another one right there.
+
+With an agent, just ask: "Make a booking Flow that shows only the free times." See [Build with an AI agent](/getting-started/ai-agents/).
+
+## What happens
+
+1. The customer picks a date and taps the button.
+2. Meta sends the answers so far to your endpoint, encrypted. You return the free times, and the next screen shows them.
+3. The customer picks a time and submits. Your endpoint checks it once more. If somebody was faster, the screen stays open with the times that are left.
+4. The Flow closes, and your [webhook](/webhooks/overview/) gets all the answers, as with any Flow.
+
+## Put it online
+
+The builder writes every file named here.
+
+<Steps>
+
+1. **Fill in the endpoint.** In `app/api/flow/route.ts`, replace the example choices with a look at your calendar, and save the booking where the comment says so. The route takes a `Request` and returns a `Response`, so it also fits other frameworks. It needs Node.js or a runtime with `node:crypto`, which opens the private key.
+
+2. **Create the keys.** Choose a passphrase, set it as `FLOW_API_PASSPHRASE`, and run `flow-keys.ts` once. It uploads the public key to Meta and writes the private one to a file. Put that in `FLOW_API_PRIVATE_PEM` on your server and delete the file.
+
+3. **Deploy.** The endpoint needs a public `https` address and these variables: the two above, `CLOUD_API_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID`, and `M4D_APP_SECRET`, which proves that requests come from Meta. Answer within 10 seconds, or the customer sees an error.
+
+4. **Create and publish.** Put the address into `create-flow.ts` and run it. Meta checks that the endpoint answers before it publishes the Flow.
+
+</Steps>
+
+<Aside type="caution">
+A phone number has one key for all its Flows. If you already run a Flow with an endpoint on that number, use its key instead of creating a new one.
+</Aside>
+
+## Who is booking
+
+The endpoint does not get the customer's phone number. It gets the `flow_token` you sent with the message, so store the token with the number when you send:
+
+```typescript
+const token = crypto.randomUUID();
+await saveToken(token, customer.phone);
+
+await wa.messages.flow({
+    to: customer.phone,
+    text: 'Pick a day and we’ll show you the times that are still free.',
+    button: 'Book a cut',
+    flowId: process.env.BOOKING_FLOW_ID!,
+    token,
+});
+```
+
+In the endpoint, look up `flow_token` before you save, and refuse one you did not send or that already has a booking.
+
+## Two customers, one time
+
+Checking and saving are two steps, and two customers can pass the check together. Let your database decide: put a unique constraint on the slot, and when the insert fails, return the same screen with an `error_message`, as the endpoint already does for a time that is gone.
+
+## What the SDK answers for you
+
+The SDK replies with the statuses WhatsApp expects, before or after your handler runs:
+
+| Request | Status | What WhatsApp does |
+|---|---|---|
+| Encrypted for an old or different key | 421 | Fetches your public key again and retries |
+| Wrong or missing signature | 432 | Shows a general error |
+| Not a Flow request | 400 | Shows a general error |
+| Your handler throws, or the private key is missing or cannot be read | 500 | Shows a general error |
+
+When an earlier answer of yours was not valid, Meta sends an error notification. The SDK logs it and acknowledges it. To act on it, register a handler for `FlowTypeEnum.Error`; the reason is in `data.error_message`, and what the handler returns is not sent. Do not name a form field `error` or `error_message`: a request with only those two looks like a notification.
+
+## Test it
+
+`createFlowRequest()` from `meta-cloud-api/testing` encrypts and signs a request the way Meta does, so you can test the endpoint without an account. See the [testing guide](/guides/testing/).

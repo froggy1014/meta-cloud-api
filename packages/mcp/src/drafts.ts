@@ -91,6 +91,12 @@ export const flowInput = {
                             required: z.boolean().optional(),
                             input: z.enum(INPUT_TYPES).default('text').describe('Keyboard for kind input'),
                             options: z.array(z.string()).default([]).describe('For dropdown, radio and checkbox'),
+                            live: z
+                                .boolean()
+                                .optional()
+                                .describe(
+                                    "The choices come from the user's own server, e.g. free times for the date picked one screen earlier. Only on the last screen of two or more; options are then 2 or 3 examples. Needs an endpoint, which get_code writes.",
+                                ),
                         }),
                     )
                     .max(MAX_FIELDS),
@@ -147,7 +153,9 @@ export function readableScreens(json: {
         if (inside.length) return inside.flatMap(line);
         if (part.type === 'Footer') return [`[${part.label}]${actions(part)}`];
         const options = part['data-source'];
-        const choices = Array.isArray(options) ? options.map(({ title }) => title).join(' / ') : options;
+        const choices = Array.isArray(options)
+            ? options.map(({ title }) => title).join(' / ')
+            : options && '(from the server)';
         return [
             `- ${part.label ?? [part.text ?? part.type].flat().join(' ')}${choices ? `: ${choices}` : ''}${part.required === false ? ' (optional)' : ''}${actions(part)}`,
         ];

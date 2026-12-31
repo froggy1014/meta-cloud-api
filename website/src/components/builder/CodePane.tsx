@@ -14,9 +14,11 @@ export default function CodePane({
     const [copied, setCopied] = React.useState<'yes' | 'blocked' | null>(null);
     const tab = tabs.find(({ id }) => id === chosen) ?? tabs[0];
 
+    /** Requests to the endpoint name an action; webhook messages do not. */
+    const receiver = event && 'action' in event ? 'endpoint' : 'receive';
     React.useEffect(() => {
-        if (event) setChosen('receive');
-    }, [event]);
+        if (event) setChosen(receiver);
+    }, [event, receiver]);
 
     async function copy() {
         try {
@@ -63,9 +65,9 @@ export default function CodePane({
                     </code>
                 </pre>
             </section>
-            {event && tab.id === 'receive' && (
+            {event && tab.id === receiver && (
                 <div className="bd-event" role="status">
-                    <h3>Your webhook just received</h3>
+                    <h3>Your {receiver === 'endpoint' ? 'endpoint' : 'webhook'} just received</h3>
                     <pre>{JSON.stringify(event, null, 2)}</pre>
                 </div>
             )}

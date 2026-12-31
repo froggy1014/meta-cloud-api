@@ -16,7 +16,7 @@ export type Shared = { mode: 'template'; draft: TemplateDraft } | { mode: 'flow'
 
 // A link can hold anything, so every value is read through one of these.
 type Read<T> = (value: unknown) => T;
-type Shape<T> = { [K in keyof T]: Read<T[K]> };
+type Shape<T> = { [K in keyof T]-?: Read<T[K]> };
 
 const fail = (): never => {
     throw new Error('Not a draft');
@@ -26,6 +26,10 @@ const MAX_TEXT = 5000;
 const string: Read<string> = (v) => (typeof v === 'string' && v.length <= MAX_TEXT ? v : fail());
 const boolean: Read<boolean> = (v) => (typeof v === 'boolean' ? v : fail());
 const number: Read<number> = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : fail());
+const optional =
+    <T>(read: Read<T>): Read<T | undefined> =>
+    (v) =>
+        v === undefined ? undefined : read(v);
 const oneOf =
     <T extends string>(options: readonly T[]): Read<T> =>
     (v) =>
@@ -64,6 +68,7 @@ const field = object<FieldDraft>({
     required: boolean,
     input: oneOf(INPUT_TYPES),
     options: list(string, 200),
+    live: optional(boolean),
 });
 
 const flow = object<FlowDraft>({
