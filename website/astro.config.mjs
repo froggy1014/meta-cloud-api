@@ -1,15 +1,21 @@
+import { readFileSync } from 'node:fs';
 import react from '@astrojs/react';
 import sitemap from '@astrojs/sitemap';
 import starlight from '@astrojs/starlight';
+import vercel from '@astrojs/vercel';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
 import starlightLlmsTxt from 'starlight-llms-txt';
 import { hasGitHistory, lastModified } from './src/lib/last-modified.mjs';
 
+const mcp = JSON.parse(readFileSync(new URL('../packages/mcp/package.json', import.meta.url), 'utf8'));
+
 // https://astro.build/config
 export default defineConfig({
     site: 'https://meta-cloud-api.site',
-    vite: { plugins: [tailwindcss()] },
+    // Every page is static except /mcp and /d, which answer requests.
+    adapter: vercel(),
+    vite: { plugins: [tailwindcss()], define: { __VERSION__: JSON.stringify(mcp.version) } },
     integrations: [
         react(),
         sitemap({ serialize: (item) => ({ ...item, lastmod: lastModified(item.url) }) }),
@@ -27,6 +33,7 @@ export default defineConfig({
                         '- Open source (MIT), written in TypeScript, no runtime dependencies. Not affiliated with Meta or WhatsApp.',
                         '- Uses the official WhatsApp Cloud API, not WhatsApp Web automation.',
                         '- Runs on Node.js 20.12 or later, Bun, Deno, Cloudflare Workers and Vercel Edge.',
+                        '- Hosted MCP server that writes and checks templates and Flows, without an account: https://meta-cloud-api.site/mcp',
                         '- Webhook adapters for Next.js, Express, Hono and Fastify, and `fetchWebhookHandler` for any framework with a web `Request`.',
                         '',
                         'Start here:',

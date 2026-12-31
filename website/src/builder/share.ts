@@ -21,7 +21,9 @@ type Shape<T> = { [K in keyof T]: Read<T[K]> };
 const fail = (): never => {
     throw new Error('Not a draft');
 };
-const string: Read<string> = (v) => (typeof v === 'string' ? v : fail());
+/** Longer than any text Meta takes, so that a crafted draft cannot keep the checks busy. */
+const MAX_TEXT = 5000;
+const string: Read<string> = (v) => (typeof v === 'string' && v.length <= MAX_TEXT ? v : fail());
 const boolean: Read<boolean> = (v) => (typeof v === 'boolean' ? v : fail());
 const number: Read<number> = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : fail());
 const oneOf =
@@ -40,7 +42,7 @@ const object =
         return Object.fromEntries(entries.map(([key, read]) => [key, read((v as Record<string, unknown>)[key])])) as T;
     };
 const strings: Read<Record<string, string>> = (v) =>
-    v && typeof v === 'object'
+    v && typeof v === 'object' && Object.keys(v).length <= 100
         ? Object.fromEntries(Object.entries(v).map(([key, value]) => [key, string(value)]))
         : fail();
 
@@ -81,6 +83,9 @@ export function toHash({ mode, draft }: Shared): string {
     const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
     return `#${mode}=${btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
 }
+
+/** Whether a link can carry the draft and be read back. */
+export const fitsLink = (shared: Shared) => fromHash(toHash(shared)) !== 'broken';
 
 /** Null when the link carries no draft, 'broken' when it carries one that cannot be read. */
 export function fromHash(hash: string): Shared | 'broken' | null {

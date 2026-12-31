@@ -1,0 +1,47 @@
+{
+    "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+    "name": "io.github.froggy1014/whatsapp",
+    "title": "WhatsApp templates and Flows",
+    "description": "Design, check, preview, submit and send WhatsApp templates and Flows on the official Cloud API",
+    "websiteUrl": "https://meta-cloud-api.site/getting-started/ai-agents/",
+    "repository": {
+        "url": "https://github.com/froggy1014/meta-cloud-api",
+        "source": "github",
+        "subfolder": "packages/mcp"
+    },
+    "version": "0.0.0",
+    "packages": [
+        {
+            "registryType": "npm",
+            "identifier": "meta-cloud-api-mcp",
+            "version": "0.0.0",
+            "transport": {
+                "type": "stdio"
+            },
+            "environmentVariables": [
+                {
+                    "name": "CLOUD_API_ACCESS_TOKEN",
+                    "description": "Access token, to submit and send",
+                    "isSecret": true,
+                    "isRequired": false
+                },
+                {
+                    "name": "WA_BUSINESS_ACCOUNT_ID",
+                    "description": "WhatsApp Business Account ID, to submit and list",
+                    "isRequired": false
+                },
+                {
+                    "name": "WA_PHONE_NUMBER_ID",
+                    "description": "Phone number ID, to send",
+                    "isRequired": false
+                }
+            ]
+        }
+    ],
+    "remotes": [
+        {
+            "type": "streamable-http",
+            "url": "https://meta-cloud-api.site/mcp"
+        }
+    ]
+}

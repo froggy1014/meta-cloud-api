@@ -132,7 +132,7 @@ export const emptyButton = (type: ButtonType): ButtonDraft => ({
 
 /** Variable names in a text, in order of appearance. */
 export function variables(text: string): string[] {
-    return [...new Set([...text.matchAll(/\{\{\s*([^{}]*?)\s*\}\}/g)].map((m) => m[1]))];
+    return [...new Set([...text.matchAll(/\{\{([^{}]*)\}\}/g)].map((m) => m[1].trim()))];
 }
 
 /** Meta numbers variables (`{{1}}`) or names them (`{{first_name}}`), never both in one template. */
@@ -154,7 +154,7 @@ export const sampleOf = (samples: Record<string, string>, name: string) =>
 
 /** Fills in the examples, so the preview reads like the message a customer gets. */
 export const fill = (text: string, samples: Record<string, string>) =>
-    text.replace(/\{\{\s*([^{}]*?)\s*\}\}/g, (whole, name: string) => sampleOf(samples, name) || whole);
+    text.replace(/\{\{([^{}]*)\}\}/g, (whole, name: string) => sampleOf(samples, name.trim()) || whole);
 
 export function checkTemplate(draft: TemplateDraft): Problem[] {
     const problems: Problem[] = [];
@@ -176,7 +176,7 @@ export function checkTemplate(draft: TemplateDraft): Problem[] {
     const text = draft.body.trim();
     if (!text) add('body', 'Write the message');
     tooLong('body', draft.body, LIMITS.body);
-    if (/^\{\{[^}]*\}\}/.test(text) || /\{\{[^}]*\}\}$/.test(text))
+    if (/^\{\{[^{}]*\}\}/.test(text) || /\{\{[^{}]*\}\}$/.test(text))
         add('body', 'Start and end with words, not a variable');
 
     if (draft.header.type === 'text') {

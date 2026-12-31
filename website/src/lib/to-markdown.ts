@@ -31,6 +31,11 @@ export function toMarkdown(mdx: string): string {
                 continue;
             }
             if (/^\s*:::\s*$/.test(line)) continue;
+            const button = line.match(/^\s*<LinkButton\b.*?\bhref="([^"]+)"[^>]*>(.*?)<\/LinkButton>/);
+            if (button) {
+                lines.push(`[${button[2].trim()}](${button[1]})`);
+                continue;
+            }
             if (/^\s*<\/TabItem>/.test(line)) indent = undefined;
             if (/^\s*<\/?(Tabs|TabItem|Aside|Steps)\b[^>]*>\s*$/.test(line)) continue;
         }

@@ -156,9 +156,9 @@ export default function Builder() {
                     >
                         <h3 id="bd-agent-title">Let your agent build it</h3>
                         <p>
-                            Claude Code, Cursor and others can write the draft, fix it, submit it from your account and
-                            add the code to your project. <a href="/getting-started/ai-agents/">Set it up</a> once, then
-                            paste this:
+                            Claude, ChatGPT and others can write and fix the draft. Installed in Claude Code or Cursor,
+                            they also submit it from your account and add the code to your project.{' '}
+                            <a href="/getting-started/ai-agents/">Set it up</a> once, then paste this:
                         </p>
                         <button type="button" onClick={handOver} aria-live="polite">
                             {prompt}

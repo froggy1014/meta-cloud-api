@@ -10,6 +10,12 @@ Tell your AI agent what you want to send on WhatsApp. It writes the template or 
 
 It is an [MCP](https://modelcontextprotocol.io) server for the official WhatsApp Cloud API, built on [meta-cloud-api](https://github.com/froggy1014/meta-cloud-api). It runs on your computer, and your access token goes only to Meta.
 
+## Connect by address
+
+Claude, ChatGPT and other chats can use `https://meta-cloud-api.site/mcp` as a custom connector without authentication. It designs, checks, previews and writes the code. It takes no credentials and does not save drafts; the preview link holds the draft itself, and opening it sends that link to the site.
+
+Everything below is about this package, which runs on your computer and can also submit and send.
+
 ## Install
 
 **Claude Code**, with a skill that knows what Meta approves:

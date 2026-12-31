@@ -3,25 +3,11 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type WhatsApp from 'meta-cloud-api';
 import { z } from 'zod';
-import { flowCode, templateCode } from '../../../website/src/builder/code.ts';
 import { flowJson } from '../../../website/src/builder/flow.ts';
-import type { Shared } from '../../../website/src/builder/share.ts';
 import { templateJson } from '../../../website/src/builder/template.ts';
 import { client, credentials, explain, NAMES, sampleFile, storedFlow, uploadSample } from './account.ts';
-import {
-    check,
-    Drafts,
-    flowInput,
-    type Kind,
-    readable,
-    readableScreens,
-    readableTemplate,
-    templateInput,
-    toFlow,
-    toTemplate,
-} from './drafts.ts';
-
-declare const __VERSION__: string | undefined;
+import { designTools, draftName, guarded, id, pretty, text, version } from './design.ts';
+import { Drafts, readable, readableScreens, readableTemplate } from './drafts.ts';
 
 type TemplateBody = Parameters<WhatsApp['templates']['createTemplate']>[0];
 type TemplateUpdate = Parameters<WhatsApp['templates']['updateTemplate']>[1];
@@ -36,48 +22,23 @@ const INSTRUCTIONS = `Design WhatsApp message templates and Flows (forms inside 
 4. Add the code from get_code to the user's project.
 A template with a FLOW button needs the id of a published Flow, so make the Flow first.`;
 
-const text = (...parts: (string | false | undefined)[]): CallToolResult => ({
-    content: [{ type: 'text', text: parts.filter(Boolean).join('\n\n') }],
-});
-const pretty = (value: unknown) => JSON.stringify(value, null, 2);
-
-const OFFLINE = { readOnlyHint: true, openWorldHint: false };
 const READS = { readOnlyHint: true, openWorldHint: true };
 const WRITES = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true };
 
-const id = () => z.string().regex(/^\d+$/);
-const draftName = z.string().describe('Name of the draft');
 const approval = z
     .string()
     .optional()
     .describe('Leave out. Only the code an earlier call gave you, after the user said yes to exactly that question.');
-const fullLink = z
-    .boolean()
-    .default(false)
-    .describe(
-        'The short link opens on this computer while this session runs. True gives a long one that always works.',
-    );
+
+const guard = guarded(explain);
 
 /** Meta also finds names that only contain the one asked for. */
 const storedTemplates = async (wa: WhatsApp, name: string) =>
     (await wa.templates.getTemplates({ name, limit: 100 })).data.filter((template) => template.name === name);
 
 export function createServer(): McpServer {
-    const server = new McpServer(
-        { name: 'whatsapp', version: typeof __VERSION__ === 'string' ? __VERSION__ : '0.0.0' },
-        { instructions: INSTRUCTIONS },
-    );
+    const server = new McpServer({ name: 'whatsapp', version }, { instructions: INSTRUCTIONS });
     const drafts = new Drafts();
-
-    const guard =
-        <A>(run: (args: A) => Promise<CallToolResult>) =>
-        async (args: A): Promise<CallToolResult> => {
-            try {
-                return await run(args);
-            } catch (error) {
-                return { ...text(explain(error)), isError: true };
-            }
-        };
 
     /** Codes for questions the agent has to ask itself, each good for one call with that same request. */
     const waiting = new Map<string, string>();
@@ -123,95 +84,7 @@ export function createServer(): McpServer {
         );
     }
 
-    const problemsOf = (shared: Shared) => check(shared).map(({ path, message }) => `- ${path}: ${message}`);
-
-    async function report(shared: Shared, full = false) {
-        drafts.save(shared);
-        const { name } = shared.draft;
-        const problems = problemsOf(shared);
-        return text(
-            problems.length
-                ? `Draft "${name}" has problems. Fix them and design it again:\n${problems.join('\n')}`
-                : `Draft "${name}" passes every check.`,
-            full
-                ? `Preview: ${drafts.fullLink(shared)}`
-                : `Preview, on this computer while this session runs: ${await drafts.link(shared)}`,
-            readable(shared),
-        );
-    }
-
-    function ready<K extends Kind>(kind: K, name: string) {
-        const shared = drafts.get(kind, name);
-        const problems = problemsOf(shared);
-        if (problems.length) throw new Error(`Draft "${name}" still has problems:\n${problems.join('\n')}`);
-        return shared;
-    }
-
-    server.registerTool(
-        'design_template',
-        {
-            title: 'Design a template',
-            description:
-                "Checks a message template against Meta's rules and returns a preview link. Needs no account and sends nothing. Call it again with the same name to change the draft.",
-            inputSchema: { ...templateInput, fullLink },
-            annotations: OFFLINE,
-        },
-        guard(async ({ fullLink, ...input }) => report({ mode: 'template', draft: toTemplate(input) }, fullLink)),
-    );
-
-    server.registerTool(
-        'design_flow',
-        {
-            title: 'Design a Flow',
-            description:
-                "Checks a Flow, a form of one or more screens inside the chat, against Meta's rules and returns a preview link that can be filled in. Needs no account and sends nothing.",
-            inputSchema: { ...flowInput, fullLink },
-            annotations: OFFLINE,
-        },
-        guard(async ({ fullLink, ...input }) => report({ mode: 'flow', draft: toFlow(input) }, fullLink)),
-    );
-
-    server.registerTool(
-        'open_draft',
-        {
-            title: 'Open a builder link',
-            description: 'Reads a draft back from a link the user copied in the builder, with their edits.',
-            inputSchema: { link: z.string().describe('The whole link, exactly as the user gave it') },
-            annotations: OFFLINE,
-        },
-        guard(async ({ link }) => {
-            const shared = drafts.open(link);
-            const { content } = await report(shared);
-            return { content: [...content, ...text(`${shared.mode} draft:\n${pretty(shared.draft)}`).content] };
-        }),
-    );
-
-    server.registerTool(
-        'get_code',
-        {
-            title: 'Get the TypeScript',
-            description:
-                'TypeScript for the meta-cloud-api SDK that sends the draft and handles the answer in a webhook. Fit it to the project instead of pasting it: its framework, its client, its handler.',
-            inputSchema: {
-                kind: z.enum(['template', 'flow']),
-                draft: draftName,
-                flowId: id().optional().describe('Id that submit_flow returned'),
-                all: z.boolean().default(false).describe('Also the script that creates it and the JSON Meta takes'),
-            },
-            annotations: OFFLINE,
-        },
-        guard(async ({ kind, draft, flowId, all }) => {
-            const tabs = kind === 'flow' ? flowCode(ready(kind, draft).draft) : templateCode(ready(kind, draft).draft);
-            return text(
-                ...tabs
-                    .filter((tab) => all || tab.id === 'send' || tab.id === 'receive')
-                    .map(({ file, note, lang, code }) => {
-                        const filled = flowId ? code.replace('YOUR_FLOW_ID', flowId) : code;
-                        return `${file}: ${note}\n\`\`\`${lang}\n${filled}\n\`\`\``;
-                    }),
-            );
-        }),
-    );
+    const ready = designTools(server, drafts);
 
     server.registerTool(
         'check_setup',

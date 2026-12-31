@@ -1,19 +1,23 @@
 {
     "buildCommand": "(git fetch --unshallow https://github.com/froggy1014/meta-cloud-api.git || true) && pnpm build",
-    "outputDirectory": "dist",
     "framework": "astro",
     "devCommand": "pnpm dev",
-    "trailingSlash": true,
     "redirects": [
-        { "source": "/guides/getting-started", "destination": "/getting-started/quick-start/", "permanent": true },
-        { "source": "/guides/getting-started/", "destination": "/getting-started/quick-start/", "permanent": true },
-        { "source": "/guides/interactive-messages", "destination": "/api/messages/", "permanent": true },
-        { "source": "/guides/interactive-messages/", "destination": "/api/messages/", "permanent": true },
         {
             "source": "/:path(.*)",
             "has": [{ "type": "host", "value": "www.meta-cloud-api.site" }],
             "destination": "https://meta-cloud-api.site/:path",
             "permanent": true
-        }
+        },
+        { "source": "/guides/getting-started", "destination": "/getting-started/quick-start/", "permanent": true },
+        { "source": "/guides/getting-started/", "destination": "/getting-started/quick-start/", "permanent": true },
+        { "source": "/guides/interactive-messages", "destination": "/api/messages/", "permanent": true },
+        { "source": "/guides/interactive-messages/", "destination": "/api/messages/", "permanent": true },
+        {
+            "source": "/:section(api|core-concepts|getting-started|guides|types|use-cases|webhooks)/:page([a-z0-9-]+)",
+            "destination": "/:section/:page/",
+            "permanent": true
+        },
+        { "source": "/builder", "destination": "/builder/", "permanent": true }
     ]
 }
