@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import node from '@astrojs/node';
 import react from '@astrojs/react';
 import sitemap from '@astrojs/sitemap';
 import starlight from '@astrojs/starlight';
@@ -16,7 +17,8 @@ const mcp = JSON.parse(readFileSync(new URL('../packages/mcp/package.json', impo
 export default defineConfig({
     site: 'https://meta-cloud-api.site',
     // Every page is static except /mcp, /d and the sign-in pages under /account and /oauth, which answer requests.
-    adapter: vercel(),
+    // server.mjs runs the Node.js build. Vercel sets VERCEL and keeps working, as the way back.
+    adapter: process.env.VERCEL ? vercel() : node({ mode: 'standalone' }),
     // Without this, requests seem to come in for http://localhost and Astro refuses every form.
     security: { allowedDomains: [{ protocol: 'https', hostname: 'meta-cloud-api.site' }] },
     vite: { plugins: [tailwindcss()], define: { __VERSION__: JSON.stringify(mcp.version) } },

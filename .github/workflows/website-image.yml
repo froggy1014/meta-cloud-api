@@ -1,0 +1,48 @@
+name: Website image
+
+# The cluster that serves meta-cloud-api.site picks up each new tag by itself.
+on:
+    push:
+        branches: [main]
+        paths:
+            - 'website/**'
+            - 'packages/mcp/**'
+            - 'src/**'
+            - 'package.json'
+            - 'pnpm-lock.yaml'
+            - '.github/workflows/website-image.yml'
+    workflow_dispatch:
+
+concurrency:
+    group: website-image
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+    packages: write
+
+jobs:
+    image:
+        name: Build and push
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v5
+              with:
+                  # The dates of the pages come from the git history.
+                  fetch-depth: 0
+                  # The history goes into the build, the token must not.
+                  persist-credentials: false
+
+            - name: Build
+              run: >
+                  docker build -f website/Dockerfile
+                  --build-arg PUBLIC_GA_ID=G-WQ4H0P4DNZ
+                  --label org.opencontainers.image.source=https://github.com/${{ github.repository }}
+                  -t ghcr.io/froggy1014/meta-cloud-api-website:${{ github.sha }} .
+
+            - name: Push
+              env:
+                  TOKEN: ${{ secrets.GITHUB_TOKEN }}
+              run: |
+                  echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+                  docker push ghcr.io/froggy1014/meta-cloud-api-website:${{ github.sha }}

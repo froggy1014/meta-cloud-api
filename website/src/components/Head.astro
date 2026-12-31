@@ -131,8 +131,8 @@ if (section) {
 ---
 
 <Alternates><StarlightHead {...Astro.props} /></Alternates>
-<Analytics />
-<SpeedInsights />
+{/* Their scripts exist only on Vercel. */}
+{process.env.VERCEL && <><Analytics /><SpeedInsights /></>}
 
 {/* OG Image (og:title, og:description, og:url, og:type, twitter:card are provided by Starlight) */}
 <meta property="og:image" content="https://meta-cloud-api.site/og-image-1200x630.png" />
