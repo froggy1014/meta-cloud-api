@@ -1,5 +1,11 @@
 # create-whatsapp-app
 
+## 0.4.0
+
+### Minor Changes
+
+- 3a78f90: Node.js 22 or later is required. New projects use meta-cloud-api 4.
+
 ## 0.3.2
 
 ### Patch Changes
