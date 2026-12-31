@@ -1,5 +1,11 @@
 # meta-cloud-api-mcp
 
+## 2.1.0
+
+### Minor Changes
+
+- f441858: `open_draft` reads preview links of the hosted server at `https://meta-cloud-api.site/mcp`, so a draft made in Claude or ChatGPT can be submitted from your computer. The package also names its entry in the MCP Registry.
+
 ## 2.0.2
 
 ### Patch Changes
