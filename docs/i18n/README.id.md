@@ -88,7 +88,7 @@ await wa.messages.image({ to: '1234567890', body: { link: 'https://example.com/i
 | Pemeliharaan | Aktif (mengikuti OpenAPI v23) | **Diarsipkan sejak 2023** | Bervariasi |
 | TypeScript | Strict, tipe request/response lengkap | Sebagian | Bervariasi |
 | Cakupan API | 22 modul (Messages, Flows, Calling, Payments, dan lainnya) | Berfokus pada pesan | Fitur akun pribadi |
-| Adapter webhook | Bawaan untuk Express.js, Next.js, Hono, Fastify (NestJS via Express), serta `fetchWebhookHandler` untuk framework apa pun yang memakai web `Request` | Manual | Sistem event khusus |
+| Webhook | Satu handler untuk server apa pun: web `Request` atau `(req, res)` milik Node | Manual | Sistem event khusus |
 
 Jika Anda membangun di atas Cloud API resmi dan tidak ingin bergantung pada SDK yang tidak dipelihara, inilah wujud SDK yang diarsipkan itu seandainya Meta terus merilisnya.
 
@@ -106,7 +106,7 @@ Klien TypeScript lain yang dipelihara untuk API resmi yang sama:
 | Thread control, buku kontak | Ya | Tidak | Tidak | Tidak |
 | Deduplikasi webhook | Ya | Tidak | Tidak | Tidak |
 | Inbox dan nomor telepon yang di-hosting | Tidak | Tidak | Dengan akun Kapso | Tidak |
-| Adapter framework dan runtime | 4, ditambah apa pun yang menerima `Request` | Buat sendiri | Buat sendiri | 11 target |
+| Dukungan server webhook | Apa pun yang menerima web `Request` atau `(req, res)` milik Node | Buat adapter sendiri | Buat adapter sendiri | 11 target |
 | Dependensi runtime | Tidak ada | ky, openapi-fetch | zod | Tidak ada |
 | Node.js minimum | 20.12 | 22 | 20.19 | 22.13 |
 
@@ -145,14 +145,12 @@ wa.solutions             // Multi-Partner Solutions management
 
 ```typescript
 import express from 'express';
-import { expressWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
 const app = express();
-// Keep the raw body: signatures are computed over the exact bytes Meta sent
-app.use(express.json({ verify: (req, _res, buf) => { (req as any).rawBody = buf.toString(); } }));
 
 // Handler is automatically cached per phoneNumberId — safe against HMR re-evaluation
-const Whatsapp = expressWebhookHandler({
+const Whatsapp = fetchWebhookHandler({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN,
@@ -178,22 +176,23 @@ Whatsapp.processor.onMessageTemplateStatusUpdate((wa, { value }) => {
     console.log(`Template "${value.message_template_name}" is now ${value.event}`);
 });
 
-// Mount on Express
-app.get('/webhook', Whatsapp.GET);
-app.post('/webhook', Whatsapp.POST);
+// Mount before express.json(): the signature covers the exact bytes Meta sent
+app.all('/webhook', toNodeHandler(Whatsapp.webhook));
 ```
 
-Framework lain memakai objek handler yang sama (`GET`, `POST`, `webhook`, `flow`, `processor`, `destroy`):
+Gunakan server Anda sendiri. Handler menerima web `Request` dan mengembalikan `Response`; `toNodeHandler` mengubahnya menjadi `(req, res)` milik Node:
 
-| Framework | Adapter | Panduan |
+| Server | Pemasangan | Panduan |
 |---|---|---|
-| Express.js | `expressWebhookHandler` | [Express](https://meta-cloud-api.site/id/guides/express/) |
-| Next.js App Router | `nextjsAppWebhookHandler` | [Next.js App Router](https://meta-cloud-api.site/id/guides/nextjs-app/) |
-| Next.js Pages Router | `nextjsPagesWebhookHandler` | [Next.js Pages Router](https://meta-cloud-api.site/id/guides/nextjs-pages/) |
-| Hono (Node.js, Bun, Deno, Workers, Edge) | `honoWebhookHandler` | [Hono](https://meta-cloud-api.site/id/guides/hono/) |
-| Fastify | `fastifyWebhookHandler` | [Fastify](https://meta-cloud-api.site/id/guides/fastify/) |
-| Bun, Deno, Cloudflare Workers, SvelteKit, Astro, React Router, Nitro, Elysia, AWS Lambda | `fetchWebhookHandler` | [Framework lainnya](https://meta-cloud-api.site/id/guides/any-framework/) |
-| NestJS | `expressWebhookHandler` atau `fastifyWebhookHandler` | [NestJS](https://meta-cloud-api.site/id/guides/nestjs/) |
+| Next.js App Router | `export const { GET, POST } = whatsapp` | [Next.js App Router](https://meta-cloud-api.site/id/guides/nextjs-app/) |
+| Next.js Pages Router | `export default toNodeHandler(whatsapp.webhook)` | [Next.js Pages Router](https://meta-cloud-api.site/id/guides/nextjs-pages/) |
+| Express | `app.all('/webhook', toNodeHandler(whatsapp.webhook))` | [Express](https://meta-cloud-api.site/id/guides/express/) |
+| NestJS | `app.use('/webhook', toNodeHandler(whatsapp.webhook))` | [NestJS](https://meta-cloud-api.site/id/guides/nestjs/) |
+| Fastify | `toNodeHandler(whatsapp.webhook)` pada `request.raw` dan `reply.raw` | [Fastify](https://meta-cloud-api.site/id/guides/fastify/) |
+| Hono | `app.all('/webhook', (c) => whatsapp.webhook(c.req.raw))` | [Hono](https://meta-cloud-api.site/id/guides/hono/) |
+| Bun, Deno, Cloudflare Workers, SvelteKit, Astro, React Router, Nitro, Elysia, Koa, AWS Lambda, `node:http` | Satu atau dua baris | [Gunakan server Anda sendiri](https://meta-cloud-api.site/id/guides/any-framework/) |
+
+`expressWebhookHandler` dan handler per framework lainnya dari versi sebelumnya masih berfungsi. Semuanya sudah deprecated dan digantikan oleh handler ini.
 
 Semua 30+ jenis field webhook didukung — pesan, status, template, flow, grup, panggilan, dan lainnya. Lihat [dokumentasi Webhooks](https://meta-cloud-api.site/) untuk daftar handler lengkap.
 

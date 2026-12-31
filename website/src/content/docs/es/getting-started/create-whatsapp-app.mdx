@@ -28,7 +28,7 @@ El recuadro punteado **CUSTOMER** no llama a tu bot directamente. Construye el J
 }
 ```
 
-Ese JSON pasa por `nextjsAppWebhookHandler` y el procesador de webhooks del SDK, el mismo camino que sigue el tráfico de producción. Se dispara `processor.onText` y tu código en `lib/bot.ts` responde. Lo único que cambia es el transporte de salida: `sendText()` guarda la respuesta en lugar de llamar a Meta y luego simula las confirmaciones de entrega y de lectura.
+Ese JSON pasa por `fetchWebhookHandler` y el procesador de webhooks del SDK, el mismo camino que sigue el tráfico de producción. Se dispara `processor.onText` y tu código en `lib/bot.ts` responde. Lo único que cambia es el transporte de salida: `sendText()` guarda la respuesta en lugar de llamar a Meta y luego simula las confirmaciones de entrega y de lectura.
 
 El código que escribes en modo mock es el código que despliegas.
 
@@ -104,7 +104,7 @@ El historial vive en la memoria del proceso: se pierde al reiniciar y no se comp
 |---|---|
 | `lib/bot.ts` | **Tu bot.** Se llama con cada mensaje de texto entrante |
 | `lib/whatsapp.ts` | Cliente del SDK, cambio entre mock y real, `sendText()` |
-| `lib/webhook.ts` | `nextjsAppWebhookHandler` con `onText` y `onStatus` |
+| `lib/webhook.ts` | `fetchWebhookHandler` con `onText` y `onStatus` |
 | `lib/store.ts` | Almacén de chats en memoria y feed de cambios. Cámbialo por una base de datos en producción |
 | `app/api/webhook/route.ts` | Webhook de Meta: verificación GET, eventos POST, comprobación de firma |
 | `app/api/simulate/route.ts` | Solo en modo mock: mensajes del cliente como payloads de webhook reales |

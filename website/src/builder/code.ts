@@ -62,9 +62,9 @@ const client = `import WhatsApp from 'meta-cloud-api';
 // and WA_BUSINESS_ACCOUNT_ID.
 const wa = new WhatsApp();`;
 
-const route = (handler: string) => `import { nextjsAppWebhookHandler } from 'meta-cloud-api';
+const route = (handler: string) => `import { fetchWebhookHandler } from 'meta-cloud-api';
 
-const whatsapp = nextjsAppWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,

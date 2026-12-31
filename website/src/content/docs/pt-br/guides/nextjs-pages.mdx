@@ -114,8 +114,7 @@ export const whatsappClient = new WhatsApp({
 ### Rota de API do webhook (`src/pages/api/webhook/index.ts`)
 
 ```typescript
-import type { NextApiRequest, NextApiResponse } from 'next';
-import { nextjsPagesWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 import {
     handleTextMessage,
     handleImageMessage,
@@ -131,28 +130,18 @@ const whatsappConfig = {
 };
 
 // Create webhook handler
-const Whatsapp = nextjsPagesWebhookHandler(whatsappConfig);
+const Whatsapp = fetchWebhookHandler(whatsappConfig);
 
 // Register message handlers
 Whatsapp.processor.onText(handleTextMessage);
 Whatsapp.processor.onImage(handleImageMessage);
 Whatsapp.processor.onInteractive(handleInteractiveMessage);
 
-// Export handler
-export default async function handler(
-    req: NextApiRequest,
-    res: NextApiResponse
-) {
-    if (req.method === 'GET') {
-        return Whatsapp.GET(req, res);
-    }
+// Leave the body unread: Meta signs its exact bytes
+export const config = { api: { bodyParser: false } };
 
-    if (req.method === 'POST') {
-        return Whatsapp.POST(req, res);
-    }
-
-    res.status(405).json({ error: 'Method not allowed' });
-}
+// Answers GET (verification) and POST (events)
+export default toNodeHandler(Whatsapp.webhook);
 ```
 
 ### Handlers de mensagens

@@ -33,11 +33,11 @@ Sim. `npm create whatsapp-app@latest my-bot` cria um bot que [roda em modo mock]
 
 ## Quais runtimes e frameworks são compatíveis?
 
-Ele roda em Node.js 20.12 ou superior, Bun, Deno, Cloudflare Workers e Vercel Edge. Há adaptadores de webhook para Next.js, Express, Hono e Fastify, e o NestJS funciona pelo adaptador do Express ou do Fastify. Qualquer outro framework que tenha um `Request` web pode usar [`fetchWebhookHandler`](/pt-br/guides/any-framework/).
+Ele roda em Node.js 20.12 ou superior, Bun, Deno, Cloudflare Workers e Vercel Edge. Para webhooks, você [traz seu próprio servidor](/pt-br/guides/any-framework/): o handler recebe um `Request` da web, e o `toNodeHandler` o conecta ao Express, NestJS, Fastify e outros servidores Node.js.
 
 ## Como recebo mensagens do WhatsApp no Node.js?
 
-A Meta envia cada mensagem recebida para um webhook HTTPS no seu servidor. O adaptador responde à requisição de verificação da Meta e passa ao seu handler uma mensagem tipada. Em produção, defina também `verifyWebhookSignature: true` com o seu `appSecret`, para que ele [rejeite entregas não assinadas pela Meta](/pt-br/webhooks/overview/#2-verificação-de-assinatura); isso vem desativado por padrão. Comece pela [visão geral de webhooks](/pt-br/webhooks/overview/).
+A Meta envia cada mensagem recebida para um webhook HTTPS no seu servidor. O `fetchWebhookHandler` responde à requisição de verificação da Meta e passa ao seu handler uma mensagem tipada. Em produção, defina também `verifyWebhookSignature: true` com o seu `appSecret`, para que ele [rejeite entregas não assinadas pela Meta](/pt-br/webhooks/overview/#2-verificação-de-assinatura); isso vem desativado por padrão. Comece pela [visão geral de webhooks](/pt-br/webhooks/overview/).
 
 ## Como faço a migração do SDK arquivado da Meta?
 

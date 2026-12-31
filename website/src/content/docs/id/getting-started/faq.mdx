@@ -33,11 +33,11 @@ Bisa. `npm create whatsapp-app@latest my-bot` membuat bot yang [berjalan dalam m
 
 ## Runtime dan framework apa saja yang didukung?
 
-SDK ini berjalan di Node.js 20.12 atau yang lebih baru, Bun, Deno, Cloudflare Workers, dan Vercel Edge. Tersedia adapter webhook untuk Next.js, Express, Hono, dan Fastify, sedangkan NestJS bisa memakai adapter Express atau Fastify. Framework lain yang memiliki web `Request` bisa menggunakan [`fetchWebhookHandler`](/id/guides/any-framework/).
+SDK ini berjalan di Node.js 20.12 atau yang lebih baru, Bun, Deno, Cloudflare Workers, dan Vercel Edge. Untuk webhook, Anda [memakai server Anda sendiri](/id/guides/any-framework/): handler menerima web `Request`, dan `toNodeHandler` menghubungkannya ke Express, NestJS, Fastify, dan server Node.js lainnya.
 
 ## Bagaimana cara menerima pesan WhatsApp di Node.js?
 
-Meta mengirim setiap pesan masuk ke webhook HTTPS di server Anda. Adapter menjawab request verifikasi Meta dan meneruskan pesan bertipe ke handler Anda. Di produksi, set juga `verifyWebhookSignature: true` beserta `appSecret` Anda, agar adapter [menolak kiriman yang tidak ditandatangani Meta](/id/webhooks/overview/#2-verifikasi-tanda-tangan); secara default fitur ini nonaktif. Mulailah dari [ringkasan webhook](/id/webhooks/overview/).
+Meta mengirim setiap pesan masuk ke webhook HTTPS di server Anda. `fetchWebhookHandler` menjawab request verifikasi Meta dan meneruskan pesan bertipe ke handler Anda. Di produksi, set juga `verifyWebhookSignature: true` beserta `appSecret` Anda, agar handler tersebut [menolak kiriman yang tidak ditandatangani Meta](/id/webhooks/overview/#2-verifikasi-tanda-tangan); secara default fitur ini nonaktif. Mulailah dari [ringkasan webhook](/id/webhooks/overview/).
 
 ## Bagaimana cara pindah dari SDK Meta yang diarsipkan?
 

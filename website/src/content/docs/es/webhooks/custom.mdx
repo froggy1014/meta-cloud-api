@@ -1,6 +1,6 @@
 ---
 title: Handler de webhook de WhatsApp personalizado
-description: Escribe tu propio handler de webhook de WhatsApp o adaptador de framework con WebhookProcessor, con verificación de firma y deduplicación.
+description: Escribe tu propio handler de webhook de WhatsApp con WebhookProcessor, con verificación de firma y deduplicación.
 sidebar:
     label: Implementación personalizada
     order: 5
@@ -8,11 +8,11 @@ sidebar:
 
 import { Aside, Code, Tabs, TabItem } from '@astrojs/starlight/components';
 
-Para conectar un framework que no tiene adaptador propio, empieza con [`fetchWebhookHandler`](/es/guides/any-framework/): recibe un `Request` web y devuelve un `Response`. Esta página cubre la capa inferior, el `WebhookProcessor`, para cuando necesites controlar tú mismo el manejo de las solicitudes.
+Para conectar un framework o servidor, empieza con [`fetchWebhookHandler`](/es/guides/any-framework/): recibe un `Request` web y devuelve un `Response`, y `toNodeHandler` cubre el `(req, res)` de Node. Esta página cubre la capa inferior, el `WebhookProcessor`, para cuando necesites controlar tú mismo el manejo de las solicitudes.
 
 ## Usar WebhookProcessor directamente
 
-El `WebhookProcessor` es el motor central de procesamiento de webhooks. Todos los adaptadores de frameworks se construyen sobre él.
+El `WebhookProcessor` es el motor central de procesamiento de webhooks. `fetchWebhookHandler` está construido sobre él.
 
 ### Uso básico
 
@@ -290,7 +290,7 @@ const processor = new WebhookProcessor({
 });
 ```
 
-La misma opción funciona con los adaptadores de frameworks (`fetchWebhookHandler`, `expressWebhookHandler`, `nextjsAppWebhookHandler`, `nextjsPagesWebhookHandler`, `honoWebhookHandler`, `fastifyWebhookHandler`), ya que pasan su configuración a `WebhookProcessor`.
+La misma opción funciona con `fetchWebhookHandler`, ya que pasa su configuración a `WebhookProcessor`.
 
 Qué se considera un duplicado:
 
@@ -428,85 +428,9 @@ processor.onUserPreferences(async (whatsapp, { value }) => {
 });
 ```
 
-## Crear adaptadores de framework personalizados
+## Servidores sin un Request web
 
-Construye adaptadores para cualquier framework sobre `WebhookProcessor`:
-
-### Ejemplo: adaptador para Fastify
-
-```typescript
-// fastify-adapter.ts
-import { constructFullUrl, WebhookProcessor } from 'meta-cloud-api';
-import type { WhatsAppConfig } from 'meta-cloud-api';
-import type { FastifyRequest, FastifyReply } from 'fastify';
-
-export function fastifyAdapter(config: WhatsAppConfig) {
-    const processor = new WebhookProcessor(config);
-
-    // The processor works with web `Request` objects
-    const toWebRequest = (req: FastifyRequest) =>
-        new Request(constructFullUrl(req.headers, req.url), {
-            method: req.method,
-            headers: req.headers as HeadersInit,
-            // Signature verification needs the exact bytes Meta sent. Register a
-            // raw-body parser (for example `parseAs: 'string'`) so `req.body` is a string.
-            body: req.body as string,
-        });
-
-    return {
-        GET: async (req: FastifyRequest, reply: FastifyReply) => {
-            const { 'hub.mode': mode, 'hub.verify_token': token, 'hub.challenge': challenge } =
-                req.query as Record<string, string>;
-            const result = await processor.processVerification(mode ?? null, token ?? null, challenge ?? null);
-            reply.code(result.status).headers(result.headers).send(result.body);
-        },
-        POST: async (req: FastifyRequest, reply: FastifyReply) => {
-            const result = await processor.processWebhook(toWebRequest(req));
-            reply.code(result.status).headers(result.headers).send(result.body);
-        },
-        flow: async (req: FastifyRequest, reply: FastifyReply) => {
-            const result = await processor.processFlow(toWebRequest(req));
-            reply.code(result.status).headers(result.headers).send(result.body);
-        },
-        processor,
-    };
-}
-```
-
-### Uso del adaptador de Fastify
-
-```typescript
-import Fastify from 'fastify';
-import { fastifyAdapter } from './fastify-adapter';
-
-const fastify = Fastify();
-
-// Keep the body as a string for signature verification
-fastify.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) =>
-    done(null, body),
-);
-
-const whatsapp = fastifyAdapter({
-    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
-    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
-    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
-    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
-});
-
-// Register handlers
-whatsapp.processor.onText(async (client, { message }) => {
-    await client.messages.text({
-        to: message.from,
-        body: 'Hello from Fastify!',
-    });
-});
-
-// Routes
-fastify.get('/webhook', whatsapp.GET);
-fastify.post('/webhook', whatsapp.POST);
-
-fastify.listen({ port: 3000 });
-```
+`toNodeHandler` cubre los servidores construidos sobre el módulo `http` de Node, y la mayoría de los demás ya tienen un `Request` web. Para cualquier otro, construye un `Request` con el método, la URL, los headers y el cuerpo sin procesar, y copia la `Response` de vuelta. El [ejemplo de AWS Lambda](/es/guides/any-framework/#aws-lambda) hace exactamente eso.
 
 ## Patrones de handlers personalizados
 

@@ -195,10 +195,10 @@ Para recibir webhooks, necesitas:
 
 ```typescript
 import express from 'express';
-import { expressWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
 // 1. Create the handler
-const whatsapp = expressWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WHATSAPP_PHONE_NUMBER_ID),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -213,15 +213,12 @@ whatsapp.processor.onText(async (client, { message }) => {
     });
 });
 
-// 3. Process webhooks. Keep the raw body: signatures are computed over the exact bytes Meta sent.
+// 3. Mount it on your server, before any body parser: Meta signs the exact bytes it sent
 const app = express();
-app.get('/webhook', whatsapp.GET);
-app.post(
-    '/webhook',
-    express.json({ verify: (req, _res, buf) => Object.assign(req, { rawBody: buf }) }),
-    whatsapp.POST,
-);
+app.all('/webhook', toNodeHandler(whatsapp.webhook));
 ```
+
+Esto es Express. [Usa tu propio servidor](/es/guides/any-framework/) muestra la misma línea para Next.js, NestJS, Fastify, Hono, Bun, Deno, Workers y otros.
 
 ## Buenas prácticas
 

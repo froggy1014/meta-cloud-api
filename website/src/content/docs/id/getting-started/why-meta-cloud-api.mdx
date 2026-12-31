@@ -14,7 +14,7 @@ Jika Anda memerlukan SDK Node.js atau TypeScript untuk WhatsApp Cloud API resmi,
 | Pemeliharaan | Aktif (mengikuti OpenAPI v23) | **Diarsipkan sejak 2023** | Bervariasi |
 | TypeScript | Strict, tipe request/response lengkap | Sebagian | Bervariasi |
 | Cakupan API | 22 modul (Messages, Flows, Calling, Payments, dan lainnya) | Berfokus pada pesan | Fitur akun pribadi |
-| Adapter webhook | Bawaan untuk Express.js, Next.js, Hono, Fastify (NestJS via Express), serta `fetchWebhookHandler` untuk framework apa pun yang memakai web `Request` | Manual | Sistem event khusus |
+| Webhook | [Satu handler untuk server apa pun](/id/guides/any-framework/): web `Request` atau `(req, res)` milik Node | Manual | Sistem event khusus |
 
 ## SDK lain yang dipelihara
 
@@ -32,7 +32,7 @@ Klien TypeScript lain yang dipelihara untuk API resmi yang sama:
 | Thread control, buku kontak | Ya | Tidak | Tidak | Tidak |
 | Deduplikasi webhook | Ya | Tidak | Tidak | Tidak |
 | Inbox dan nomor telepon yang di-hosting | Tidak | Tidak | Dengan akun Kapso | Tidak |
-| Adapter framework dan runtime | 4, ditambah apa pun yang menerima `Request` | Buat sendiri | Buat sendiri | 11 target |
+| Dukungan server webhook | Apa pun yang menerima web `Request` atau `(req, res)` milik Node | Buat adapter sendiri | Buat adapter sendiri | 11 target |
 | Dependensi runtime | Tidak ada | ky, openapi-fetch | zod | Tidak ada |
 | Node.js minimum | 20.12 | 22 | 20.19 | 22.13 |
 

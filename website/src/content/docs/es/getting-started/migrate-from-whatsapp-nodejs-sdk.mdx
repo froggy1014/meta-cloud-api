@@ -27,7 +27,7 @@ En CI se verifican los tipos de todos los bloques `typescript` de esta página c
 | `wa.messages.status({ status: 'read', message_id })` | `wa.messages.markAsRead({ messageId })` |
 | `wa.phoneNumbers.requestCode(...)` / `verifyCode(...)` | `wa.phoneNumbers.requestVerificationCode(...)` / `verifyCode(...)` |
 | `wa.twoStepVerification.setPin(123456)` | `wa.twoStepVerification.setTwoStepVerificationCode('123456')` |
-| `wa.webhooks.start(callback)` (servidor HTTP integrado) | Adaptadores de framework: Express, Next.js, o `WebhookProcessor` para cualquier runtime de estilo `fetch` |
+| `wa.webhooks.start(callback)` (servidor HTTP integrado) | `fetchWebhookHandler` en tu propio servidor, con `toNodeHandler` para Express y otros servidores de Node.js |
 | Sin API de multimedia, plantillas ni Flows | `wa.media`, `wa.templates`, `wa.flows` y más de 15 módulos adicionales |
 
 ## 1. Instala
@@ -273,19 +273,11 @@ wa.webhooks.start((statusCode, headers, body, resp, err) => {
 
 ```typescript
 import express from 'express';
-import { expressWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
 const app = express();
-// Keep the raw body: the signature is computed over the exact bytes Meta sent
-app.use(
-    express.json({
-        verify: (req, _res, buf) => {
-            (req as unknown as { rawBody: string }).rawBody = buf.toString();
-        },
-    }),
-);
 
-const webhook = expressWebhookHandler({
+const webhook = fetchWebhookHandler({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
@@ -301,8 +293,8 @@ webhook.processor.onStatus((_wa, { status }) => {
     console.log(`${status.id} is now ${status.status}`);
 });
 
-app.get('/webhook', webhook.GET);
-app.post('/webhook', webhook.POST);
+// Before express.json(): the signature covers the exact bytes Meta sent
+app.all('/webhook', toNodeHandler(webhook.webhook));
 app.listen(3000);
 ```
 
@@ -432,7 +424,7 @@ try {
 
 - **Tipos para cada solicitud y respuesta.** El SDK archivado tipaba los bodies de las solicitudes y devolvía una respuesta HTTP sin tipos. meta-cloud-api devuelve respuestas interpretadas y tipadas, tipa cada payload de webhook e incluye los puntos de entrada `meta-cloud-api/types` y `meta-cloud-api/enums`.
 - **Más de 20 módulos de API.** Multimedia, plantillas, Flows, perfil de empresa, registro, WABA, códigos QR, llamadas, grupos, pagos (India), mensajes de marketing, bloqueo de usuarios, cifrado y más, al día con la versión actual de la Cloud API.
-- **Adaptadores de framework.** `expressWebhookHandler`, `nextjsAppWebhookHandler` y `nextjsPagesWebhookHandler` reemplazan el servidor integrado de un solo proceso, así que los webhooks se ejecutan dentro de la app que ya despliegas.
+- **Tu propio servidor.** `fetchWebhookHandler` reemplaza el servidor integrado de un solo proceso, así que los webhooks se ejecutan dentro de la app que ya despliegas, [sin importar con qué esté construida](/es/guides/any-framework/).
 - **Runtimes edge.** Sin dependencias en tiempo de ejecución ni imports estáticos de `node:*`: el mismo paquete funciona en Node.js, Bun, Deno, Cloudflare Workers y Vercel Edge. Consulta [Edge y otros runtimes](/es/guides/runtimes/).
 - **WhatsApp Flows, incluido el cifrado del endpoint.** Crea y publica Flows con `wa.flows` y sirve un endpoint de datos de Flow con `processor.onFlow(...)`; el descifrado de las solicitudes y el cifrado de las respuestas se manejan por ti (`decryptFlowRequestAsync` / `encryptFlowResponseAsync` si necesitas usarlos directamente). Consulta [Flows](/es/api/flows/).
 - **Reintentos ante throttling** mediante la opción `retry`, y clases de error tipadas en lugar de comprobaciones de códigos de estado.
@@ -449,7 +441,7 @@ try {
 - [ ] Reemplaza `messages.status({ status: 'read', ... })` por `messages.markAsRead({ messageId })`.
 - [ ] Lee los ID de mensaje del objeto devuelto (`res.messages[0].id`) en lugar de usar `responseBodyToJSON()`.
 - [ ] Reemplaza las comprobaciones de `statusCode()` por `try/catch` sobre `WhatsAppApiError`.
-- [ ] Reemplaza `wa.webhooks.start()` por un adaptador montado en tu propia ruta y elimina el manejo de `LISTENER_PORT` / `WEBHOOK_ENDPOINT`.
-- [ ] Define `appSecret` y `verifyWebhookSignature: true`, y mantén el body sin procesar de la solicitud disponible para el handler.
+- [ ] Reemplaza `wa.webhooks.start()` por `fetchWebhookHandler` montado en tu propia ruta y elimina el manejo de `LISTENER_PORT` / `WEBHOOK_ENDPOINT`.
+- [ ] Define `appSecret` y `verifyWebhookSignature: true`, y monta el handler antes de cualquier body parser.
 - [ ] Cambia `phoneNumbers.requestCode` por `requestVerificationCode`, y `twoStepVerification.setPin(number)` por `setTwoStepVerificationCode(string)`.
 - [ ] Elimina las llamadas a la Graph API escritas a mano para multimedia, plantillas o Flows que el SDK ahora cubre.

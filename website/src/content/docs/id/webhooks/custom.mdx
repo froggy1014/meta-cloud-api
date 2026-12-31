@@ -1,6 +1,6 @@
 ---
 title: Handler Webhook WhatsApp Kustom
-description: Tulis handler webhook WhatsApp atau adapter framework sendiri dengan WebhookProcessor, termasuk pemeriksaan tanda tangan dan deduplikasi.
+description: Tulis handler webhook WhatsApp sendiri dengan WebhookProcessor, termasuk pemeriksaan tanda tangan dan deduplikasi.
 sidebar:
     label: Implementasi Kustom
     order: 5
@@ -8,11 +8,11 @@ sidebar:
 
 import { Aside, Code, Tabs, TabItem } from '@astrojs/starlight/components';
 
-Untuk menghubungkan framework yang tidak punya adapter sendiri, mulailah dengan [`fetchWebhookHandler`](/id/guides/any-framework/): ia menerima `Request` web dan mengembalikan `Response`. Halaman ini membahas lapisan di bawahnya, yaitu `WebhookProcessor`, untuk saat Anda perlu mengontrol sendiri penanganan request.
+Untuk menghubungkan framework atau server, mulailah dengan [`fetchWebhookHandler`](/id/guides/any-framework/): ia menerima `Request` web dan mengembalikan `Response`, sedangkan `toNodeHandler` menangani `(req, res)` milik Node. Halaman ini membahas lapisan di bawahnya, yaitu `WebhookProcessor`, untuk saat Anda perlu mengontrol sendiri penanganan request.
 
 ## Menggunakan WebhookProcessor Secara Langsung
 
-`WebhookProcessor` adalah mesin inti pemrosesan webhook. Semua adapter framework dibangun di atasnya.
+`WebhookProcessor` adalah mesin inti pemrosesan webhook. `fetchWebhookHandler` dibangun di atasnya.
 
 ### Penggunaan Dasar
 
@@ -290,7 +290,7 @@ const processor = new WebhookProcessor({
 });
 ```
 
-Opsi yang sama berlaku untuk adapter framework (`fetchWebhookHandler`, `expressWebhookHandler`, `nextjsAppWebhookHandler`, `nextjsPagesWebhookHandler`, `honoWebhookHandler`, `fastifyWebhookHandler`), karena adapter meneruskan config-nya ke `WebhookProcessor`.
+Opsi yang sama berlaku untuk `fetchWebhookHandler`, karena ia meneruskan config-nya ke `WebhookProcessor`.
 
 Yang dihitung sebagai duplikat:
 
@@ -428,85 +428,9 @@ processor.onUserPreferences(async (whatsapp, { value }) => {
 });
 ```
 
-## Membuat Adapter Framework Kustom
+## Server tanpa Request Web
 
-Buat adapter untuk framework apa pun di atas `WebhookProcessor`:
-
-### Contoh: Adapter Fastify
-
-```typescript
-// fastify-adapter.ts
-import { constructFullUrl, WebhookProcessor } from 'meta-cloud-api';
-import type { WhatsAppConfig } from 'meta-cloud-api';
-import type { FastifyRequest, FastifyReply } from 'fastify';
-
-export function fastifyAdapter(config: WhatsAppConfig) {
-    const processor = new WebhookProcessor(config);
-
-    // The processor works with web `Request` objects
-    const toWebRequest = (req: FastifyRequest) =>
-        new Request(constructFullUrl(req.headers, req.url), {
-            method: req.method,
-            headers: req.headers as HeadersInit,
-            // Signature verification needs the exact bytes Meta sent. Register a
-            // raw-body parser (for example `parseAs: 'string'`) so `req.body` is a string.
-            body: req.body as string,
-        });
-
-    return {
-        GET: async (req: FastifyRequest, reply: FastifyReply) => {
-            const { 'hub.mode': mode, 'hub.verify_token': token, 'hub.challenge': challenge } =
-                req.query as Record<string, string>;
-            const result = await processor.processVerification(mode ?? null, token ?? null, challenge ?? null);
-            reply.code(result.status).headers(result.headers).send(result.body);
-        },
-        POST: async (req: FastifyRequest, reply: FastifyReply) => {
-            const result = await processor.processWebhook(toWebRequest(req));
-            reply.code(result.status).headers(result.headers).send(result.body);
-        },
-        flow: async (req: FastifyRequest, reply: FastifyReply) => {
-            const result = await processor.processFlow(toWebRequest(req));
-            reply.code(result.status).headers(result.headers).send(result.body);
-        },
-        processor,
-    };
-}
-```
-
-### Menggunakan Adapter Fastify
-
-```typescript
-import Fastify from 'fastify';
-import { fastifyAdapter } from './fastify-adapter';
-
-const fastify = Fastify();
-
-// Keep the body as a string for signature verification
-fastify.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) =>
-    done(null, body),
-);
-
-const whatsapp = fastifyAdapter({
-    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
-    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
-    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
-    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
-});
-
-// Register handlers
-whatsapp.processor.onText(async (client, { message }) => {
-    await client.messages.text({
-        to: message.from,
-        body: 'Hello from Fastify!',
-    });
-});
-
-// Routes
-fastify.get('/webhook', whatsapp.GET);
-fastify.post('/webhook', whatsapp.POST);
-
-fastify.listen({ port: 3000 });
-```
+`toNodeHandler` mencakup server yang dibangun di atas modul `http` milik Node, dan sebagian besar server lain sudah punya `Request` web. Untuk selain itu, buat `Request` dari method, URL, header, dan raw body, lalu salin `Response` kembali. [Contoh AWS Lambda](/id/guides/any-framework/#aws-lambda) melakukan persis hal itu.
 
 ## Pola Handler Kustom
 

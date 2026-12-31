@@ -14,7 +14,7 @@ description: meta-cloud-api बनाम Meta का archived Node.js SDK, @grea
 | Maintenance | Active (OpenAPI v23 के साथ चलता है) | **2023 से archived** | अलग-अलग |
 | TypeScript | Strict, पूरे request/response types | आंशिक | अलग-अलग |
 | API coverage | 22 modules (Messages, Flows, Calling, Payments, और भी) | मुख्यतः messaging | Personal account वाले features |
-| Webhook adapters | Built-in Express.js, Next.js, Hono, Fastify (NestJS, Express के ज़रिए), और web `Request` वाले किसी भी framework के लिए `fetchWebhookHandler` | Manual | Custom event system |
+| Webhooks | [किसी भी server के लिए एक handler](/hi/guides/any-framework/): web `Request` या Node का `(req, res)` | Manual | Custom event system |
 
 ## Maintain होने वाले दूसरे SDKs
 
@@ -32,7 +32,7 @@ description: meta-cloud-api बनाम Meta का archived Node.js SDK, @grea
 | Thread control, contact book | हाँ | नहीं | नहीं | नहीं |
 | Webhook में डुप्लिकेट हटाना | हाँ | नहीं | नहीं | नहीं |
 | Hosted inbox और phone numbers | नहीं | नहीं | Kapso account के साथ | नहीं |
-| Framework और runtime adapters | 4, साथ में `Request` लेने वाला कोई भी | खुद बनाएँ | खुद बनाएँ | 11 targets |
+| Webhook server support | web `Request` या Node का `(req, res)` लेने वाला कोई भी | adapter खुद बनाएँ | adapter खुद बनाएँ | 11 targets |
 | Runtime dependencies | कोई नहीं | ky, openapi-fetch | zod | कोई नहीं |
 | न्यूनतम Node.js | 20.12 | 22 | 20.19 | 22.13 |
 

@@ -130,13 +130,13 @@ const message = payload.entry[0]?.changes[0]?.value.messages[0]; // TextMessage 
 
 `createSignedWebhookRequest(payload, { appSecret, url?, headers? })` एक web `Request` लौटाता है, जिसे Meta की तरह ठीक उसी body के HMAC-SHA256 से sign किया गया होता है। इसे `verifyWebhookSignature: true` के साथ इस्तेमाल करें, ताकि आपके tests production configuration को cover करें। body को byte-दर-byte sign करने के लिए string पास करें, और डिफ़ॉल्ट values बदलने के लिए `headers` दें (जैसे गलत signature test करने के लिए)।
 
-यही request framework adapters के साथ भी काम करती है:
+यही request webhook handler के साथ भी काम करती है:
 
 ```typescript
-import { nextjsAppWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 import { createSignedWebhookRequest, createTextMessageWebhook } from 'meta-cloud-api/testing';
 
-const webhook = nextjsAppWebhookHandler({ accessToken: 'test-token', phoneNumberId: 1, appSecret: 'secret', verifyWebhookSignature: true });
+const webhook = fetchWebhookHandler({ accessToken: 'test-token', phoneNumberId: 1, appSecret: 'secret', verifyWebhookSignature: true });
 webhook.processor.onText(async () => {
     /* ... */
 });

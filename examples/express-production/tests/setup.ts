@@ -11,6 +11,7 @@ process.env.PORT = '3001';
 process.env.WHATSAPP_ACCESS_TOKEN = 'test_token';
 process.env.WHATSAPP_PHONE_NUMBER_ID = '123456789012345';
 process.env.WHATSAPP_WEBHOOK_VERIFICATION_TOKEN = 'test_verify_token';
+process.env.WHATSAPP_APP_SECRET = 'test_app_secret';
 process.env.DATABASE_URL = 'postgresql://test:test@localhost:5432/test_db';
 process.env.REDIS_URL = 'redis://localhost:6379';
 process.env.LOG_LEVEL = 'error'; // Reduce log noise in tests
@@ -44,30 +45,27 @@ const mockWebhookProcessor = {
     onRaw: vi.fn(),
 };
 
-vi.mock('meta-cloud-api', () => ({
+vi.mock('meta-cloud-api', async (importOriginal) => ({
+    toNodeHandler: (await importOriginal<typeof import('meta-cloud-api')>()).toNodeHandler,
     WhatsApp: vi.fn().mockImplementation(() => mockWhatsAppClient),
-    expressWebhookHandler: vi.fn().mockImplementation((config) => ({
-        client: mockWhatsAppClient,
+    fetchWebhookHandler: vi.fn().mockImplementation((config) => ({
         processor: mockWebhookProcessor,
-        GET: vi.fn((req, res) => {
-            const mode = req.query['hub.mode'];
-            const token = req.query['hub.verify_token'];
-            const challenge = req.query['hub.challenge'];
+        webhook: async (request: Request) => {
+            if (request.method === 'POST') return Response.json({ success: true });
 
-            // Validate required parameters
+            const { searchParams } = new URL(request.url);
+            const mode = searchParams.get('hub.mode');
+            const token = searchParams.get('hub.verify_token');
+            const challenge = searchParams.get('hub.challenge');
+
             if (!mode || !token || !challenge) {
-                return res.status(400).send('Missing required parameters');
+                return new Response('Missing required parameters', { status: 400 });
             }
-
-            // Verify token
             if (mode === 'subscribe' && token === config.webhookVerificationToken) {
-                return res.status(200).send(challenge);
+                return new Response(challenge);
             }
-
-            // Invalid token
-            return res.status(403).send('Forbidden');
-        }),
-        POST: vi.fn((_req, res) => res.status(200).json({ success: true })),
+            return new Response('Forbidden', { status: 403 });
+        },
     })),
 }));
 

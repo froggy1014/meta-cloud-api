@@ -7,9 +7,7 @@ sidebar:
 
 import { Aside } from '@astrojs/starlight/components';
 
-`honoWebhookHandler` menghubungkan meta-cloud-api ke [Hono](https://hono.dev/). Handler-nya menerima `Context` Hono dan mengembalikan `Response` web, jadi kode yang sama berjalan di mana pun Hono berjalan: Node.js, Bun, Deno, Cloudflare Workers, dan Vercel Edge.
-
-`hono` bukan dependency meta-cloud-api; adapter hanya membaca `c.req.raw` (`Request` web).
+[Hono](https://hono.dev/) memberikan web `Request` ke setiap route sebagai `c.req.raw`, persis yang diterima `fetchWebhookHandler`. Kode yang sama berjalan di mana pun Hono berjalan: Node.js, Bun, Deno, Cloudflare Workers, dan Vercel Edge.
 
 ## Instalasi
 
@@ -21,10 +19,10 @@ pnpm add meta-cloud-api hono
 
 ```typescript
 import { Hono } from 'hono';
-import { honoWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 
 // Cached per phoneNumberId, so calling it again returns the same instance.
-const wa = honoWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
@@ -33,41 +31,31 @@ const wa = honoWebhookHandler({
     privatePem: process.env.FLOW_API_PRIVATE_PEM, // only needed for Flows
 });
 
-wa.processor.onText(async (whatsapp, { message }) => {
-    await whatsapp.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
+whatsapp.processor.onText(async (wa, { message }) => {
+    await wa.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
 });
 
 const app = new Hono();
 
-app.get('/webhook', wa.GET); // Meta's verification request
-app.post('/webhook', wa.POST); // Messages, statuses and other webhook fields
-app.post('/flow', wa.flow); // WhatsApp Flows data endpoint
+app.all('/webhook', (c) => whatsapp.webhook(c.req.raw)); // Verification (GET) and events (POST)
+app.post('/flow', (c) => whatsapp.flow(c.req.raw)); // WhatsApp Flows data endpoint
 
 export default app;
 ```
 
-`app.all('/webhook', wa.webhook)` sama fungsinya dengan dua route `/webhook`: merutekan `GET` dan `POST` serta menjawab method lain dengan `405`.
-
-| Handler | Kegunaan |
-| --- | --- |
-| `GET` | Verifikasi webhook (`hub.mode`, `hub.verify_token`, `hub.challenge`) |
-| `POST` | Event webhook, diteruskan ke handler `processor.on*` |
-| `webhook` | `GET` dan `POST` di satu route |
-| `flow` | Pertukaran data Flow terenkripsi |
-| `processor` | `WebhookProcessor` yang mendasarinya, untuk mendaftarkan handler |
-| `destroy()` | Menghapus semua handler dan mengeluarkan instance dari cache |
+`webhook` menjawab method lain dengan `405`. [Gunakan Server Anda Sendiri](/id/guides/any-framework/#buat-handler) mencantumkan semua yang ada di objek handler.
 
 <Aside title="Verifikasi tanda tangan langsung berfungsi">
-Dengan `verifyWebhookSignature: true`, SDK memeriksa `X-Hub-Signature-256` terhadap byte body request persis apa adanya, yang diteruskan Hono tanpa diubah. Jika middleware sudah membaca body lebih dulu (misalnya `await c.req.json()`), adapter menyusunnya ulang dari cache body Hono; JSON yang sudah di-parsing lalu diserialisasi ulang bisa jadi tidak lagi cocok dengan tanda tangan, jadi hindari membaca body webhook sebelum handler.
+Dengan `verifyWebhookSignature: true`, SDK memeriksa `X-Hub-Signature-256` terhadap byte body request persis apa adanya, yang diteruskan Hono tanpa diubah. Jangan membaca body route ini di middleware (misalnya `await c.req.json()`): request hanya bisa dibaca sekali.
 </Aside>
 
 ## Cloudflare Workers
 
-Workers meneruskan secret per request lewat `c.env`, bukan `process.env`. Buat handler saat pertama kali dipakai:
+Workers meneruskan secret per request lewat `c.env`, bukan `process.env`, jadi buat handler di dalam route. Instance di-cache, sehingga ini tidak membuat instance baru setiap kali:
 
 ```typescript
 import { Hono } from 'hono';
-import { type HonoWebhookHandlers, honoWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 
 type Bindings = {
     CLOUD_API_ACCESS_TOKEN: string;
@@ -76,29 +64,27 @@ type Bindings = {
     M4D_APP_SECRET: string;
 };
 
-let wa: HonoWebhookHandlers | undefined;
-
-function whatsapp(env: Bindings): HonoWebhookHandlers {
-    if (!wa) {
-        wa = honoWebhookHandler({
-            accessToken: env.CLOUD_API_ACCESS_TOKEN,
-            phoneNumberId: Number(env.WA_PHONE_NUMBER_ID),
-            webhookVerificationToken: env.WEBHOOK_VERIFICATION_TOKEN,
-            appSecret: env.M4D_APP_SECRET,
-            verifyWebhookSignature: true,
-        });
-        wa.processor.onText(async (client, { message }) => {
-            await client.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
-        });
-    }
-    return wa;
-}
-
 const app = new Hono<{ Bindings: Bindings }>();
 
-app.all('/webhook', (c) => whatsapp(c.env).webhook(c));
+app.all('/webhook', (c) => {
+    const whatsapp = fetchWebhookHandler({
+        accessToken: c.env.CLOUD_API_ACCESS_TOKEN,
+        phoneNumberId: Number(c.env.WA_PHONE_NUMBER_ID),
+        webhookVerificationToken: c.env.WEBHOOK_VERIFICATION_TOKEN,
+        appSecret: c.env.M4D_APP_SECRET,
+        verifyWebhookSignature: true,
+    });
+
+    whatsapp.processor.onText(async (wa, { message }) => {
+        await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
+    });
+
+    return whatsapp.webhook(c.req.raw);
+});
 
 export default app;
 ```
 
 Flag `nodejs_compat` tidak diperlukan. Lihat [Edge & Runtime Lainnya](/id/guides/runtimes/) untuk private key Flow di Workers.
+
+Masih memakai `honoWebhookHandler`? Itu tetap berfungsi. [Cara pindahnya](/id/guides/any-framework/#pindah-dari-handler-per-framework) hanya satu baris per route.

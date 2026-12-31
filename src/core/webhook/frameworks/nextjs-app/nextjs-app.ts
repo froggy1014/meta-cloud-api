@@ -26,7 +26,12 @@ function getCacheKey(config: NextJsAppWebhookConfig): string {
 /** The object returned by {@link nextjsAppWebhookHandler}. */
 export type NextJsAppWebhookHandlers = ReturnType<typeof createHandlers>;
 
-// Next.js App Router webhook handler
+/**
+ * Next.js App Router webhook handler.
+ *
+ * @deprecated Use `fetchWebhookHandler`: `export const { GET, POST } = whatsapp`.
+ * This handler keeps working in 3.x and may be removed in the next major version.
+ */
 export function nextjsAppWebhookHandler(config: NextJsAppWebhookConfig): NextJsAppWebhookHandlers {
     const key = getCacheKey(config);
     const cached = handlerCache.get(key);

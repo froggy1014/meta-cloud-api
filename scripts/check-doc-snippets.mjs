@@ -41,7 +41,7 @@ const AMBIENT = {
     whatsapp: "import('meta-cloud-api').WhatsApp",
     wa: "import('meta-cloud-api').WhatsApp",
     // The docs use `Whatsapp` for a webhook handler: `Whatsapp.processor.onText(...)`.
-    Whatsapp: handlerType('expressWebhookHandler'),
+    Whatsapp: handlerType('fetchWebhookHandler'),
     whatsappClient: "import('meta-cloud-api').WhatsApp",
     supportClient: "import('meta-cloud-api').WhatsApp",
     salesClient: "import('meta-cloud-api').WhatsApp",
@@ -60,7 +60,7 @@ function sdkFactoriesAndEnums() {
         [...readFileSync(join(root, path), 'utf8').matchAll(/^export enum (\w+)/gm)].map((m) => m[1]),
     );
     const frameworks = ['express', 'fastify', 'fetch', 'hono', 'nextjsApp', 'nextjsPages'];
-    return [...enums, ...frameworks.map((name) => `${name}WebhookHandler`)];
+    return [...enums, 'toNodeHandler', ...frameworks.map((name) => `${name}WebhookHandler`)];
 }
 
 /** Declare the AMBIENT names a fragment leaves undeclared (or imports from a local file). */

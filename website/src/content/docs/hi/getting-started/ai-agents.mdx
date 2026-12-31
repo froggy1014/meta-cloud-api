@@ -46,6 +46,25 @@ Team या Enterprise plan में, owner इसे **Organization settings >
 
 यह server डिज़ाइन करता है, जाँचता है, preview दिखाता है और code लिखता है। यह किसी WhatsApp account तक नहीं पहुँच सकता, और आपके drafts save नहीं करता। Preview link में पूरा draft होता है, इसलिए जिसके पास भी link है वह उसे पढ़ सकता है, और link खोलने पर draft इस site को भेजा जाता है, जिसका host उस address को अपने request log में रख सकता है। Drafts में कस्टमर का data न डालें।
 
+## टेम्पलेट submit करने के लिए Meta से sign in करें
+
+Meta अपना [WhatsApp server](https://developers.facebook.com/documentation/mcp/whatsapp-business-tools-mcp) चलाता है, जहाँ आप अपने Meta account से sign in करते हैं। इसे ऊपर वाले address के साथ जोड़ें, और आपका agent अपना बनाया टेम्पलेट submit कर सकेगा, बिना कुछ install किए और बिना कोई token copy किए। Meta के टेम्पलेट approve करने के बाद वह उसे भेज भी सकता है:
+
+```text
+https://mcp.facebook.com/whatsapp_business_tools
+```
+
+- **कहाँ काम करता है:** Claude Code, Claude Desktop, ChatGPT और Codex। Meta बताता है कि [हर एक को कैसे connect करें](https://developers.facebook.com/documentation/mcp/connect-an-mcp-client)।
+- **आपको चाहिए:** business और WhatsApp वाले Meta app का admin access।
+- **यह beta है** जिसे Meta धीरे-धीरे सबके लिए खोल रहा है, इसलिए हो सकता है कि आपके account में यह अभी न हो।
+- **इसमें शामिल नहीं:** Flows बनाना या publish करना, login code टेम्पलेट बनाना, और Flow button वाला टेम्पलेट भेजना। इनके लिए नीचे वाला installed server इस्तेमाल करें।
+- **Header में images, videos और documents** के लिए एक sample file चाहिए: कोई public link, Meta पर upload की हुई फ़ाइल का handle, या कोई मौजूदा टेम्पलेट जिससे उसे copy किया जा सके।
+- **Disconnect करने के लिए** Facebook पर **Settings > Your Activity > Business Integrations** खोलें।
+
+फिर अपने agent से टेम्पलेट submit करने को कहें। वह `get_code` को `all: true` के साथ call करता है, जो `create_template.json` लिखता है (Meta के tool का input), और आपसे पूछता है कि कौन-सा WhatsApp account इस्तेमाल करना है।
+
+आप Meta पर sign in करते हैं, और यह site आपका account या कोई token कभी नहीं देखती। Meta के tools कुछ बनाने या भेजने से पहले summary दिखाते हैं, पर आपकी हाँ आपका agent ही आगे पहुँचाता है। Submit करने और भेजने, दोनों के लिए अलग-अलग हाँ चाहिए। इनके लिए अपने client का approval चालू रखें, और पहले text और recipient पढ़ लें।
+
 ## Submit और send करने के लिए install करें
 
 यह वाला आपके computer पर, आपके अपने credentials के साथ चलता है, इसलिए यह submit, publish और send भी कर सकता है।

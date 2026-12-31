@@ -130,13 +130,13 @@ const message = payload.entry[0]?.changes[0]?.value.messages[0]; // TextMessage 
 
 `createSignedWebhookRequest(payload, { appSecret, url?, headers? })` devuelve un `Request` web firmado con HMAC-SHA256 sobre el cuerpo exacto, tal como firma Meta. Úsalo con `verifyWebhookSignature: true` para que tus pruebas cubran la configuración de producción. Pasa una cadena para firmar un cuerpo byte por byte, y `headers` para sobrescribir los valores predeterminados (por ejemplo, para probar una firma incorrecta).
 
-La misma solicitud sirve para los adaptadores de frameworks:
+La misma solicitud sirve para el handler de webhook:
 
 ```typescript
-import { nextjsAppWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 import { createSignedWebhookRequest, createTextMessageWebhook } from 'meta-cloud-api/testing';
 
-const webhook = nextjsAppWebhookHandler({ accessToken: 'test-token', phoneNumberId: 1, appSecret: 'secret', verifyWebhookSignature: true });
+const webhook = fetchWebhookHandler({ accessToken: 'test-token', phoneNumberId: 1, appSecret: 'secret', verifyWebhookSignature: true });
 webhook.processor.onText(async () => {
     /* ... */
 });

@@ -136,9 +136,9 @@ Subscribe to the `messaging_handovers` webhook field and register `onMessagingHa
 - `control_taken` is delivered to the previous owner. Details are in `value.control_taken`.
 
 ```typescript
-import { expressWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 
-const Whatsapp = expressWebhookHandler({
+const Whatsapp = fetchWebhookHandler({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN,
@@ -162,7 +162,7 @@ Whatsapp.processor.onMessagingHandovers(async (wa, { value }) => {
 });
 ```
 
-The same processor works with every framework adapter (`nextjsWebhookHandler`, `honoWebhookHandler`, `fastifyWebhookHandler`). While you do not own a thread you may receive `standby` copies of its messages through `processor.onStandby`; do not reply to them.
+[Mount the handler](/guides/any-framework/) on any server. While you do not own a thread you may receive `standby` copies of its messages through `processor.onStandby`; do not reply to them.
 
 ## Response Format
 

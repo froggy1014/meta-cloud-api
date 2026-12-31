@@ -1,4 +1,4 @@
-import { nextjsAppWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 
 // Import all message handlers
 import {
@@ -20,7 +20,7 @@ const whatsappConfig = {
 
 // 🤖 Create WhatsApp Bot
 // The handler is automatically cached per phoneNumberId — safe against HMR re-evaluation
-const Whatsapp = nextjsAppWebhookHandler(whatsappConfig);
+const Whatsapp = fetchWebhookHandler(whatsappConfig);
 
 // ===================================
 // 🎯 REGISTER MESSAGE HANDLERS
@@ -45,8 +45,4 @@ Whatsapp.processor.onLocation(handleLocationMessage);
 // Interactive message handler (for button/list/flow responses)
 Whatsapp.processor.onInteractive(handleInteractiveMessage);
 
-// ===================================
-// 🌐 CLEAN EXPORT PATTERN
-// ===================================
-// Clean export pattern following whatsapp-api-js methodology
-export const { GET, POST } = Whatsapp.webhook;
+export const { GET, POST } = Whatsapp;

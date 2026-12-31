@@ -17,7 +17,7 @@ meta-cloud-api की कोई runtime dependency नहीं है और �
 | Cloudflare Workers | Supported, `nodejs_compat` flag की ज़रूरत नहीं |
 | Vercel Edge / Next.js `runtime = 'edge'` | Supported |
 
-हर pull request पर package build होता है और इन सभी runtimes पर एक smoke test चलता है: वह एक message भेजता है, एक signed webhook verify करता है (सीधे, `fetchWebhookHandler` से और Hono adapter से) और एक encrypted Flow request का पूरा round-trip करता है।
+हर pull request पर package build होता है और इन सभी runtimes पर एक smoke test चलता है: वह एक message भेजता है, एक signed webhook verify करता है (सीधे और `fetchWebhookHandler` से) और एक encrypted Flow request का पूरा round-trip करता है।
 
 ## `process.env` के बिना Configuration
 
@@ -46,15 +46,15 @@ export default {
 };
 ```
 
-[कोई भी अन्य Framework](/hi/guides/any-framework/) में यही handler Bun, Deno, SvelteKit, Astro और बाकी पर दिखाया गया है।
+[अपना server खुद लाएँ](/hi/guides/any-framework/) में यही handler Bun, Deno, SvelteKit, Astro और बाकी पर दिखाया गया है।
 
 ### Cloudflare Workers पर Hono
 
-[Hono](/hi/guides/hono/) के साथ `honoWebhookHandler` आपके लिए routing और `Response` दोनों संभालता है। इसे पहली बार ज़रूरत पड़ने पर बनाएँ, क्योंकि secrets हर request के साथ `c.env` में आते हैं:
+[Hono](/hi/guides/hono/) के साथ secrets हर request के साथ `c.env` में आते हैं। instance cache होता है, इसलिए route के अंदर handler बनाने पर हर बार नया नहीं बनता:
 
 ```typescript
 import { Hono } from 'hono';
-import { type HonoWebhookHandlers, honoWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 
 type Bindings = {
     CLOUD_API_ACCESS_TOKEN: string;
@@ -63,31 +63,26 @@ type Bindings = {
     M4D_APP_SECRET: string;
 };
 
-let wa: HonoWebhookHandlers | undefined;
-
-function whatsapp(env: Bindings): HonoWebhookHandlers {
-    if (!wa) {
-        wa = honoWebhookHandler({
-            accessToken: env.CLOUD_API_ACCESS_TOKEN,
-            phoneNumberId: Number(env.WA_PHONE_NUMBER_ID),
-            webhookVerificationToken: env.WEBHOOK_VERIFICATION_TOKEN,
-            appSecret: env.M4D_APP_SECRET,
-            verifyWebhookSignature: true,
-        });
-        wa.processor.onText(async (client, { message }) => {
-            await client.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
-        });
-    }
-    return wa;
-}
-
 const app = new Hono<{ Bindings: Bindings }>();
-app.all('/webhook', (c) => whatsapp(c.env).webhook(c));
+
+app.all('/webhook', (c) => {
+    const whatsapp = fetchWebhookHandler({
+        accessToken: c.env.CLOUD_API_ACCESS_TOKEN,
+        phoneNumberId: Number(c.env.WA_PHONE_NUMBER_ID),
+        webhookVerificationToken: c.env.WEBHOOK_VERIFICATION_TOKEN,
+        appSecret: c.env.M4D_APP_SECRET,
+        verifyWebhookSignature: true,
+    });
+
+    whatsapp.processor.onText(async (wa, { message }) => {
+        await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
+    });
+
+    return whatsapp.webhook(c.req.raw);
+});
 
 export default app;
 ```
-
-runtime smoke test ऊपर के हर runtime पर `honoWebhookHandler` को चलाता है।
 
 ## Signatures और Flow encryption
 

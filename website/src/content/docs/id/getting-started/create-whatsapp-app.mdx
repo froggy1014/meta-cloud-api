@@ -28,7 +28,7 @@ Kotak **CUSTOMER** bergaris putus-putus tidak memanggil bot Anda secara langsung
 }
 ```
 
-JSON tersebut melewati `nextjsAppWebhookHandler` dan webhook processor milik SDK, jalur yang sama dengan trafik produksi. `processor.onText` terpicu dan kode Anda di `lib/bot.ts` membalas. Satu-satunya yang diganti adalah transport keluar: `sendText()` menyimpan balasan alih-alih memanggil Meta, lalu menyimulasikan tanda terkirim dan dibaca.
+JSON tersebut melewati `fetchWebhookHandler` dan webhook processor milik SDK, jalur yang sama dengan trafik produksi. `processor.onText` terpicu dan kode Anda di `lib/bot.ts` membalas. Satu-satunya yang diganti adalah transport keluar: `sendText()` menyimpan balasan alih-alih memanggil Meta, lalu menyimulasikan tanda terkirim dan dibaca.
 
 Kode yang Anda tulis dalam mode mock adalah kode yang Anda deploy.
 
@@ -104,7 +104,7 @@ Riwayat tersimpan di memori proses: hilang saat restart dan tidak dibagikan anta
 |---|---|
 | `lib/bot.ts` | **Bot Anda.** Dipanggil untuk setiap pesan teks masuk |
 | `lib/whatsapp.ts` | Klien SDK, pengalih mock/live, `sendText()` |
-| `lib/webhook.ts` | `nextjsAppWebhookHandler` dengan `onText` dan `onStatus` |
+| `lib/webhook.ts` | `fetchWebhookHandler` dengan `onText` dan `onStatus` |
 | `lib/store.ts` | Penyimpanan chat di memori dan change feed. Ganti dengan database di produksi |
 | `app/api/webhook/route.ts` | Webhook Meta: verifikasi GET, event POST, pemeriksaan tanda tangan |
 | `app/api/simulate/route.ts` | Khusus mode mock: pesan pelanggan sebagai payload webhook sungguhan |

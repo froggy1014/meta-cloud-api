@@ -130,13 +130,13 @@ const message = payload.entry[0]?.changes[0]?.value.messages[0]; // TextMessage 
 
 `createSignedWebhookRequest(payload, { appSecret, url?, headers? })` mengembalikan `Request` web yang ditandatangani dengan HMAC-SHA256 atas body persis apa adanya, seperti cara Meta menandatanganinya. Gunakan bersama `verifyWebhookSignature: true` agar test Anda mencakup konfigurasi produksi. Teruskan string untuk menandatangani body byte demi byte, dan `headers` untuk menimpa default (misalnya untuk menguji tanda tangan yang salah).
 
-Request yang sama bisa dipakai dengan adapter framework:
+Request yang sama bisa dipakai dengan handler webhook:
 
 ```typescript
-import { nextjsAppWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 import { createSignedWebhookRequest, createTextMessageWebhook } from 'meta-cloud-api/testing';
 
-const webhook = nextjsAppWebhookHandler({ accessToken: 'test-token', phoneNumberId: 1, appSecret: 'secret', verifyWebhookSignature: true });
+const webhook = fetchWebhookHandler({ accessToken: 'test-token', phoneNumberId: 1, appSecret: 'secret', verifyWebhookSignature: true });
 webhook.processor.onText(async () => {
     /* ... */
 });

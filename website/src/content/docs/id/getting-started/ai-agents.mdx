@@ -46,6 +46,25 @@ Klien apa pun yang mendukung server [MCP](https://modelcontextprotocol.io) remot
 
 Server ini merancang, memeriksa, menampilkan pratinjau, dan menulis kode. Server ini tidak bisa mengakses akun WhatsApp, dan tidak menyimpan draf Anda. Tautan pratinjau memuat seluruh draf, sehingga siapa pun yang memiliki tautan itu bisa membacanya, dan membukanya akan mengirim draf ke situs ini, yang host-nya mungkin menyimpan alamat tersebut di log request. Jangan masukkan data pelanggan ke dalam draf.
 
+## Masuk dengan Meta untuk mengajukan template
+
+Meta menjalankan [server WhatsApp](https://developers.facebook.com/documentation/mcp/whatsapp-business-tools-mcp) sendiri, tempat Anda masuk dengan akun Meta. Tambahkan di samping alamat di atas, dan agen Anda bisa mengajukan template yang dirancangnya, tanpa perlu memasang apa pun dan tanpa token yang perlu disalin. Setelah Meta menyetujui template tersebut, server ini juga bisa mengirimnya:
+
+```text
+https://mcp.facebook.com/whatsapp_business_tools
+```
+
+- **Berfungsi di** Claude Code, Claude Desktop, ChatGPT, dan Codex. Meta menjelaskan [cara menghubungkan masing-masing](https://developers.facebook.com/documentation/mcp/connect-an-mcp-client).
+- **Anda memerlukan** akses admin ke bisnis dan ke aplikasi Meta yang memiliki WhatsApp.
+- **Ini masih beta** yang dibuka Meta secara bertahap, jadi akun Anda mungkin belum mendapatkannya.
+- **Tidak termasuk:** membuat atau menerbitkan Flows, membuat template kode login, dan mengirim template yang memiliki tombol Flow. Gunakan server yang dipasang di bawah untuk hal-hal tersebut.
+- **Gambar, video, dan dokumen** di header memerlukan file contoh: tautan publik, handle dari file yang Anda unggah ke Meta, atau template yang sudah ada untuk disalin.
+- **Untuk memutuskan koneksi**, buka **Settings > Your Activity > Business Integrations** di Facebook.
+
+Lalu minta agen Anda mengajukan template tersebut. Agen memanggil `get_code` dengan `all: true`, yang menulis `create_template.json`, yaitu input untuk tool milik Meta, dan menanyakan akun WhatsApp mana yang akan dipakai.
+
+Anda masuk di Meta, dan situs ini tidak pernah melihat akun atau token Anda. Tool milik Meta menampilkan ringkasan sebelum membuat atau mengirim, tetapi agen Andalah yang meneruskan persetujuan Anda. Pengajuan dan pengiriman masing-masing memerlukan persetujuan sendiri. Biarkan persetujuan di client Anda tetap aktif untuk tool tersebut, dan baca dulu teks serta penerimanya.
+
 ## Pasang untuk mengajukan dan mengirim
 
 Yang ini berjalan di komputer Anda, dengan kredensial Anda sendiri, sehingga juga bisa mengajukan, memublikasikan, dan mengirim.

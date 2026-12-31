@@ -14,6 +14,8 @@ It is an [MCP](https://modelcontextprotocol.io) server for the official WhatsApp
 
 Claude, ChatGPT and other chats can use `https://meta-cloud-api.site/mcp` as a custom connector without authentication. It designs, checks, previews and writes the code. It takes no credentials and does not save drafts; the preview link holds the draft itself, and opening it sends that link to the site.
 
+To submit templates from there, also connect [Meta's own WhatsApp server](https://developers.facebook.com/documentation/mcp/whatsapp-business-tools-mcp), `https://mcp.facebook.com/whatsapp_business_tools`, and sign in with Meta. `get_code` with `all: true` writes `create_template.json`, the input for its `whatsapp_biz_create_template`; add the `waba_id` of your account. It is a beta and has no tools for Flows.
+
 Everything below is about this package, which runs on your computer and can also submit and send.
 
 ## Install

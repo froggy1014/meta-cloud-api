@@ -1,92 +1,85 @@
 ---
 title: NestJS के साथ WhatsApp Webhooks
-description: NestJS में Express या Fastify adapter से WhatsApp Cloud API webhooks receive करें और जवाब दें, signature verification के साथ।
+description: NestJS में Express या Fastify पर WhatsApp Cloud API webhooks receive करें और जवाब दें, signature verification के साथ।
 sidebar:
     label: NestJS Integration गाइड
 ---
 
-NestJS डिफ़ॉल्ट रूप से Express पर चलता है, इसलिए `expressWebhookHandler` सीधे काम करता है: controller से इसके handlers कॉल करें और response उन्हें लिखने दें। `@nestjs/platform-fastify` पर उसी तरह `fastifyWebhookHandler` इस्तेमाल करें।
+`main.ts` में `toNodeHandler` से webhook handler mount करें। यही लाइन Nest के डिफ़ॉल्ट Express platform और `@nestjs/platform-fastify`, दोनों पर काम करती है, और `rawBody` option की ज़रूरत नहीं होती।
 
-## raw body को बचाकर रखें
-
-Signature verification (`verifyWebhookSignature: true`) को ठीक वही bytes चाहिए जो Meta ने भेजे थे। ऐप को `rawBody: true` के साथ बनाने पर Nest उन्हें `req.rawBody` में रखता है:
+## handler बनाएँ
 
 ```typescript
-// main.ts
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
+// whatsapp.ts
+import { fetchWebhookHandler } from 'meta-cloud-api';
 
-const app = await NestFactory.create(AppModule, { rawBody: true });
-await app.listen(3000);
-```
-
-## Controller (Express platform)
-
-```typescript
-// whatsapp.controller.ts
-import { Controller, Get, Post, Req, Res } from '@nestjs/common';
-import type { RawBodyRequest } from '@nestjs/common';
-import type { Request, Response } from 'express';
-import { expressWebhookHandler } from 'meta-cloud-api';
-
-// Cached per phoneNumberId, so Nest re-instantiating the controller is safe.
-const wa = expressWebhookHandler({
+export const whatsapp = fetchWebhookHandler({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
     appSecret: process.env.M4D_APP_SECRET!,
     verifyWebhookSignature: true,
 });
+```
 
-wa.processor.onText(async (whatsapp, { message }) => {
-    await whatsapp.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
-});
+## इसे mount करें
 
-// Forward unexpected errors to a 500 response.
-const onError = (res: Response) => (error?: unknown) => {
-    if (error && !res.headersSent) res.status(500).json({ error: 'Internal Server Error' });
-};
+```typescript
+// main.ts
+import { NestFactory } from '@nestjs/core';
+import { toNodeHandler } from 'meta-cloud-api';
+import { AppModule } from './app.module';
+import { whatsapp } from './whatsapp';
 
-@Controller('webhook')
-export class WhatsAppController {
-    @Get()
-    verify(@Req() req: Request, @Res() res: Response) {
-        return wa.GET(req, res, onError(res));
-    }
+async function bootstrap() {
+    const app = await NestFactory.create(AppModule);
+    app.use('/webhook', toNodeHandler(whatsapp.webhook)); // Verification (GET) and events (POST)
+    app.use('/flow', toNodeHandler(whatsapp.flow)); // Only needed for WhatsApp Flows
+    await app.listen(3000);
+}
+bootstrap();
+```
 
-    @Post()
-    receive(@Req() req: RawBodyRequest<Request>, @Res() res: Response) {
-        return wa.POST(req, res, onError(res));
+Nest अपने body parsers app start होने पर, यानी इन दो लाइनों के बाद जोड़ता है, इसलिए handler ठीक वही bytes पढ़ता है जिन्हें Meta ने sign किया था। global prefix `app.use` पर लागू नहीं होता: पूरा path लिखें।
+
+## Messages को service में handle करें
+
+अपने handlers किसी provider में register करें, जहाँ Nest उनकी ज़रूरत की चीज़ें inject कर सके:
+
+```typescript
+// whatsapp.service.ts
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { whatsapp } from './whatsapp';
+
+@Injectable()
+export class WhatsAppService implements OnModuleInit {
+    onModuleInit() {
+        whatsapp.processor.onText(async (wa, { message }) => {
+            await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
+        });
     }
 }
 ```
 
-`@Res()` Nest को library-specific mode में डाल देता है: handler खुद response भेजता है, इसलिए route से कोई value return न करें।
+इस route पर guards, interceptors और pipes नहीं चलते। इसकी रक्षा signature जाँच करती है।
 
 ## Fastify platform
 
-`NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter(), { rawBody: true })` के साथ `fastifyWebhookHandler` इस्तेमाल करें और Fastify की request और reply पास करें:
+सिर्फ़ app बनाने का तरीका बदलता है:
 
 ```typescript
-import { Controller, Get, Post, Req, Res } from '@nestjs/common';
-import type { RawBodyRequest } from '@nestjs/common';
-import type { FastifyReply, FastifyRequest } from 'fastify';
-import { fastifyWebhookHandler } from 'meta-cloud-api';
+import { NestFactory } from '@nestjs/core';
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { toNodeHandler } from 'meta-cloud-api';
+import { AppModule } from './app.module';
+import { whatsapp } from './whatsapp';
 
-const wa = fastifyWebhookHandler(whatsappConfig); // same config as above
-
-@Controller('webhook')
-export class WhatsAppController {
-    @Get()
-    verify(@Req() req: FastifyRequest, @Res() reply: FastifyReply) {
-        return wa.GET(req, reply);
-    }
-
-    @Post()
-    receive(@Req() req: RawBodyRequest<FastifyRequest>, @Res() reply: FastifyReply) {
-        return wa.POST(req, reply);
-    }
+async function bootstrap() {
+    const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
+    app.use('/webhook', toNodeHandler(whatsapp.webhook));
+    await app.listen(3000);
 }
+bootstrap();
 ```
 
-handler reference के लिए [Express गाइड](/hi/guides/express/) और [Fastify गाइड](/hi/guides/fastify/) देखें।
+`expressWebhookHandler` या `fastifyWebhookHandler` कॉल करने वाले controllers अब भी काम करते हैं। देखें कि [नए तरीके पर कैसे आएँ](/hi/guides/any-framework/#per-framework-handlers-से-आ-रहे-हैं)।

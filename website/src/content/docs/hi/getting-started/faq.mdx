@@ -33,11 +33,11 @@ SDK free है और MIT license के तहत है। Meta आपके 
 
 ## यह कौन से runtimes और frameworks support करता है?
 
-यह Node.js 20.12 या बाद के version, Bun, Deno, Cloudflare Workers और Vercel Edge पर चलता है। Next.js, Express, Hono और Fastify के लिए webhook adapters हैं, और NestJS, Express या Fastify adapter के ज़रिए काम करता है। वेब `Request` वाला कोई भी दूसरा framework [`fetchWebhookHandler`](/hi/guides/any-framework/) इस्तेमाल कर सकता है।
+यह Node.js 20.12 या बाद के version, Bun, Deno, Cloudflare Workers और Vercel Edge पर चलता है। Webhooks के लिए आप [अपना server खुद लाते हैं](/hi/guides/any-framework/): handler एक web `Request` लेता है, और `toNodeHandler` उसे Express, NestJS, Fastify और दूसरे Node.js servers से जोड़ता है।
 
 ## Node.js में WhatsApp मैसेज कैसे receive करूँ?
 
-Meta आने वाला हर मैसेज आपके server के एक HTTPS webhook पर भेजता है। Adapter, Meta की verification request का जवाब देता है और आपके handler को एक typed मैसेज देता है। Production में अपने `appSecret` के साथ `verifyWebhookSignature: true` भी set करें, ताकि वह [उन deliveries को reject करे जिन पर Meta का सिग्नेचर नहीं है](/hi/webhooks/overview/#2-signature-verification); यह default रूप से बंद है। [Webhook overview](/hi/webhooks/overview/) से शुरू करें।
+Meta आने वाला हर मैसेज आपके server के एक HTTPS webhook पर भेजता है। `fetchWebhookHandler` Meta की verification request का जवाब देता है और आपके handler को एक typed मैसेज देता है। Production में अपने `appSecret` के साथ `verifyWebhookSignature: true` भी set करें, ताकि वह [उन deliveries को reject करे जिन पर Meta का सिग्नेचर नहीं है](/hi/webhooks/overview/#2-signature-verification); यह default रूप से बंद है। [Webhook overview](/hi/webhooks/overview/) से शुरू करें।
 
 ## Meta के archived SDK से कैसे migrate करूँ?
 

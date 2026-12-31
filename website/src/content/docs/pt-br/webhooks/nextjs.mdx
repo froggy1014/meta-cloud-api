@@ -8,7 +8,7 @@ sidebar:
 
 import { Aside, Code, Tabs, TabItem } from '@astrojs/starlight/components';
 
-O SDK traz adaptadores de webhook para Next.js, tanto para o App Router quanto para o Pages Router. Este guia mostra como implementar webhooks do WhatsApp na sua aplicação Next.js.
+O `fetchWebhookHandler` funciona tanto com o App Router quanto com o Pages Router. Este guia mostra como implementar webhooks do WhatsApp na sua aplicação Next.js.
 
 ## Escolha o router
 
@@ -17,7 +17,7 @@ O Next.js oferece dois sistemas de rotas:
 - **App Router** (Next.js 13+) - Moderno, usa o diretório `app/`
 - **Pages Router** (legado) - Tradicional, usa o diretório `pages/`
 
-Escolha o adaptador que corresponde ao seu projeto Next.js.
+O handler é o mesmo nos dois. Só muda o export no final da rota.
 
 ## Integração com o App Router
 
@@ -35,10 +35,10 @@ Crie um route handler de webhook em `app/api/webhook/route.ts`:
 
 ```typescript
 // app/api/webhook/route.ts
-import { nextjsAppWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 
 // Create webhook handler
-const whatsapp = nextjsAppWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -56,7 +56,7 @@ whatsapp.processor.onText(async (client, { message }) => {
 });
 
 // Export route handlers
-export const { GET, POST } = whatsapp.webhook;
+export const { GET, POST } = whatsapp;
 ```
 
 Pronto! Seu webhook está disponível em `/api/webhook`.
@@ -138,10 +138,10 @@ Importe e registre os handlers na sua rota:
 
 ```typescript
 // app/api/webhook/route.ts
-import { nextjsAppWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 import { handleTextMessage, handleImageMessage } from '@/lib/messageHandlers';
 
-const whatsapp = nextjsAppWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -152,14 +152,14 @@ const whatsapp = nextjsAppWebhookHandler({
 whatsapp.processor.onText(handleTextMessage);
 whatsapp.processor.onImage(handleImageMessage);
 
-export const { GET, POST } = whatsapp.webhook;
+export const { GET, POST } = whatsapp;
 ```
 
 ### Exemplo completo com App Router
 
 ```typescript
 // app/api/webhook/route.ts
-import { nextjsAppWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler } from 'meta-cloud-api';
 import {
     handleTextMessage,
     handleImageMessage,
@@ -169,7 +169,7 @@ import {
     handleInteractiveMessage,
 } from '@/lib/messageHandlers';
 
-const whatsapp = nextjsAppWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -194,7 +194,7 @@ whatsapp.processor.onAccountUpdate(async (client, { value: update }) => {
     console.log('Account updated:', update);
 });
 
-export const { GET, POST } = whatsapp.webhook;
+export const { GET, POST } = whatsapp;
 ```
 
 ## Integração com o Pages Router
@@ -205,7 +205,7 @@ Crie uma rota de API de webhook em `pages/api/webhook.ts`:
 
 ```typescript
 // pages/api/webhook.ts
-import { nextjsPagesWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
 // Disable body parser for webhook processing
 export const config = {
@@ -215,7 +215,7 @@ export const config = {
 };
 
 // Create webhook handler
-const whatsapp = nextjsPagesWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -233,7 +233,7 @@ whatsapp.processor.onText(async (client, { message }) => {
 });
 
 // Export the webhook handler
-export default whatsapp.webhook;
+export default toNodeHandler(whatsapp.webhook);
 ```
 
 <Aside type="caution">
@@ -244,7 +244,7 @@ Importante: defina `bodyParser: false` na configuração para que o SDK possa tr
 
 ```typescript
 // pages/api/webhook.ts
-import { nextjsPagesWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 import {
     handleTextMessage,
     handleImageMessage,
@@ -257,7 +257,7 @@ export const config = {
     },
 };
 
-const whatsapp = nextjsPagesWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -273,7 +273,7 @@ whatsapp.processor.onStatus(async (client, { status }) => {
     console.log(`Status: ${status.id} - ${status.status}`);
 });
 
-export default whatsapp.webhook;
+export default toNodeHandler(whatsapp.webhook);
 ```
 
 ## Exemplos de handlers
@@ -596,7 +596,7 @@ Os adaptadores do App Router e do Pages Router usam cache singleton por `phoneNu
 
 ```typescript
 // Safe to call multiple times — returns the same instance
-const whatsapp = nextjsAppWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     // ...
@@ -608,7 +608,7 @@ const whatsapp = nextjsAppWebhookHandler({
 Use `destroy()` para limpar o cache e remover todos os handlers (útil em testes):
 
 ```typescript
-const whatsapp = nextjsAppWebhookHandler({ accessToken /* , ... */ });
+const whatsapp = fetchWebhookHandler({ accessToken /* , ... */ });
 whatsapp.processor.onText(async (client, { message: msg }) => { /* ... */ });
 
 // Clean up

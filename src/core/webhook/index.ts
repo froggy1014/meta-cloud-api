@@ -14,6 +14,7 @@ export * from './frameworks/hono';
 export * from './frameworks/nextjs-app';
 export * from './frameworks/nextjs-page';
 export type { NextJsWebhookConfig } from './frameworks/nextjs-page/nextjs-page';
+export * from './frameworks/node';
 // Types
 export type {
     InteractiveMessage,

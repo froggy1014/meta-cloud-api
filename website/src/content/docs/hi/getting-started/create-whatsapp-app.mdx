@@ -28,7 +28,7 @@ Dashed **CUSTOMER** box आपके bot को सीधे call नहीं �
 }
 ```
 
-यह JSON `nextjsAppWebhookHandler` और SDK के webhook processor से होकर गुज़रता है, यानी वही रास्ता जो production traffic लेता है। `processor.onText` fire होता है और `lib/bot.ts` में आपका code जवाब देता है। सिर्फ़ outbound transport बदला गया है: `sendText()` Meta को call करने के बजाय जवाब को store करता है, फिर delivered और read receipts simulate करता है।
+यह JSON `fetchWebhookHandler` और SDK के webhook processor से होकर गुज़रता है, यानी वही रास्ता जो production traffic लेता है। `processor.onText` fire होता है और `lib/bot.ts` में आपका code जवाब देता है। सिर्फ़ outbound transport बदला गया है: `sendText()` Meta को call करने के बजाय जवाब को store करता है, फिर delivered और read receipts simulate करता है।
 
 जो code आप mock mode में लिखते हैं, वही आप डिप्लॉय करते हैं।
 
@@ -104,7 +104,7 @@ History process memory में रहती है: restart पर मिट �
 |---|---|
 | `lib/bot.ts` | **आपका bot।** आने वाले हर text मैसेज के लिए call होता है |
 | `lib/whatsapp.ts` | SDK client, mock/live switch, `sendText()` |
-| `lib/webhook.ts` | `onText` और `onStatus` के साथ `nextjsAppWebhookHandler` |
+| `lib/webhook.ts` | `onText` और `onStatus` के साथ `fetchWebhookHandler` |
 | `lib/store.ts` | In-memory chat store और change feed। Production में इसकी जगह database लगाएँ |
 | `app/api/webhook/route.ts` | Meta webhook: GET verification, POST events, सिग्नेचर check |
 | `app/api/simulate/route.ts` | सिर्फ़ mock mode: कस्टमर के मैसेज, असली webhook payloads के रूप में |
