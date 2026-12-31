@@ -1,15 +1,16 @@
 ---
-title: WhatsApp Webhooks in Any Framework
-description: Connect meta-cloud-api to Bun, Deno, Cloudflare Workers, SvelteKit, Astro, React Router, Elysia, Nitro, AWS Lambda or your own server with fetchWebhookHandler
+title: "WhatsApp Webhooks: Bring Your Own Server"
+description: Receive WhatsApp webhooks on the server you already have. One handler for Express, NestJS, Fastify, Next.js, Hono, Bun, Deno, Cloudflare Workers, SvelteKit, Astro and AWS Lambda.
 sidebar:
-    label: Any Other Framework
+    label: Bring Your Own Server
+    order: 1
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
 `fetchWebhookHandler` takes a web [`Request`](https://developer.mozilla.org/en-US/docs/Web/API/Request) and returns a `Response`. Most frameworks and runtimes speak those two types today, so connecting one takes a line or two and no adapter package.
 
-Next.js, Express, Hono, Fastify and NestJS have their own [adapters and guides](/guides/nextjs-app/). Use this page for everything else.
+Node.js servers hand you `(req, res)` instead. `toNodeHandler` turns the same handler into one of those.
 
 ## Create the handler
 
@@ -43,8 +44,118 @@ whatsapp.processor.onText(async (wa, { message }) => {
 The handlers do not use `this`, so you can pass them around on their own. The instance is cached per `phoneNumberId`: calling `fetchWebhookHandler` again with the same settings returns the same one. Change a token or a secret and you get a new instance, so register your handlers on that one too.
 
 <Aside type="caution" title="Pass the request on unread">
-Meta signs the exact bytes of the body. If a body parser reads the request first, the handler has nothing left to check. Turn the parser off for this route, as the Elysia example does.
+Meta signs the exact bytes of the body. If a body parser reads the request first, the handler has nothing left to check. Mount it before the parser, or turn the parser off for this route.
 </Aside>
+
+## Node.js servers
+
+`toNodeHandler` works with everything built on Node's `http` module. It reads the raw body itself, so you do not have to keep a copy of it for the signature check.
+
+### Express
+
+```typescript
+import express from 'express';
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from './whatsapp';
+
+const app = express();
+
+// Before express.json()
+app.all('/webhook', toNodeHandler(whatsapp.webhook));
+app.post('/flow', toNodeHandler(whatsapp.flow));
+
+app.use(express.json());
+app.listen(3000);
+```
+
+More in the [Express guide](/guides/express/).
+
+### NestJS
+
+In `main.ts`, on the Express or the Fastify platform:
+
+```typescript
+const app = await NestFactory.create(AppModule);
+app.use('/webhook', toNodeHandler(whatsapp.webhook));
+await app.listen(3000);
+```
+
+More in the [NestJS guide](/guides/nestjs/).
+
+### Fastify
+
+Fastify parses bodies before your route runs, so turn that off for the webhook only. The [Fastify guide](/guides/fastify/) has the full example.
+
+```typescript
+import Fastify from 'fastify';
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from './whatsapp';
+
+const app = Fastify();
+const webhook = toNodeHandler(whatsapp.webhook);
+
+app.register(async (scope) => {
+    scope.removeAllContentTypeParsers();
+    scope.addContentTypeParser('*', (_request, _payload, done) => done(null));
+    scope.all('/webhook', (request, reply) => {
+        reply.hijack();
+        return webhook(request.raw, reply.raw);
+    });
+});
+
+await app.listen({ port: 3000 });
+```
+
+### Next.js Pages Router
+
+```typescript
+// pages/api/webhook.ts
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from '@/lib/whatsapp';
+
+export const config = { api: { bodyParser: false } };
+export default toNodeHandler(whatsapp.webhook);
+```
+
+### Koa
+
+```typescript
+import Koa from 'koa';
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from './whatsapp';
+
+const app = new Koa();
+const webhook = toNodeHandler(whatsapp.webhook);
+
+// Before the body parser
+app.use(async (ctx, next) => {
+    if (ctx.path !== '/webhook') return next();
+    ctx.respond = false;
+    await webhook(ctx.req, ctx.res);
+});
+
+app.listen(3000);
+```
+
+### No framework
+
+```typescript
+import { createServer } from 'node:http';
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from './whatsapp';
+
+createServer(toNodeHandler(whatsapp.webhook)).listen(3000);
+```
+
+### When a parser has to run first
+
+`toNodeHandler` then uses `req.rawBody` if something put it there, or `req.body` if it is still a string or a `Buffer`. In Express:
+
+```typescript
+app.use(express.json({ verify: (req, _res, rawBody) => Object.assign(req, { rawBody }) }));
+```
+
+With only a parsed body left, it logs a warning, and `verifyWebhookSignature: true` answers `401`.
 
 ## Runtimes
 
@@ -106,17 +217,6 @@ export default {
 };
 ```
 
-### Node.js without a framework
-
-[`@hono/node-server`](https://github.com/honojs/node-server) turns Node's request into a web `Request`. It works on its own, without Hono:
-
-```typescript
-import { serve } from '@hono/node-server';
-import { whatsapp } from './whatsapp';
-
-serve({ fetch: whatsapp.webhook, port: 3000 });
-```
-
 ### AWS Lambda
 
 For a function URL or an HTTP API. Lambda hands you an event instead of a `Request`, so build one from it:
@@ -145,6 +245,31 @@ export async function handler(event: APIGatewayProxyEventV2) {
 The same shape works for any server that does not use web types: build a `Request` with the method, URL, headers and raw body, then copy the `Response` back.
 
 ## Frameworks
+
+### Next.js App Router
+
+```typescript
+// app/api/webhook/route.ts
+import { whatsapp } from '@/lib/whatsapp';
+
+export const { GET, POST } = whatsapp;
+```
+
+For a Flow, in its own route file: `export const POST = whatsapp.flow`. More in the [Next.js guide](/guides/nextjs-app/).
+
+### Hono
+
+```typescript
+import { Hono } from 'hono';
+import { whatsapp } from './whatsapp';
+
+const app = new Hono();
+app.all('/webhook', (c) => whatsapp.webhook(c.req.raw));
+
+export default app;
+```
+
+More in the [Hono guide](/guides/hono/), including secrets on Cloudflare Workers.
 
 ### SvelteKit
 
@@ -205,6 +330,18 @@ import { whatsapp } from './whatsapp';
 
 new Elysia().all('/webhook', ({ request }) => whatsapp.webhook(request), { parse: 'none' }).listen(3000);
 ```
+
+## Coming from the per-framework handlers
+
+Earlier versions had one handler per framework. They still work and take the same config, but are deprecated and may be removed in the next major version. Your `processor.on*` code stays as it is; only the route changes:
+
+| Before | Now |
+| --- | --- |
+| `nextjsAppWebhookHandler` | `fetchWebhookHandler`, and `export const { GET, POST } = whatsapp`. In a Flow route, `whatsapp.flow` is the `POST` handler itself |
+| `honoWebhookHandler` | `fetchWebhookHandler`, and `(c) => whatsapp.webhook(c.req.raw)` |
+| `expressWebhookHandler` | `fetchWebhookHandler`, and `toNodeHandler(whatsapp.webhook)` before `express.json()` |
+| `nextjsPagesWebhookHandler` | `fetchWebhookHandler`, and `export default toNodeHandler(whatsapp.webhook)` |
+| `fastifyWebhookHandler` | `fetchWebhookHandler`, and `toNodeHandler(whatsapp.webhook)` on `request.raw` and `reply.raw` |
 
 ## Check the connection
 

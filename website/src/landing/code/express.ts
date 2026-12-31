@@ -1,16 +1,14 @@
 //# start
 import express from 'express';
-import { expressWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
 const app = express();
-app.use(express.json({ verify: (req, _res, raw) => Object.assign(req, { rawBody: raw.toString() }) }));
-
-const whatsapp = expressWebhookHandler(config);
+const whatsapp = fetchWebhookHandler(config);
 
 whatsapp.processor.onText(async (wa, { message }) => {
     await wa.messages.text({ to: message.from!, body: 'Got it.' });
 });
 
-app.get('/webhook', whatsapp.GET);
-app.post('/webhook', whatsapp.POST);
+// Before express.json()
+app.all('/webhook', toNodeHandler(whatsapp.webhook));
 //# end

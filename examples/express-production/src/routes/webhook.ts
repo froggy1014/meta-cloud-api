@@ -13,7 +13,7 @@ import {
 import { handleFlowsWebhook, handleStatusWebhook } from '@handlers/webhooks/index.js';
 import { webhookRateLimiter } from '@middleware/rateLimiter.js';
 import { Router } from 'express';
-import { expressWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
 /**
  * WhatsApp webhook configuration
@@ -28,7 +28,7 @@ const whatsappConfig = {
 /**
  * Initialize webhook handler
  */
-const Whatsapp = expressWebhookHandler(whatsappConfig);
+const Whatsapp = fetchWebhookHandler(whatsappConfig);
 
 // ===================================
 // REGISTER MESSAGE HANDLERS
@@ -79,10 +79,7 @@ const router: Router = Router();
 // Apply rate limiting to webhook routes
 router.use(webhookRateLimiter);
 
-// GET /webhook - Webhook verification
-router.get('/', Whatsapp.GET);
-
-// POST /webhook - Webhook events
-router.post('/', Whatsapp.POST);
+// GET /webhook (verification) and POST /webhook (events)
+router.all('/', toNodeHandler(Whatsapp.webhook));
 
 export default router;

@@ -28,7 +28,7 @@ The dashed **CUSTOMER** box does not call your bot directly. It builds the exact
 }
 ```
 
-That JSON goes through `nextjsAppWebhookHandler` and the SDK's webhook processor, the same path production traffic takes. `processor.onText` fires and your code in `lib/bot.ts` replies. The only thing swapped is the outbound transport: `sendText()` stores the reply instead of calling Meta, then simulates delivered and read receipts.
+That JSON goes through `fetchWebhookHandler` and the SDK's webhook processor, the same path production traffic takes. `processor.onText` fires and your code in `lib/bot.ts` replies. The only thing swapped is the outbound transport: `sendText()` stores the reply instead of calling Meta, then simulates delivered and read receipts.
 
 The code you write in mock mode is the code you deploy.
 
@@ -104,7 +104,7 @@ History lives in process memory: it is lost on restart and not shared across ins
 |---|---|
 | `lib/bot.ts` | **Your bot.** Called for every incoming text message |
 | `lib/whatsapp.ts` | SDK client, mock/live switch, `sendText()` |
-| `lib/webhook.ts` | `nextjsAppWebhookHandler` with `onText` and `onStatus` |
+| `lib/webhook.ts` | `fetchWebhookHandler` with `onText` and `onStatus` |
 | `lib/store.ts` | In-memory chat store and change feed. Swap for a database in production |
 | `app/api/webhook/route.ts` | Meta webhook: GET verification, POST events, signature check |
 | `app/api/simulate/route.ts` | Mock mode only: customer messages as real webhook payloads |

@@ -304,7 +304,7 @@ export default router;
 
 ```typescript
 import { Router } from 'express';
-import { expressWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
 // Import message handlers
 import {
@@ -328,7 +328,7 @@ const whatsappConfig = {
 };
 
 // Create webhook handler
-const Whatsapp = expressWebhookHandler(whatsappConfig);
+const Whatsapp = fetchWebhookHandler(whatsappConfig);
 
 // Register message handlers
 Whatsapp.processor.onText(handleTextMessage);
@@ -339,11 +339,8 @@ Whatsapp.processor.onDocument(handleDocumentMessage);
 // Register webhook field handlers
 Whatsapp.processor.onFlows(handleFlowsWebhook);
 
-// Webhook routes
-const { GET, POST } = Whatsapp;
-
-router.get('/', GET);
-router.post('/', POST);
+// Verification (GET) and events (POST)
+router.all('/', toNodeHandler(Whatsapp.webhook));
 
 export default router;
 ```
@@ -544,7 +541,7 @@ export { handleDocumentMessage } from './document';
 
 ### NestJS
 
-NestJS uses Express by default, so `expressWebhookHandler` works inside a Nest controller: inject the request and response with `@Req()` and `@Res()` and call `GET`/`POST`. Create the app with `NestFactory.create(AppModule, { rawBody: true })` so `req.rawBody` is available for signature verification. See the [NestJS guide](/guides/nestjs/) for the controller code.
+NestJS uses Express by default, and `toNodeHandler` mounts there with one line in `main.ts`. See the [NestJS guide](/guides/nestjs/).
 
 ## Middleware Patterns
 
@@ -743,9 +740,13 @@ import { authenticateApiKey, rateLimiter } from './middleware/auth';
 
 const app = express();
 
-// Middleware
-app.use(express.json());
 app.use(requestLogger);
+
+// Webhook routes (no authentication for Meta verification).
+// Before express.json(): Meta signs the exact bytes of the body.
+app.use('/webhook', webhookRoutes);
+
+app.use(express.json());
 
 // Health check endpoint
 app.get('/', (req, res) => {
@@ -755,9 +756,6 @@ app.get('/', (req, res) => {
         version: '1.0.0',
     });
 });
-
-// Webhook routes (no authentication for Meta verification)
-app.use('/webhook', webhookRoutes);
 
 // API routes (protected with API key and rate limiting)
 app.use('/api', authenticateApiKey, rateLimiter(), apiRoutes);

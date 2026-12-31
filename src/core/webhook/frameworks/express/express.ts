@@ -135,6 +135,12 @@ function getCacheKey(config: ExpressWebhookConfig): string {
     return `express:${config.phoneNumberId ?? 'default'}`;
 }
 
+/**
+ * Express webhook handler.
+ *
+ * @deprecated Use `fetchWebhookHandler` with `toNodeHandler`: `app.all('/webhook', toNodeHandler(whatsapp.webhook))`.
+ * This handler keeps working in 3.x and may be removed in the next major version.
+ */
 export function expressWebhookHandler(config: ExpressWebhookConfig) {
     const key = getCacheKey(config);
     const cached = handlerCache.get(key);

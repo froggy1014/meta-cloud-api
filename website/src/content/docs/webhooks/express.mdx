@@ -8,7 +8,7 @@ sidebar:
 
 import { Aside, Code, Tabs, TabItem } from '@astrojs/starlight/components';
 
-The SDK provides a built-in Express.js webhook adapter that handles both webhook verification and message processing. This guide shows you how to build a complete WhatsApp bot with Express.
+`fetchWebhookHandler` handles both webhook verification and message processing, and `toNodeHandler` mounts it on Express. This guide shows you how to build a complete WhatsApp bot with Express.
 
 ## Quick Start
 
@@ -25,12 +25,12 @@ pnpm add meta-cloud-api express
 ```typescript
 // server.ts
 import express from 'express';
-import { expressWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
 const app = express();
 
 // Create webhook handler
-const whatsapp = expressWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -48,8 +48,7 @@ whatsapp.processor.onText(async (client, { message }) => {
 });
 
 // Set up routes
-app.get('/webhook', whatsapp.GET);
-app.post('/webhook', express.json(), whatsapp.POST);
+app.all('/webhook', toNodeHandler(whatsapp.webhook));
 
 // Start server
 const PORT = process.env.PORT || 3000;
@@ -58,54 +57,11 @@ app.listen(PORT, () => {
 });
 ```
 
-<Aside type="tip">
-The `expressWebhookHandler` returns an object with `GET`, `POST`, `webhook`, and `processor` properties for flexible routing.
+<Aside type="tip" title="Mount it before express.json()">
+Meta signs the exact bytes of the body, so `toNodeHandler` reads the request itself. If a parser has to run first, see [how to keep the raw body](/guides/any-framework/#when-a-parser-has-to-run-first).
 </Aside>
 
-## Handler Registration Patterns
-
-The Express adapter provides multiple routing patterns:
-
-### Pattern 1: Separate GET/POST (Recommended)
-
-```typescript
-const { GET, POST, processor } = whatsapp;
-
-// Clean destructuring
-app.get('/webhook', GET);
-app.post('/webhook', express.json(), POST);
-
-// Register handlers on processor
-processor.onText(async (client, { message }) => {
-    // Handle text messages
-});
-```
-
-### Pattern 2: Auto-routing
-
-```typescript
-const { webhook, processor } = whatsapp;
-
-// Single handler for both GET and POST
-app.use('/webhook', express.json());
-app.all('/webhook', webhook);
-
-processor.onText(async (client, { message }) => {
-    // Handle text messages
-});
-```
-
-### Pattern 3: Direct Method Access
-
-```typescript
-// Access handlers directly
-app.get('/webhook', whatsapp.GET);
-app.post('/webhook', express.json(), whatsapp.POST);
-
-whatsapp.processor.onText(async (client, { message }) => {
-    // Handle text messages
-});
-```
+`whatsapp.webhook` answers Meta's verification request (`GET`) and events (`POST`) on one route. For a WhatsApp Flow, mount `whatsapp.flow` the same way: `app.post('/flow', toNodeHandler(whatsapp.flow))`.
 
 ## Message Handlers
 
@@ -366,13 +322,13 @@ Here's a full-featured Express webhook server:
 // server.ts
 import 'dotenv/config';
 import express from 'express';
-import { expressWebhookHandler } from 'meta-cloud-api';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 import { MessageTypesEnum } from 'meta-cloud-api/enums';
 
 const app = express();
 
 // Configuration
-const whatsapp = expressWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
     phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
@@ -447,8 +403,7 @@ whatsapp.processor.onStatus(async (client, { status }) => {
 });
 
 // Routes
-app.get('/webhook', whatsapp.GET);
-app.post('/webhook', express.json(), whatsapp.POST);
+app.all('/webhook', toNodeHandler(whatsapp.webhook));
 
 // Health check
 app.get('/', (req, res) => {
@@ -601,12 +556,12 @@ processor.onText(async (whatsapp, { message }) => {
 
 ## Singleton Caching
 
-The webhook handler factory uses singleton caching per `phoneNumberId`. Calling `expressWebhookHandler()` multiple times with the same config returns the same instance. This prevents duplicate handler registration during HMR re-evaluation in development frameworks like Next.js or Vite.
+The webhook handler factory uses singleton caching per `phoneNumberId`. Calling `fetchWebhookHandler()` multiple times with the same config returns the same instance. This prevents duplicate handler registration during HMR re-evaluation in development frameworks like Next.js or Vite.
 
 ```typescript
 // Both calls return the same instance
-const handler1 = expressWebhookHandler({ accessToken, phoneNumberId: 123, /* ... */ });
-const handler2 = expressWebhookHandler({ accessToken, phoneNumberId: 123, /* ... */ });
+const handler1 = fetchWebhookHandler({ accessToken, phoneNumberId: 123, /* ... */ });
+const handler2 = fetchWebhookHandler({ accessToken, phoneNumberId: 123, /* ... */ });
 // handler1 === handler2 ✓
 ```
 
@@ -615,14 +570,14 @@ const handler2 = expressWebhookHandler({ accessToken, phoneNumberId: 123, /* ...
 Use `destroy()` to clear the cache and remove all handlers. This is useful in tests or when you need to reinitialize:
 
 ```typescript
-const whatsapp = expressWebhookHandler({ accessToken /* , ... */ });
+const whatsapp = fetchWebhookHandler({ accessToken /* , ... */ });
 
 // Register handlers
 whatsapp.processor.onText(async (client, { message }) => { /* ... */ });
 
 // Later: clean up
 whatsapp.destroy();
-// Next call to expressWebhookHandler() creates a fresh instance
+// Next call to fetchWebhookHandler() creates a fresh instance
 ```
 
 ## Deployment
