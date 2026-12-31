@@ -1,6 +1,6 @@
-import type { WebhookMessage, WhatsApp } from 'meta-cloud-api';
+import type { ImageMessageHandler } from 'meta-cloud-api';
 
-export const handleImageMessage = async (whatsapp: WhatsApp, message: WebhookMessage) => {
+export const handleImageMessage: ImageMessageHandler = async (whatsapp, { message }) => {
     console.log(`📷 Image message received from ${message.from}`);
 
     await whatsapp.messages.markAsRead({ messageId: message.id });

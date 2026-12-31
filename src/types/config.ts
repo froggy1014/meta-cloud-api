@@ -197,14 +197,13 @@ export type WhatsAppConfig = {
      * Off by default for backward compatibility. Turn it on in production:
      * without it anyone who knows your webhook URL can post fake messages.
      *
-     * Express users must keep the raw body, since re-serialized JSON will not match:
-     * `app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf.toString(); } }))`.
+     * Mount the handler before body parsers, since re-serialized JSON will not match.
      */
     verifyWebhookSignature?: boolean;
     /**
      * Skip handlers for webhook deliveries that were already seen (Meta retries
      * deliveries). Duplicates still get a 200 response. Used by
-     * `WebhookProcessor` and the framework adapters only.
+     * `WebhookProcessor` and `fetchWebhookHandler` only.
      *
      * Keys: `message:<id>` for messages, `status:<id>:<status>` for statuses,
      * and the call or echo ids for `calls`, `smb_message_echoes` and

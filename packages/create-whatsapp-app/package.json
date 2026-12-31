@@ -11,10 +11,10 @@
         "templates"
     ],
     "engines": {
-        "node": ">=20"
+        "node": ">=22"
     },
     "config": {
-        "sdkVersion": "3.9.0"
+        "sdkVersion": "4.0.0"
     },
     "keywords": [
         "whatsapp",

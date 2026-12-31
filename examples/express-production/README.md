@@ -178,7 +178,7 @@ express-production/
 
 ### Prerequisites
 
-- Node.js >= 18
+- Node.js >= 22
 - pnpm >= 10
 - PostgreSQL >= 14
 - Redis >= 7

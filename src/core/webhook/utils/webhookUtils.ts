@@ -487,7 +487,16 @@ export async function processWebhookMessages(
             }
         }
 
-        const body = JSON.parse(rawBody);
+        let body: any;
+        try {
+            body = JSON.parse(rawBody);
+        } catch {
+            LOGGER.warn('Webhook body is not JSON');
+            return new Response(JSON.stringify({ error: 'Invalid request body' }), {
+                status: 400,
+                headers: { 'Content-Type': 'application/json' },
+            });
+        }
         const context: WebhookHandlerContext = {
             headers: request.headers,
             rawBody,
@@ -750,7 +759,7 @@ export async function verifyWebhookSignature(
 
 /**
  * Synchronous variant of {@link verifyWebhookSignature}. Needs `node:crypto`
- * (Node.js >= 20.12, Bun, Deno); prefer the async variant on edge runtimes.
+ * (Node.js >= 22, Bun, Deno); prefer the async variant on edge runtimes.
  */
 export function isValidWebhookSignature(rawBody: string, signatureHeader: string | null, appSecret: string): boolean {
     if (!signatureHeader || !appSecret) return false;

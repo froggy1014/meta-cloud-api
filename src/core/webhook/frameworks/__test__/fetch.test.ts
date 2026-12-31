@@ -58,6 +58,41 @@ describe('fetchWebhookHandler', () => {
         expect(received).toEqual(['hi']);
     });
 
+    it('answers 400 to a signed body that is not JSON', async () => {
+        const { whatsapp } = setup({ verifyWebhookSignature: true });
+        const signed = { 'x-hub-signature-256': await signatureHeader('{nope') };
+        expect((await whatsapp.webhook(post('{nope', signed))).status).toBe(400);
+        expect((await whatsapp.webhook(post('{nope'))).status).toBe(401);
+    });
+
+    it('answers a repeated delivery with 200 and handles it once', async () => {
+        const { whatsapp, received } = setup({ dedupe: true });
+        for (let i = 0; i < 2; i++) expect((await whatsapp.webhook(post(compactBody))).status).toBe(200);
+        expect(received).toEqual(['hi']);
+    });
+
+    it('dispatches other fields registered with on()', async () => {
+        const { whatsapp } = setup();
+        const events: string[] = [];
+        whatsapp.processor.on('account_update', (_wa, { value }) => {
+            events.push(value.event);
+        });
+        const change = { field: 'account_update', value: { event: 'VERIFIED_ACCOUNT' } };
+        const body = { object: 'whatsapp_business_account', entry: [{ id: 'WABA_ID', changes: [change] }] };
+        expect((await whatsapp.webhook(post(JSON.stringify(body)))).status).toBe(200);
+        expect(events).toEqual(['VERIFIED_ACCOUNT']);
+    });
+
+    it('answers 500 when something read the request first', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { whatsapp, received } = setup();
+        const request = post(compactBody);
+        await request.text();
+        expect((await whatsapp.webhook(request)).status).toBe(500);
+        expect(received).toEqual([]);
+        log.mockRestore();
+    });
+
     it('rejects other methods with 405', async () => {
         const res = await setup().whatsapp.webhook(new Request('https://example.com/webhook', { method: 'PUT' }));
         expect(res.status).toBe(405);

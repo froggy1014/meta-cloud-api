@@ -16,7 +16,7 @@
         "prepublishOnly": "pnpm build"
     },
     "engines": {
-        "node": ">=20.12"
+        "node": ">=22"
     },
     "dependencies": {
         "@modelcontextprotocol/sdk": "^1.32.3",
