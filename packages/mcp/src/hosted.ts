@@ -11,7 +11,10 @@ const INSTRUCTIONS = `Design WhatsApp message templates and Flows (forms inside 
 1. Write the draft yourself with design_template or design_flow, in the customer's language. Fix every problem it reports before you show it.
 2. Give the user the whole preview link. They can edit there and paste the link back: read it with open_draft.
 3. get_code takes that link and returns the TypeScript.
-Never ask for an access token. To submit and send from their own account, the user adds the server that runs on their computer: https://meta-cloud-api.site/getting-started/ai-agents/
+Never ask for an access token. This server cannot submit or send. Two others can, from the user's own account:
+- Templates: Meta's own server, https://mcp.facebook.com/whatsapp_business_tools, where the user signs in with Meta. If its whatsapp_biz_ tools are here, get_code with all: true writes create_template.json, the input for whatsapp_biz_create_template. It creates no AUTHENTICATION templates and sends none with a FLOW button.
+  Creating and sending are two decisions. For each, call the tool without confirm, show the user its whole summary with the account, and only after a new yes to exactly that call it again with the same arguments and confirm: true. If anything changes, ask again. Before you offer to send, check that this very template, by its id or by account, name and language, is APPROVED, and show the sender, the recipient and the text with the real values, never the examples.
+- Flows, and templates in other apps: the server that runs on their computer, https://meta-cloud-api.site/getting-started/ai-agents/
 A template with a FLOW button needs the id of a published Flow. Design the Flow first and use a placeholder id of digits until there is one.`;
 
 const HEADERS = {
