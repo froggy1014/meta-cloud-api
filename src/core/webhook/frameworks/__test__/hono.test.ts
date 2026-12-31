@@ -56,6 +56,24 @@ describe('honoWebhookHandler with a real Hono app', () => {
     });
 
     describe('POST webhook', () => {
+        it('answers 500 when middleware read the raw request and the body is gone', async () => {
+            const { wa } = setup();
+            const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+            const app = new Hono();
+            app.use(async (c, next) => {
+                await c.req.raw.text();
+                await next();
+            });
+            app.post('/webhook', wa.POST);
+            app.all('/auto', wa.webhook);
+            app.post('/flow', wa.flow);
+            for (const path of ['/webhook', '/auto', '/flow']) {
+                expect((await app.request(path, post(compactBody))).status).toBe(500);
+            }
+            expect((await app.request('/auto', { method: 'PUT', body: '{}' })).status).toBe(405);
+            log.mockRestore();
+        });
+
         it('dispatches a text message to onText', async () => {
             const { app, received } = setup();
             const res = await app.request('/webhook', post(compactBody));

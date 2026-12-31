@@ -7,7 +7,7 @@ sidebar:
 
 import { Aside, Code, Tabs, TabItem } from '@astrojs/starlight/components';
 
-While the SDK provides built-in adapters for Express and Next.js, you can build custom webhook handlers for any framework or use case. This guide shows you how to use the `WebhookProcessor` directly and create custom adapters.
+To connect a framework without an adapter of its own, start with [`fetchWebhookHandler`](/guides/any-framework/): it takes a web `Request` and returns a `Response`. This page covers the layer below, the `WebhookProcessor`, for when you need to control the request handling yourself.
 
 ## Using WebhookProcessor Directly
 
@@ -289,7 +289,7 @@ const processor = new WebhookProcessor({
 });
 ```
 
-The same option works with the framework adapters (`expressWebhookHandler`, `nextjsAppWebhookHandler`, `nextjsPagesWebhookHandler`, `honoWebhookHandler`, `fastifyWebhookHandler`), since they pass their config to `WebhookProcessor`.
+The same option works with the framework adapters (`fetchWebhookHandler`, `expressWebhookHandler`, `nextjsAppWebhookHandler`, `nextjsPagesWebhookHandler`, `honoWebhookHandler`, `fastifyWebhookHandler`), since they pass their config to `WebhookProcessor`.
 
 What counts as a duplicate:
 

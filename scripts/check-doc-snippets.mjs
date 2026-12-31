@@ -59,7 +59,7 @@ function sdkFactoriesAndEnums() {
     const enums = sources.flatMap((path) =>
         [...readFileSync(join(root, path), 'utf8').matchAll(/^export enum (\w+)/gm)].map((m) => m[1]),
     );
-    const frameworks = ['express', 'fastify', 'hono', 'nextjsApp', 'nextjsPages'];
+    const frameworks = ['express', 'fastify', 'fetch', 'hono', 'nextjsApp', 'nextjsPages'];
     return [...enums, ...frameworks.map((name) => `${name}WebhookHandler`)];
 }
 

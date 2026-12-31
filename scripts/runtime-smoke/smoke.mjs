@@ -7,6 +7,7 @@ import {
     WhatsApp,
     WhatsAppAuthorizationError,
     canSendFreeformMessage,
+    fetchWebhookHandler,
     generateXHub256SigAsync,
     honoWebhookHandler,
 } from '../../dist/index.mjs';
@@ -121,8 +122,8 @@ async function checkWebhook() {
 
 // The Hono adapter only touches `c.req.raw`, so a minimal context object proves
 // it on every runtime without importing hono.
-async function checkHonoAdapter() {
-    const wa = honoWebhookHandler({
+async function checkAdapter(createHandler, context) {
+    const wa = createHandler({
         accessToken: 'smoke-token',
         phoneNumberId: PHONE_NUMBER_ID + 1,
         appSecret: APP_SECRET,
@@ -133,7 +134,6 @@ async function checkHonoAdapter() {
     wa.processor.onText((_wa, processed) => {
         received.push(processed.message.text.body);
     });
-    const context = (request) => ({ req: { raw: request } });
 
     try {
         const verify = await wa.GET(
@@ -141,7 +141,7 @@ async function checkHonoAdapter() {
                 new Request('https://example.com/webhook?hub.mode=subscribe&hub.verify_token=smoke-verify&hub.challenge=c1'),
             ),
         );
-        assert(verify.status === 200 && (await verify.text()) === 'c1', `hono GET status ${verify.status}`);
+        assert(verify.status === 200 && (await verify.text()) === 'c1', `adapter GET status ${verify.status}`);
 
         const body = JSON.stringify({
             object: 'whatsapp_business_account',
@@ -172,10 +172,10 @@ async function checkHonoAdapter() {
                 ),
             );
         const ok = await post(await generateXHub256SigAsync(body, APP_SECRET));
-        assert(ok.status === 200, `hono POST status ${ok.status}`);
-        assert(received.length === 1 && received[0] === 'hono', 'hono onText handler ran once');
+        assert(ok.status === 200, `adapter POST status ${ok.status}`);
+        assert(received.length === 1 && received[0] === 'hono', 'adapter onText handler ran once');
         const bad = await post('0'.repeat(64));
-        assert(bad.status === 401 && received.length === 1, `hono bad signature status ${bad.status}`);
+        assert(bad.status === 401 && received.length === 1, `adapter bad signature status ${bad.status}`);
     } finally {
         wa.destroy();
     }
@@ -337,9 +337,10 @@ async function checkTesting() {
 export async function runSmoke() {
     const userAgent = await checkClient();
     await checkWebhook();
-    await checkHonoAdapter();
+    await checkAdapter(fetchWebhookHandler, (request) => request);
+    await checkAdapter(honoWebhookHandler, (request) => ({ req: { raw: request } }));
     await checkFlow();
     await checkTesting();
     await checkMediaAndRateLimits();
-    return `ok: client, signed webhook, hono adapter, encrypted flow, testing helpers, media upload (${userAgent})`;
+    return `ok: client, signed webhook, fetch and hono adapters, encrypted flow, testing helpers, media upload (${userAgent})`;
 }

@@ -12,7 +12,7 @@ description: How meta-cloud-api compares to Meta's archived Node.js SDK and unof
 | Maintenance | Active (tracks OpenAPI v23) | **Archived since 2023** | Varies |
 | TypeScript | Strict, full request/response types | Partial | Varies |
 | API coverage | 22 modules (Messages, Flows, Calling, Payments, and more) | Messaging-focused | Personal-account features |
-| Webhook adapters | Built-in Express.js, Next.js, Hono, Fastify (NestJS via Express) | Manual | Custom event system |
+| Webhook adapters | Built-in Express.js, Next.js, Hono, Fastify (NestJS via Express), and `fetchWebhookHandler` for any framework with a web `Request` | Manual | Custom event system |
 
 ## Other maintained SDKs
 
@@ -30,7 +30,7 @@ Other maintained TypeScript clients for the same official API:
 | Thread control, contact book | Yes | No | No |
 | Webhook deduplication | Yes | No | No |
 | Hosted inbox and phone numbers | No | With a Kapso account | No |
-| Framework and runtime adapters | 4 frameworks | Bring your own | 11 targets |
+| Framework and runtime adapters | 4, plus any that takes a `Request` | Bring your own | 11 targets |
 | Runtime dependencies | None | zod | None |
 | Minimum Node.js | 20.12 | 20.19 | 22.13 |
 
