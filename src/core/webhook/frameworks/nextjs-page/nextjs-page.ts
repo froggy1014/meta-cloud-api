@@ -217,7 +217,12 @@ function getCacheKey(config: NextJsWebhookConfig): string {
     return `nextjs-page:${config.phoneNumberId ?? 'default'}`;
 }
 
-// Next.js Pages Router webhook handler
+/**
+ * Next.js Pages Router webhook handler.
+ *
+ * @deprecated Use `fetchWebhookHandler` with `toNodeHandler`: `export default toNodeHandler(whatsapp.webhook)`.
+ * This handler keeps working in 3.x and may be removed in the next major version.
+ */
 export function nextjsPagesWebhookHandler<TRequest extends BaseApiRequest, TResponse extends BaseApiResponse>(
     config: NextJsWebhookConfig,
 ) {

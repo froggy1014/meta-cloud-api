@@ -5,6 +5,7 @@ import { rateLimiter } from '@middleware/rateLimiter.js';
 import { skipHealthCheckLogs } from '@middleware/requestLogger.js';
 import { securityMiddleware } from '@middleware/security.js';
 import routes from '@routes/index.js';
+import webhookRoutes from '@routes/webhook.js';
 import express, { type Application } from 'express';
 
 /**
@@ -20,12 +21,6 @@ export function createApp(): Application {
     app.use(securityMiddleware);
 
     // ===================================
-    // BODY PARSING
-    // ===================================
-    app.use(express.json({ limit: '10mb' }));
-    app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-
-    // ===================================
     // LOGGING
     // ===================================
     app.use(skipHealthCheckLogs);
@@ -34,6 +29,18 @@ export function createApp(): Application {
     // RATE LIMITING
     // ===================================
     app.use(rateLimiter);
+
+    // ===================================
+    // WEBHOOK
+    // ===================================
+    // Before the body parsers: Meta signs the exact bytes of the body
+    app.use('/webhook', webhookRoutes);
+
+    // ===================================
+    // BODY PARSING
+    // ===================================
+    app.use(express.json({ limit: '10mb' }));
+    app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
     // ===================================
     // ROUTES

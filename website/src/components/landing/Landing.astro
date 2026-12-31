@@ -186,9 +186,9 @@ const frameworks = [
     <section class="lp-band">
         <div class="lp-wrap lp-adapters">
             <div class="lp-head">
-                <h2>Webhooks in the framework you already use</h2>
+                <h2>Bring your own server</h2>
                 <p>
-                    The adapter answers Meta’s verification request and hands you a typed message. Set
+                    One webhook handler for every framework and runtime. It answers Meta’s verification request and hands you a typed message. Set
                     <code>verifyWebhookSignature</code> and it rejects every POST that Meta did not sign.
                 </p>
                 <p>
@@ -196,8 +196,9 @@ const frameworks = [
                     <a href="/guides/production-helpers/">retries</a> that wait as long as Meta asks.
                 </p>
                 <p>
-                    Not in the list? If it can hand over a <code>Request</code>, <a href="/guides/any-framework/">it connects in a
-                    line or two</a>.
+                    It takes a web <code>Request</code>, or Node’s <code>(req, res)</code> through <code>toNodeHandler</code>. <a
+                        href="/guides/any-framework/">Any server that speaks either one connects</a
+                    > in a few lines.
                 </p>
             </div>
             <landing-tabs>

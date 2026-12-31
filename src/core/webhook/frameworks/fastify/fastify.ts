@@ -98,6 +98,9 @@ function toWebRequest(request: FastifyWebhookRequest): Request {
  * app.get('/webhook', wa.GET);
  * app.post('/webhook', wa.POST);
  * app.post('/flow', wa.flow);
+ *
+ * @deprecated Use `fetchWebhookHandler` with `toNodeHandler` on `request.raw` and `reply.raw`.
+ * This handler keeps working in 3.x and may be removed in the next major version.
  */
 export function fastifyWebhookHandler(config: FastifyWebhookConfig): FastifyWebhookHandlers {
     const key = getCacheKey(config);

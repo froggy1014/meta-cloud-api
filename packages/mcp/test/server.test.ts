@@ -10,6 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockCloudApi, type MockCloudApi } from '../../../src/testing/index.ts';
 import { fromHash, toHash } from '../../../website/src/builder/share.ts';
 import { flowStarters, templateStarters } from '../../../website/src/builder/starters.ts';
+import { emptyButton, type TemplateDraft } from '../../../website/src/builder/template.ts';
+import { createTemplateInput } from '../src/handoff.ts';
 import { handle } from '../src/hosted.ts';
 import { shortLink, unpack } from '../src/pack.ts';
 import { createServer } from '../src/server.ts';
@@ -468,6 +470,98 @@ describe('the hosted server', () => {
         expect(await call('get_code', { link: broken })).toContain('still has problems');
         expect(mock.requests).toHaveLength(0);
         await client.close();
+    });
+
+    it("hands a template over to Meta's own server without calling anyone", async () => {
+        const outbound = vi.fn(() => Promise.reject(new Error('The hosted server must not call out')));
+        vi.stubGlobal('fetch', outbound);
+        const client = new Client({ name: 'test', version: '1' });
+        const fetch = (url: string | URL, init?: RequestInit) => handle(new Request(url, init));
+        await client.connect(new StreamableHTTPClientTransport(new URL(ADDRESS), { fetch }));
+        const instructions = client.getInstructions() ?? '';
+        for (const rule of ['whatsapp_biz_', 'access token', 'confirm: true', 'APPROVED'])
+            expect(instructions).toContain(rule);
+
+        const { tools } = await client.listTools();
+        const inputs = tools.flatMap(({ inputSchema }) => Object.keys(inputSchema.properties ?? {}));
+        expect(inputs.filter((name) => /token|secret|account|password/i.test(name))).toEqual([]);
+
+        const design = await client.callTool({
+            name: 'design_template',
+            arguments: {
+                ...good,
+                buttons: [
+                    { type: 'URL', text: 'Move it', value: 'https://example.com/v/{{1}}', sample: 'a-1' },
+                    { type: 'QUICK_REPLY', text: 'OK' },
+                ],
+            },
+        });
+        const link = (design.content as { text: string }[])[0].text.match(/https:\S+\/d\/\S+/)?.[0];
+        const { content } = await client.callTool({ name: 'get_code', arguments: { link, all: true } });
+        const said = (content as { text: string }[])[0].text;
+        const input = JSON.parse(said.match(/create_template\.json:.*\n```json\n([\s\S]*?)\n```/)?.[1] ?? '');
+        expect(input).toEqual({
+            template_name: 'visit_reminder',
+            language: 'ko',
+            category: 'UTILITY',
+            parameter_format: 'NAMED',
+            body_text: good.body,
+            body_named_example: { name: '민지', time: '14:00' },
+            buttons: [
+                { type: 'URL', text: 'Move it', url: 'https://example.com/v/{{1}}', url_example: 'a-1' },
+                { type: 'QUICK_REPLY', text: 'OK' },
+            ],
+        });
+
+        const flow = await client.callTool({
+            name: 'design_template',
+            arguments: { ...good, buttons: [{ type: 'FLOW', text: 'Book', value: '42' }] },
+        });
+        const flowLink = (flow.content as { text: string }[])[0].text.match(/https:\S+\/d\/\S+/)?.[0];
+        const flowCode = await client.callTool({ name: 'get_code', arguments: { link: flowLink, all: true } });
+        expect((flowCode.content as { text: string }[])[0].text).toContain(
+            'flow_action "navigate" with navigate_screen',
+        );
+
+        expect(outbound).not.toHaveBeenCalled();
+        await client.close();
+    });
+
+    it("fills Meta's tool for numbered variables, media and other buttons", () => {
+        const [{ draft: starter }] = templateStarters;
+        const draft: TemplateDraft = {
+            ...starter,
+            category: 'MARKETING',
+            header: { type: 'text', text: 'Hi {{1}}!' },
+            body: 'Order {{2}} for {{1}} is here.',
+            footer: 'Bye',
+            samples: { 1: 'Mina', 2: 'A-7' },
+            buttons: [
+                { ...emptyButton('PHONE_NUMBER'), text: 'Call', value: '+15550100' },
+                { ...emptyButton('COPY_CODE'), value: 'SAVE10' },
+                { ...emptyButton('FLOW'), text: 'Book', value: '42' },
+            ],
+        };
+        expect(createTemplateInput(draft)).toMatchObject({
+            header_text: 'Hi {{1}}!',
+            header_example: 'Mina',
+            body_example: ['Mina', 'A-7'],
+            footer_text: 'Bye',
+            buttons: [
+                { type: 'PHONE_NUMBER', text: 'Call', phone_number: '+15550100' },
+                { type: 'COPY_CODE', example: 'SAVE10' },
+                { type: 'FLOW', text: 'Book', flow_id: '42' },
+            ],
+        });
+        const image = createTemplateInput({ ...draft, header: { type: 'image', text: '' } });
+        expect(image).toMatchObject({ header_format: 'IMAGE' });
+        expect(image).not.toHaveProperty('header_text');
+        expect(createTemplateInput({ ...draft, category: 'AUTHENTICATION' })).toBeNull();
+        const named = { ...draft, header: { type: 'text', text: 'Hi {{name}}!' }, body: 'Hello.' } as const;
+        expect(createTemplateInput({ ...named, samples: { name: 'Mina' } })).toMatchObject({
+            parameter_format: 'NAMED',
+            header_named_example: { name: 'Mina' },
+        });
     });
 
     it('hands a draft over to the server on the computer', async () => {

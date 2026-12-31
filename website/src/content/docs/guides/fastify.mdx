@@ -1,13 +1,13 @@
 ---
 title: WhatsApp Webhooks with Fastify
-description: Receive WhatsApp webhooks and Flows with Fastify, including raw-body signature verification
+description: Receive WhatsApp webhooks and Flows with Fastify, including signature verification over the raw body
 sidebar:
     label: Fastify Integration Guide
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-`fastifyWebhookHandler` connects meta-cloud-api to [Fastify](https://fastify.dev/). Its handlers have the usual `(request, reply)` signature. `fastify` is not a dependency of meta-cloud-api; the request and reply are typed structurally.
+`toNodeHandler` connects the webhook handler to [Fastify](https://fastify.dev/) through `request.raw` and `reply.raw`, Node's own request and response. No plugin is needed.
 
 ## Install
 
@@ -15,42 +15,14 @@ import { Aside } from '@astrojs/starlight/components';
 pnpm add meta-cloud-api fastify
 ```
 
-## Keep the raw body
-
-<Aside type="caution" title="Signature verification needs the raw body">
-Meta signs the exact bytes it sends. Fastify parses JSON and discards those bytes, and `JSON.stringify(request.body)` does not reproduce them in general (whitespace, key order, escaped characters). Without a raw body the adapter falls back to `JSON.stringify(request.body)`, and `verifyWebhookSignature: true` will reject genuine webhooks with `401`. Always set `request.rawBody` when verifying signatures.
-</Aside>
-
-Store the body string in a JSON content-type parser:
-
-```typescript
-import Fastify from 'fastify';
-
-const app = Fastify();
-
-app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
-    (request as typeof request & { rawBody?: string }).rawBody = body as string;
-    try {
-        done(null, JSON.parse(body as string));
-    } catch (error) {
-        done(error as Error, undefined);
-    }
-});
-```
-
-Or register the [`fastify-raw-body`](https://github.com/Eomm/fastify-raw-body) plugin, which sets the same `request.rawBody` property (a string or a `Buffer`; both work):
-
-```typescript
-await app.register(import('fastify-raw-body'), { field: 'rawBody', global: true, encoding: 'utf8' });
-```
-
 ## Webhook and Flow routes
 
 ```typescript
-import { fastifyWebhookHandler } from 'meta-cloud-api';
+import Fastify from 'fastify';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
 // Cached per phoneNumberId, so calling it again returns the same instance.
-const wa = fastifyWebhookHandler({
+const whatsapp = fetchWebhookHandler({
     accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
     webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
@@ -59,21 +31,63 @@ const wa = fastifyWebhookHandler({
     privatePem: process.env.FLOW_API_PRIVATE_PEM, // only needed for Flows
 });
 
-wa.processor.onText(async (whatsapp, { message }) => {
-    await whatsapp.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
+whatsapp.processor.onText(async (wa, { message }) => {
+    await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
 });
 
-app.get('/webhook', wa.GET); // Meta's verification request
-app.post('/webhook', wa.POST); // Messages, statuses and other webhook fields
-app.post('/flow', wa.flow); // WhatsApp Flows data endpoint
+const webhook = toNodeHandler(whatsapp.webhook);
+const flow = toNodeHandler(whatsapp.flow);
+
+const app = Fastify();
+
+app.register(async (scope) => {
+    // Leave the body unread, for these routes only
+    scope.removeAllContentTypeParsers();
+    scope.addContentTypeParser('*', (_request, _payload, done) => done(null));
+
+    // Meta's verification request (GET) and events (POST)
+    scope.all('/webhook', (request, reply) => {
+        reply.hijack();
+        return webhook(request.raw, reply.raw);
+    });
+
+    // WhatsApp Flows data endpoint
+    scope.post('/flow', (request, reply) => {
+        reply.hijack();
+        return flow(request.raw, reply.raw);
+    });
+});
 
 await app.listen({ port: 3000 });
 ```
 
-`app.route({ method: ['GET', 'POST'], url: '/webhook', handler: wa.webhook })` serves both methods on one route. The handler object also exposes `processor` (the underlying `WebhookProcessor`) and `destroy()`, which removes all handlers and evicts the cached instance.
+<Aside title="Why the body stays unread">
+Meta signs the exact bytes it sends. Fastify parses JSON and discards those bytes, so the two parser lines turn that off inside this `register` block. Your other routes keep Fastify's JSON parser.
+</Aside>
 
-Flow requests are signed too, so the `flow` route reads `request.rawBody` the same way.
+`reply.hijack()` tells Fastify that the handler sends the response itself. `onSend` hooks do not run for these routes, and headers set with `reply.header()` are not sent.
+
+## With a raw body plugin
+
+If your app already keeps `request.rawBody`, for example with [`fastify-raw-body`](https://github.com/Eomm/fastify-raw-body), build the `Request` from it instead. Fastify then sends the response, hooks included:
+
+```typescript
+app.post('/webhook', async (request) => {
+    const { rawBody } = request as typeof request & { rawBody: string };
+    return whatsapp.webhook(
+        new Request(`http://localhost${request.url}`, {
+            method: 'POST',
+            headers: { 'x-hub-signature-256': String(request.headers['x-hub-signature-256']) },
+            body: rawBody,
+        }),
+    );
+});
+```
+
+Answer Meta's verification request with a `GET` route that returns `` whatsapp.webhook(new Request(`http://localhost${request.url}`)) ``.
 
 ## NestJS
 
-On `@nestjs/platform-fastify`, create the app with `rawBody: true` and call the handlers from a controller with `@Req()` and `@Res()`. See the [NestJS guide](/guides/nestjs/).
+On `@nestjs/platform-fastify`, mount the same handler in `main.ts`. See the [NestJS guide](/guides/nestjs/).
+
+Using `fastifyWebhookHandler`? It still works. See [how to move over](/guides/any-framework/#coming-from-the-per-framework-handlers).
