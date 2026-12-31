@@ -23,6 +23,8 @@
         "@codemirror/view": "^6.40.0",
         "@fontsource-variable/mona-sans": "^6.0.2",
         "@modelcontextprotocol/sdk": "^1.32.3",
+        "@supabase/ssr": "^0.12.7",
+        "@supabase/supabase-js": "^2.121.0",
         "@vercel/analytics": "^2.0.1",
         "@vercel/speed-insights": "^2.0.0",
         "astro": "^5.0.5",

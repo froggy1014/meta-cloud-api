@@ -43,5 +43,8 @@
     "license": "MIT",
     "publishConfig": {
         "access": "public"
+    },
+    "devDependencies": {
+        "@supabase/supabase-js": "^2.121.0"
     }
 }
