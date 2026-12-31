@@ -9,14 +9,27 @@ export interface FetchWebhookConfig extends WhatsAppConfig {
 /** The object returned by {@link fetchWebhookHandler}. */
 export type FetchWebhookHandlers = ReturnType<typeof createFetchHandlers> & { destroy: () => void };
 
-// Singleton cache keyed by phoneNumberId
-const handlerCache = new Map<string, FetchWebhookHandlers>();
+// One instance per phoneNumberId, rebuilt when the config changes
+const handlerCache = new Map<string, { settings: string; handlers: FetchWebhookHandlers }>();
+
+/**
+ * The settings that decide whether a cached instance still fits. Functions
+ * and objects (hooks, stores) are left out: a config built inside a request
+ * handler has new ones every time.
+ */
+function settingsOf(config: FetchWebhookConfig): string {
+    return JSON.stringify(
+        Object.entries(config)
+            .filter(([, value]) => value !== undefined && typeof value !== 'function' && typeof value !== 'object')
+            .sort(([a], [b]) => (a < b ? -1 : 1)),
+    );
+}
 
 function toResponse(result: WebhookResponse): Response {
     return new Response(result.body, { status: result.status, headers: result.headers });
 }
 
-function jsonError(status: number, error: string, headers?: Record<string, string>): Response {
+export function jsonError(status: number, error: string, headers?: Record<string, string>): Response {
     return new Response(JSON.stringify({ error }), {
         status,
         headers: { 'Content-Type': 'application/json', ...headers },
@@ -29,8 +42,9 @@ function jsonError(status: number, error: string, headers?: Record<string, strin
  * on. Pass the request on unread, so the signature is checked against the exact
  * bytes Meta sent.
  *
- * The instance is cached per `phoneNumberId`: calling it again returns the same
- * one, with the handlers already registered on it.
+ * The instance is cached per `phoneNumberId`: calling it again with the same
+ * settings returns the same one, with the handlers already registered on it.
+ * A changed token, secret or other setting gives a new instance without handlers.
  *
  * @example
  * const whatsapp = fetchWebhookHandler(config);
@@ -39,11 +53,12 @@ function jsonError(status: number, error: string, headers?: Record<string, strin
  */
 export function fetchWebhookHandler(config: FetchWebhookConfig): FetchWebhookHandlers {
     const key = `fetch:${config.phoneNumberId ?? 'default'}`;
+    const settings = settingsOf(config);
     const cached = handlerCache.get(key);
-    if (cached) return cached;
+    if (cached?.settings === settings) return cached.handlers;
 
     const base = createFetchHandlers(config);
-    const handlers = {
+    const handlers: FetchWebhookHandlers = {
         ...base,
 
         /**
@@ -52,10 +67,10 @@ export function fetchWebhookHandler(config: FetchWebhookConfig): FetchWebhookHan
          */
         destroy: () => {
             base.processor.removeAllHandlers();
-            handlerCache.delete(key);
+            if (handlerCache.get(key)?.handlers === handlers) handlerCache.delete(key);
         },
     };
-    handlerCache.set(key, handlers);
+    handlerCache.set(key, { settings, handlers });
     return handlers;
 }
 

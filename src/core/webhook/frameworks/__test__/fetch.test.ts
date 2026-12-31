@@ -96,4 +96,22 @@ describe('fetchWebhookHandler', () => {
         expect(received).toEqual([]);
         expect(setup().whatsapp).not.toBe(whatsapp);
     });
+
+    it('builds a new instance when a setting changes, not when only a callback does', async () => {
+        const { whatsapp } = setup({ verifyWebhookSignature: false, onRequest: () => {} });
+        expect(setup({ verifyWebhookSignature: false, onRequest: () => {} }).whatsapp).toBe(whatsapp);
+
+        const strict = setup({ verifyWebhookSignature: true, webhookVerificationToken: 'rotated' }).whatsapp;
+        expect(strict).not.toBe(whatsapp);
+        expect((await strict.webhook(get('rotated'))).status).toBe(200);
+        expect((await strict.webhook(post(compactBody))).status).toBe(401);
+    });
+
+    it('does not evict a newer instance when an old one is destroyed again', () => {
+        const old = setup().whatsapp;
+        old.destroy();
+        const current = setup().whatsapp;
+        old.destroy();
+        expect(setup().whatsapp).toBe(current);
+    });
 });

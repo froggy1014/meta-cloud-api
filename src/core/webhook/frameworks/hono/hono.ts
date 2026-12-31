@@ -1,6 +1,6 @@
 // Docs: https://hono.dev/docs/api/context
 import type { WhatsAppConfig } from '../../../../types/config';
-import { createFetchHandlers } from '../fetch/fetch';
+import { createFetchHandlers, jsonError } from '../fetch/fetch';
 
 /**
  * The part of Hono's `Context` this adapter uses, typed locally so `hono` is
@@ -20,7 +20,7 @@ export interface HonoWebhookConfig extends WhatsAppConfig {
 }
 
 /** The object returned by {@link honoWebhookHandler}. */
-export type HonoWebhookHandlers = ReturnType<typeof createHandlers>;
+export type HonoWebhookHandlers = ReturnType<typeof createHandlers> & { destroy: () => void };
 
 // Singleton cache keyed by phoneNumberId
 const handlerCache = new Map<string, HonoWebhookHandlers>();
@@ -39,6 +39,20 @@ async function getRequest(c: HonoWebhookContext): Promise<Request> {
     return new Request(raw.url, { method: raw.method, headers: raw.headers, body: await c.req.text() });
 }
 
+/** Adapt a web handler. Answers 500 when the body was read elsewhere and cannot be recovered. */
+function withRequest(handler: (request: Request) => Promise<Response>) {
+    return async (c: HonoWebhookContext): Promise<Response> => {
+        let request: Request;
+        try {
+            request = await getRequest(c);
+        } catch (error) {
+            console.error('Webhook body could not be read:', error);
+            return jsonError(500, 'Internal Server Error');
+        }
+        return handler(request);
+    };
+}
+
 /**
  * Hono webhook handler. Works on every runtime Hono runs on (Node.js, Bun,
  * Deno, Cloudflare Workers, Vercel Edge).
@@ -55,34 +69,37 @@ export function honoWebhookHandler(config: HonoWebhookConfig): HonoWebhookHandle
     const cached = handlerCache.get(key);
     if (cached) return cached;
 
-    const handlers = createHandlers(config, key);
-    handlerCache.set(key, handlers);
-    return handlers;
-}
-
-function createHandlers(config: HonoWebhookConfig, key: string) {
-    const web = createFetchHandlers(config);
-
-    return {
-        GET: (c: HonoWebhookContext): Promise<Response> => web.GET(c.req.raw),
-        POST: async (c: HonoWebhookContext): Promise<Response> => web.POST(await getRequest(c)),
-
-        // Auto-routing webhook handler (`app.all('/webhook', wa.webhook)`)
-        webhook: async (c: HonoWebhookContext): Promise<Response> => web.webhook(await getRequest(c)),
-
-        // Flow handler
-        flow: async (c: HonoWebhookContext): Promise<Response> => web.flow(await getRequest(c)),
-
-        // Expose processor for handler registration
-        processor: web.processor,
+    const base = createHandlers(config);
+    const handlers: HonoWebhookHandlers = {
+        ...base,
 
         /**
          * Destroy this handler instance: removes all registered handlers
          * and clears it from the singleton cache so the next call creates a fresh instance.
          */
         destroy: () => {
-            web.processor.removeAllHandlers();
-            handlerCache.delete(key);
+            base.processor.removeAllHandlers();
+            if (handlerCache.get(key) === handlers) handlerCache.delete(key);
         },
+    };
+    handlerCache.set(key, handlers);
+    return handlers;
+}
+
+function createHandlers(config: HonoWebhookConfig) {
+    const web = createFetchHandlers(config);
+
+    return {
+        GET: (c: HonoWebhookContext): Promise<Response> => web.GET(c.req.raw),
+        POST: withRequest(web.POST),
+
+        // Auto-routing webhook handler (`app.all('/webhook', wa.webhook)`)
+        webhook: withRequest(web.webhook),
+
+        // Flow handler
+        flow: withRequest(web.flow),
+
+        // Expose processor for handler registration
+        processor: web.processor,
     };
 }

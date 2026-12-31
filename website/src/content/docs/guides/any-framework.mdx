@@ -38,7 +38,7 @@ whatsapp.processor.onText(async (wa, { message }) => {
 | `processor` | The [`WebhookProcessor`](/webhooks/custom/) your handlers are registered on |
 | `destroy()` | Removes all handlers and evicts the cached instance |
 
-The handlers do not use `this`, so you can pass them around on their own. The instance is cached per `phoneNumberId`: calling `fetchWebhookHandler` again returns the same one.
+The handlers do not use `this`, so you can pass them around on their own. The instance is cached per `phoneNumberId`: calling `fetchWebhookHandler` again with the same settings returns the same one. Change a token or a secret and you get a new instance, so register your handlers on that one too.
 
 <Aside type="caution" title="Pass the request on unread">
 Meta signs the exact bytes of the body. If a body parser reads the request first, the handler has nothing left to check. Turn the parser off for this route, as the Elysia example does.
