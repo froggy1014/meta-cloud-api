@@ -530,13 +530,11 @@ type MediaCarouselCard = {
 Header for interactive messages.
 
 ```typescript
-type HeaderObject = {
-    type: 'document' | 'image' | 'text' | 'video';
-    document?: DocumentMediaObject;
-    image?: ImageMediaObject;
-    text?: string;
-    video?: VideoMediaObject;
-};
+type InteractiveHeader =
+    | { type: 'text'; text: string }
+    | { type: 'image'; image: { id: string } | { link: string } }
+    | { type: 'video'; video: { id: string } | { link: string } }
+    | { type: 'document'; document: ({ id: string } | { link: string }) & { filename?: string } };
 ```
 
 **Usage:**
@@ -568,37 +566,35 @@ type HeaderObject = {
 
 ## Template Messages
 
-### MessageTemplateObject
+### TemplateMessageInput
 
-Template message structure with components.
+What `messages.template` and `marketingMessages.sendTemplateMessage` accept. Types and codes are plain strings in either case, or the matching enum members.
 
 ```typescript
-type MessageTemplateObject<T extends ComponentTypesEnum> = {
+type TemplateMessageInput = {
     name: string;
-    language: {
-        policy: 'deterministic';
-        code: LanguagesEnum;
-    };
-    components?: Array<ComponentObject<T> | ButtonComponentObject>;
+    language: string | { code: string; policy?: 'deterministic' };
+    components?: Array<TemplateComponentInput | TemplateButtonInput>;
 };
 ```
 
-### ComponentObject
+`MessageTemplateObject` is the same structure with enum members and the full `language` object. It is accepted too.
 
-Template component with parameters.
+### TemplateComponentInput and TemplateButtonInput
+
+Template components with their parameters.
 
 ```typescript
-type ComponentObject<T extends ComponentTypesEnum> = {
-    type: T;
-    parameters: Array<
-        | TextParametersObject
-        | CurrencyParametersObject
-        | DateTimeParametersObject
-        | ImageParametersObject
-        | VideoParametersObject
-        | DocumentParametersObject
-        | CouponCodeParametersObject
-    >;
+type TemplateComponentInput = {
+    type: 'header' | 'body' | 'footer'; // and the other component types
+    parameters: Parameter[];
+};
+
+type TemplateButtonInput = {
+    type: 'button';
+    sub_type: 'url' | 'quick_reply' | 'copy_code' | 'flow'; // and the other button types
+    index: number; // Meta counts from 0
+    parameters?: Parameter[];
 };
 ```
 
@@ -607,23 +603,24 @@ type ComponentObject<T extends ComponentTypesEnum> = {
 ```typescript
 // Text parameter
 type TextParametersObject = {
-    type: ParametersTypesEnum.Text;
+    type: 'text';
     text: string;
+    parameter_name?: string; // for templates with named variables
 };
 
 // Currency parameter
 type CurrencyParametersObject = {
-    type: ParametersTypesEnum.Currency;
+    type: 'currency';
     currency: {
         fallback_value: string;
-        code: CurrencyCodesEnum;
+        code: string; // 'USD'
         amount_1000: number;
     };
 };
 
 // DateTime parameter
 type DateTimeParametersObject = {
-    type: ParametersTypesEnum.DateTime;
+    type: 'date_time';
     date_time: {
         fallback_value: string;
     };
@@ -631,66 +628,54 @@ type DateTimeParametersObject = {
 
 // Coupon code parameter
 type CouponCodeParametersObject = {
-    type: ParametersTypesEnum.CouponCode;
+    type: 'coupon_code';
     coupon_code: string;
 };
 
-// Image parameter
+// Image parameter. Video and document work the same way.
 type ImageParametersObject = {
-    type: ParametersTypesEnum.Image;
-    id?: string;
-    link?: string;
+    type: 'image';
+    image: { id: string } | { link: string };
 };
 ```
 
 **Complete Template Example:**
 
 ```typescript
-import {
-    ComponentTypesEnum,
-    ParametersTypesEnum,
-    LanguagesEnum,
-    CurrencyCodesEnum
-} from 'meta-cloud-api/enums';
-
 await client.messages.template({
     to: '15551234567',
     body: {
         name: 'order_confirmation',
-        language: {
-            code: LanguagesEnum.English_US,
-            policy: 'deterministic'
-        },
+        language: 'en_US',
         components: [
             {
-                type: ComponentTypesEnum.Header,
+                type: 'header',
                 parameters: [
                     {
-                        type: ParametersTypesEnum.Image,
-                        link: 'https://example.com/product.jpg'
+                        type: 'image',
+                        image: { link: 'https://example.com/product.jpg' }
                     }
                 ]
             },
             {
-                type: ComponentTypesEnum.Body,
+                type: 'body',
                 parameters: [
-                    { type: ParametersTypesEnum.Text, text: 'John' },
-                    { type: ParametersTypesEnum.Text, text: 'Order #12345' },
+                    { type: 'text', text: 'John' },
+                    { type: 'text', text: 'Order #12345' },
                     {
-                        type: ParametersTypesEnum.Currency,
+                        type: 'currency',
                         currency: {
                             fallback_value: '$99.99',
-                            code: CurrencyCodesEnum.USD,
+                            code: 'USD',
                             amount_1000: 99990
                         }
                     },
                     {
-                        type: ParametersTypesEnum.DateTime,
+                        type: 'date_time',
                         date_time: {
                             fallback_value: 'Dec 25, 2024'
                         }
-                        // Cast: the SDK type does not accept DateTime here yet.
-                    } as any
+                    }
                 ]
             }
         ]

@@ -124,8 +124,7 @@ async function sendCampaign(campaign: Campaign): Promise<CampaignResult> {
                         {
                             type: ComponentTypesEnum.Header,
                             parameters: [
-                                // Cast: the SDK type does not model the nested media object yet.
-                                { type: ParametersTypesEnum.Image, image: { link: campaign.imageUrl } } as any,
+                                { type: ParametersTypesEnum.Image, image: { link: campaign.imageUrl } },
                             ],
                         },
                         {

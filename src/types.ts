@@ -113,11 +113,18 @@ export type { MediaClass, MediaResponse, MediasResponse, UploadMediaResponse } f
 // Messages types
 export type {
     AudioMediaObject,
+    ButtonsMessageParams,
     ContactObject,
+    CtaUrlMessageParams,
     DocumentMediaObject,
+    FlowActionParametersObject,
+    FlowMessageParams,
     GeneralMessageBody,
     ImageMediaObject,
+    InteractiveHeader,
     InteractiveObject,
+    ListMessageParams,
+    ListRow,
     LocationObject,
     MessageRecipientType,
     MessageRequestBody,
@@ -138,6 +145,9 @@ export type {
     StatusParams,
     StatusResponse,
     StickerMediaObject,
+    TemplateButtonInput,
+    TemplateComponentInput,
+    TemplateMessageInput,
     TextMessageParams,
     TextObject,
     VideoMediaObject,
@@ -208,8 +218,13 @@ export type {
 export type { RegistrationClass, RegistrationRequest } from './api/registration/types';
 // Template types
 export type {
+    AuthenticationSupportedApp,
+    AuthenticationTemplateBody,
+    AuthenticationTemplateButton,
+    AuthenticationTemplateFooter,
     // Factory types
     AuthenticationTemplateOptions,
+    AuthenticationTemplateRequest,
     BodyOptions,
     ButtonOptions,
     CarouselCard,
@@ -249,6 +264,7 @@ export type {
     TemplateButtons,
     TemplateCarousel,
     TemplateClass,
+    TemplateCreateInput,
     TemplateDeleteParams,
     TemplateFooter,
     TemplateFormat,
@@ -262,6 +278,7 @@ export type {
     TemplateResponse,
     TextParameter,
     URLButton,
+    VoiceCallButton,
 } from './api/template/types';
 // Two Step Verification types
 export type { TwoStepVerificationClass, TwoStepVerificationRequest } from './api/twoStepVerification/types';

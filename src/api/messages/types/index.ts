@@ -18,7 +18,13 @@ export type {
 } from './common';
 export type { ContactObject } from './contact';
 export type {
+    ButtonsMessageParams,
+    CtaUrlMessageParams,
+    FlowMessageParams,
+    InteractiveHeader,
     InteractiveObject,
+    ListMessageParams,
+    ListRow,
     OtpButtonObject,
     OtpCopyCodeParams,
     OtpOneTapParams,

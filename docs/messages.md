@@ -71,7 +71,6 @@ See Meta's [status messages webhook reference](https://developers.facebook.com/d
 ## Example
 ```ts
 import WhatsApp from 'meta-cloud-api';
-import { ComponentTypesEnum, LanguagesEnum, ParametersTypesEnum } from 'meta-cloud-api';
 
 const client = new WhatsApp({
   accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
@@ -88,13 +87,13 @@ await client.messages.template({
   to: '15551234567',
   body: {
     name: 'order_update',
-    language: { policy: 'deterministic', code: LanguagesEnum.English_US },
+    language: 'en_US',
     components: [
       {
-        type: ComponentTypesEnum.Body,
+        type: 'body',
         parameters: [
-          { type: ParametersTypesEnum.Text, text: 'Jane' },
-          { type: ParametersTypesEnum.Text, text: 'A123' },
+          { type: 'text', text: 'Jane' },
+          { type: 'text', text: 'A123' },
         ],
       },
     ],
@@ -105,4 +104,4 @@ await client.messages.template({
 ## Example Details
 - Initialize the client with `accessToken`, `phoneNumberId`, and `businessAcctId` before sending messages.
 - `messages.text` requires `to` (E.164) and `body` for the text content.
-- `messages.template` uses `template.name`, `template.language.code`, and `components` in template order.
+- `messages.template` uses `template.name`, `template.language`, and `components` in template order.

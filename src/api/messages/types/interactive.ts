@@ -1,7 +1,7 @@
 // Docs: https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/
 
 import { type InteractiveTypesEnum, MessageTypesEnum } from '../../../types/enums';
-import type { MessageRequestBody } from './common';
+import type { MessageRequestBody, MessageRequestParams } from './common';
 
 // Import media types to avoid circular dependencies
 type DocumentMediaObject = {
@@ -32,7 +32,7 @@ type SimpleTextObject = {
     text: string;
 };
 
-type RowObject = {
+export type ListRow = {
     id: string;
     title: string;
     description?: string;
@@ -46,7 +46,7 @@ type MultiProductSectionObject = {
 
 type ListSectionObject = {
     product_items?: never;
-    rows: RowObject[];
+    rows: ListRow[];
     title?: string;
 };
 
@@ -411,3 +411,73 @@ export type InteractiveObject =
 export type InteractiveMessageRequestBody = MessageRequestBody<MessageTypesEnum.Interactive> & {
     [MessageTypesEnum.Interactive]: InteractiveObject;
 };
+
+type HeaderMedia = { id: string; link?: never } | { link: string; id?: never };
+
+/** Header of `buttons`, `ctaUrl` and `flow`. */
+export type InteractiveHeader =
+    | { type: 'text'; text: string }
+    | { type: 'image'; image: HeaderMedia }
+    | { type: 'video'; video: HeaderMedia }
+    | { type: 'document'; document: HeaderMedia & { filename?: string } };
+
+/** Fields shared by the short interactive helpers: `buttons`, `list`, `ctaUrl` and `flow`. */
+type InteractiveShorthand = Omit<MessageRequestParams<never>, 'body'> & {
+    /** Message text. */
+    text: string;
+    /** A line of text, or a media header such as `{ type: 'image', image: { link } }`. */
+    header?: string | InteractiveHeader;
+    footer?: string;
+};
+
+export type ButtonsMessageParams = InteractiveShorthand & {
+    /** Up to 3. The tapped `id` arrives in the webhook as `interactive.button_reply.id`. */
+    buttons: ButtonObject[];
+};
+
+export type ListMessageParams = InteractiveShorthand & {
+    /** Label of the button that opens the list. */
+    button: string;
+    /** WhatsApp shows text headers only on lists. */
+    header?: string;
+} & (
+        | { /** Up to 10 rows, without section titles. */ rows: ListRow[]; sections?: never }
+        | {
+              /** Up to 10 rows in total. Several sections each need a title. */ sections: {
+                  title?: string;
+                  rows: ListRow[];
+              }[];
+              rows?: never;
+          }
+    );
+
+export type CtaUrlMessageParams = InteractiveShorthand & {
+    /** Button label. */
+    button: string;
+    url: string;
+};
+
+export type FlowMessageParams = InteractiveShorthand & {
+    /** Button label. */
+    button: string;
+    /** Returned with the customer's answers. */
+    token?: string;
+    /** `'draft'` sends an unpublished Flow, for testing. */
+    mode?: 'draft' | 'published';
+} & (
+        | {
+              /** Opens a screen with the data given here. This is the default. */
+              action?: 'navigate';
+              /** Screen to open. Defaults to the entry screen. */
+              screen?: string;
+              /** Data for that screen. */
+              data?: Record<string, unknown>;
+          }
+        | {
+              /** Asks your endpoint for the first screen and its data. */
+              action: 'data_exchange';
+              screen?: never;
+              data?: never;
+          }
+    ) &
+    ({ flowId: string; flowName?: never } | { flowName: string; flowId?: never });

@@ -155,82 +155,75 @@ await client.messages.document({
 
 ### Interactive Button Messages
 
-Send messages with up to 3 reply buttons.
+Send up to 3 reply buttons. The tapped `id` arrives in your webhook as `interactive.button_reply.id`.
+
+```typescript
+await client.messages.buttons({
+    to: '15551234567',
+    text: 'Choose an action:',
+    buttons: [
+        { id: 'confirm_action', title: 'Confirm' },
+        { id: 'cancel_action', title: 'Cancel' },
+    ],
+});
+```
+
+### Interactive List Messages
+
+Send a list of up to 10 options. Pass `rows` for a plain list, or `sections` to group them under titles.
+
+```typescript
+await client.messages.list({
+    to: '15551234567',
+    text: 'Choose a product category:',
+    button: 'View categories',
+    sections: [
+        {
+            title: 'Electronics',
+            rows: [
+                { id: 'phones', title: 'Phones', description: 'Smartphones and accessories' },
+                { id: 'laptops', title: 'Laptops' },
+            ],
+        },
+        {
+            title: 'Clothing',
+            rows: [{ id: 'shirts', title: 'Shirts' }],
+        },
+    ],
+});
+```
+
+### Link and Flow Buttons
+
+```typescript
+await client.messages.ctaUrl({
+    to: '15551234567',
+    text: 'Your parcel is on its way.',
+    button: 'Track parcel',
+    url: 'https://example.com/track/4821',
+});
+
+await client.messages.flow({
+    to: '15551234567',
+    text: 'Pick a time that suits you.',
+    button: 'Book a visit',
+    flowId: '1234567890',
+    screen: 'DETAILS',
+});
+```
+
+All four take an optional `header` (text, or an image, video or document) and `footer`. Lists take a text header only.
+
+These short forms need version 3.17 or later. In older versions, and for message types without a short form, use `interactive`, which takes Meta's payload as it is:
 
 ```typescript
 await client.messages.interactive({
     to: '15551234567',
     body: {
         type: 'button',
-        body: {
-            text: 'Choose an action:',
-        },
+        body: { text: 'Choose an action:' },
         action: {
-            buttons: [
-                {
-                    type: 'reply',
-                    reply: {
-                        id: 'confirm_action',
-                        title: 'Confirm',
-                    },
-                },
-                {
-                    type: 'reply',
-                    reply: {
-                        id: 'cancel_action',
-                        title: 'Cancel',
-                    },
-                },
-            ],
-        },
-    },
-});
-```
-
-### Interactive List Messages
-
-Send messages with a list of selectable options (up to 10 items per section).
-
-```typescript
-await client.messages.interactive({
-    to: '15551234567',
-    body: {
-        type: 'list',
-        body: {
-            text: 'Choose a product category:',
-        },
-        action: {
-            button: 'View Categories',
-            sections: [
-                {
-                    title: 'Electronics',
-                    rows: [
-                        {
-                            id: 'phones',
-                            title: 'Phones',
-                            description: 'Smartphones and accessories',
-                        },
-                        {
-                            id: 'laptops',
-                            title: 'Laptops',
-                            description: 'Laptops and computers',
-                        },
-                    ],
-                },
-                {
-                    title: 'Clothing',
-                    rows: [
-                        {
-                            id: 'mens',
-                            title: "Men's Clothing",
-                        },
-                        {
-                            id: 'womens',
-                            title: "Women's Clothing",
-                        },
-                    ],
-                },
-            ],
+            buttons: [{ type: 'reply', reply: { id: 'confirm_action', title: 'Confirm' } }],
         },
     },
 });
@@ -238,26 +231,31 @@ await client.messages.interactive({
 
 ### Template Messages
 
-Send pre-approved template messages with parameters.
+Send an approved template with its variables. Button positions count from 0.
 
 ```typescript
-import { ComponentTypesEnum, LanguagesEnum, ParametersTypesEnum } from 'meta-cloud-api/enums';
-
 await client.messages.template({
     to: '15551234567',
     body: {
         name: 'order_update',
-        language: {
-            policy: 'deterministic',
-            code: LanguagesEnum.English_US,
-        },
+        language: 'en_US',
         components: [
             {
-                type: ComponentTypesEnum.Body,
+                type: 'header',
+                parameters: [{ type: 'image', image: { link: 'https://example.com/order.jpg' } }],
+            },
+            {
+                type: 'body',
                 parameters: [
-                    { type: ParametersTypesEnum.Text, text: 'Jane' },
-                    { type: ParametersTypesEnum.Text, text: 'A123' },
+                    { type: 'text', text: 'Jane' },
+                    { type: 'text', text: 'A123' },
                 ],
+            },
+            {
+                type: 'button',
+                sub_type: 'url',
+                index: 0,
+                parameters: [{ type: 'text', text: 'A123' }],
             },
         ],
     },

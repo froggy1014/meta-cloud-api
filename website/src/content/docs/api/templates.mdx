@@ -206,6 +206,8 @@ await client.templates.createTemplate({
 
 ### Authentication Template
 
+Meta writes the text of authentication templates, so the components only carry settings.
+
 ```typescript
 import { CategoryEnum, LanguagesEnum } from 'meta-cloud-api';
 
@@ -216,10 +218,11 @@ await client.templates.createTemplate({
     components: [
         {
             type: 'BODY',
-            text: 'Your verification code is {{1}}. It expires in 5 minutes.',
-            example: {
-                body_text: [['123456']],
-            },
+            add_security_recommendation: true,
+        },
+        {
+            type: 'FOOTER',
+            code_expiration_minutes: 5,
         },
         {
             type: 'BUTTONS',
@@ -228,8 +231,7 @@ await client.templates.createTemplate({
                     type: 'OTP',
                     otp_type: 'COPY_CODE',
                     text: 'Copy Code',
-                    // Cast: the SDK's OTPButton type only declares `type`.
-                } as any,
+                },
             ],
         },
     ],

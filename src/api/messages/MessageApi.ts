@@ -14,6 +14,7 @@ import {
     MessageTypesEnum,
     WabaConfigEnum,
 } from '../../types/enums';
+import { withLanguageObject } from '../../utils/templateLanguage';
 import { assertPhoneNumber } from '../../utils/validate';
 import type * as m from './types';
 
@@ -36,7 +37,7 @@ export type MessagePayloadType<T extends MessageTypesEnum> = T extends MessageTy
             : T extends MessageTypesEnum.Location
               ? m.LocationObject
               : T extends MessageTypesEnum.Template
-                ? m.MessageTemplateObject<ComponentTypesEnum>
+                ? m.MessageTemplateObject<ComponentTypesEnum> | m.TemplateMessageInput
                 : T extends MessageTypesEnum.Sticker
                   ? m.StickerMediaObject
                   : T extends MessageTypesEnum.Text
@@ -46,6 +47,22 @@ export type MessagePayloadType<T extends MessageTypesEnum> = T extends MessageTy
                       : T extends MessageTypesEnum.Reaction
                         ? { message_id: string; emoji: string }
                         : never;
+
+/** Builds the interactive payload behind `buttons`, `list`, `ctaUrl` and `flow`. */
+function fromShorthand(
+    { text, header, footer, ...params }: Omit<m.ButtonsMessageParams, 'buttons'>,
+    type: 'button' | 'list' | 'cta_url' | 'flow',
+    action: object,
+): m.MessageRequestParams<m.InteractiveObject> {
+    const body = {
+        type,
+        ...(header && { header: typeof header === 'string' ? { type: 'text', text: header } : header }),
+        body: { text },
+        ...(footer && { footer: { text: footer } }),
+        action,
+    } as m.InteractiveObject;
+    return { ...params, body };
+}
 
 /**
  * WhatsApp Messages API client for sending various message types.
@@ -75,6 +92,7 @@ export type MessagePayloadType<T extends MessageTypesEnum> = T extends MessageTy
  * - {@link MessagesApi.interactiveReplyButtons | interactiveReplyButtons} - Send reply button interactive messages
  * - {@link MessagesApi.interactiveFlow | interactiveFlow} - Send flow interactive messages
  * - {@link MessagesApi.interactiveCarousel | interactiveCarousel} - Send carousel interactive messages
+ * - {@link MessagesApi.buttons | buttons}, {@link MessagesApi.list | list}, {@link MessagesApi.ctaUrl | ctaUrl}, {@link MessagesApi.flow | flow} - Short forms of the interactive messages above
  * - {@link MessagesApi.reaction | reaction} - Send reaction emoji to a message
  * - {@link MessagesApi.status | status} - Mark a message read, optionally with a typing indicator
  * - {@link MessagesApi.markAsRead | markAsRead} - Mark a message as read
@@ -142,7 +160,8 @@ export default class MessagesApi extends BaseAPI implements m.MessagesClass {
             messaging_product: WHATSAPP_MESSAGING_PRODUCT,
             recipient_type: recipientType,
             type,
-            [type]: payload,
+            [type]:
+                type === MessageTypesEnum.Template ? withLanguageObject(payload as m.TemplateMessageInput) : payload,
         };
         if (to) body.to = to;
         if (recipient) body.recipient = recipient;
@@ -543,7 +562,7 @@ export default class MessagesApi extends BaseAPI implements m.MessagesClass {
      * await client.messages.template({
      *   body: {
      *     name: 'hello_world',
-     *     language: { code: 'en_US' },
+     *     language: 'en_US',
      *     components: [
      *       { type: 'body', parameters: [{ type: 'text', text: 'John' }] },
      *     ],
@@ -553,7 +572,7 @@ export default class MessagesApi extends BaseAPI implements m.MessagesClass {
      * ```
      */
     async template(
-        params: m.MessageRequestParams<m.MessageTemplateObject<ComponentTypesEnum>>,
+        params: m.MessageRequestParams<m.MessageTemplateObject<ComponentTypesEnum> | m.TemplateMessageInput>,
     ): Promise<m.MessagesResponse> {
         const { body, to, recipient, replyMessageId, recipientType, category, directSendConfig, messagingAccountId } =
             params;
@@ -1121,6 +1140,115 @@ export default class MessagesApi extends BaseAPI implements m.MessagesClass {
         params: m.MessageRequestParams<m.InteractiveObject & { type: InteractiveTypesEnum.Carousel }>,
     ): Promise<m.MessagesResponse> {
         return this.interactive(params);
+    }
+
+    /**
+     * Sends up to 3 reply buttons. Short form of {@link MessagesApi.interactiveReplyButtons}.
+     *
+     * @example
+     * ```ts
+     * await client.messages.buttons({
+     *   to: '1234567890',
+     *   text: 'Keep your table for tonight?',
+     *   buttons: [
+     *     { id: 'keep', title: 'Keep it' },
+     *     { id: 'cancel', title: 'Cancel' },
+     *   ],
+     * });
+     * ```
+     */
+    async buttons({ buttons, ...params }: m.ButtonsMessageParams): Promise<m.MessagesResponse> {
+        return this.interactive(
+            fromShorthand(params, 'button', {
+                buttons: buttons.map(({ id, title }) => ({ type: 'reply', reply: { id, title } })),
+            }),
+        );
+    }
+
+    /**
+     * Sends a list of up to 10 options. Short form of {@link MessagesApi.interactiveList}.
+     *
+     * @example
+     * ```ts
+     * await client.messages.list({
+     *   to: '1234567890',
+     *   text: 'What do you need help with?',
+     *   button: 'Choose a topic',
+     *   rows: [
+     *     { id: 'billing', title: 'Billing' },
+     *     { id: 'delivery', title: 'Delivery', description: 'Track or change an order' },
+     *   ],
+     * });
+     * ```
+     */
+    async list({ button, rows, sections, ...params }: m.ListMessageParams): Promise<m.MessagesResponse> {
+        return this.interactive(fromShorthand(params, 'list', { button, sections: sections ?? [{ rows }] }));
+    }
+
+    /**
+     * Sends a button that opens a web page. Short form of {@link MessagesApi.interactiveCtaUrl}.
+     *
+     * @example
+     * ```ts
+     * await client.messages.ctaUrl({
+     *   to: '1234567890',
+     *   text: 'Your parcel is on its way.',
+     *   button: 'Track parcel',
+     *   url: 'https://example.com/track/4821',
+     * });
+     * ```
+     */
+    async ctaUrl({ button, url, ...params }: m.CtaUrlMessageParams): Promise<m.MessagesResponse> {
+        return this.interactive(
+            fromShorthand(params, 'cta_url', {
+                name: 'cta_url',
+                parameters: { display_text: button, url },
+            }),
+        );
+    }
+
+    /**
+     * Sends a button that opens a WhatsApp Flow. Short form of {@link MessagesApi.interactiveFlow}.
+     *
+     * @example
+     * ```ts
+     * await client.messages.flow({
+     *   to: '1234567890',
+     *   text: 'Pick a time that suits you.',
+     *   button: 'Book a visit',
+     *   flowId: '123456',
+     *   screen: 'DETAILS',
+     * });
+     * ```
+     */
+    async flow({
+        button,
+        flowId,
+        flowName,
+        token,
+        screen,
+        data,
+        action,
+        mode,
+        ...params
+    }: m.FlowMessageParams): Promise<m.MessagesResponse> {
+        const hasData = data && Object.keys(data).length > 0;
+        return this.interactive(
+            fromShorthand(params, 'flow', {
+                name: 'flow',
+                parameters: {
+                    flow_message_version: '3',
+                    flow_id: flowId,
+                    flow_name: flowName,
+                    flow_cta: button,
+                    flow_token: token,
+                    mode,
+                    flow_action: action,
+                    // Meta rejects an empty `data` object.
+                    ...((screen || hasData) && { flow_action_payload: { screen, data: hasData ? data : undefined } }),
+                },
+            }),
+        );
     }
 
     /**

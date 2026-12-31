@@ -7,6 +7,7 @@ import { WHATSAPP_MESSAGING_PRODUCT } from '../../config/defaults';
 import { BaseAPI } from '../../types/base';
 import { HttpMethodsEnum, WabaConfigEnum } from '../../types/enums';
 import { WhatsAppValidationError } from '../../utils/isMetaError';
+import { withLanguageObject } from '../../utils/templateLanguage';
 
 import type { MessagesResponse } from '../messages/types';
 import type * as marketing from './types';
@@ -50,7 +51,7 @@ export default class MarketingMessagesApi extends BaseAPI implements marketing.M
             messaging_product: WHATSAPP_MESSAGING_PRODUCT,
             recipient_type: 'individual',
             type: 'template',
-            template: params.template,
+            template: withLanguageObject(params.template),
         } as {
             messaging_product: 'whatsapp';
             recipient_type: 'individual';

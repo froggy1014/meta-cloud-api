@@ -145,7 +145,9 @@ export declare class MessagesClass extends BaseClass {
 
     // Template messages
     template(
-        params: MessageRequestParams<import('./template').MessageTemplateObject<ComponentTypesEnum>>,
+        params: MessageRequestParams<
+            import('./template').MessageTemplateObject<ComponentTypesEnum> | import('./template').TemplateMessageInput
+        >,
     ): Promise<MessagesResponse>;
 
     // Media messages
@@ -215,6 +217,12 @@ export declare class MessagesClass extends BaseClass {
             }
         >,
     ): Promise<MessagesResponse>;
+
+    // Short forms
+    buttons(params: import('./interactive').ButtonsMessageParams): Promise<MessagesResponse>;
+    list(params: import('./interactive').ListMessageParams): Promise<MessagesResponse>;
+    ctaUrl(params: import('./interactive').CtaUrlMessageParams): Promise<MessagesResponse>;
+    flow(params: import('./interactive').FlowMessageParams): Promise<MessagesResponse>;
 
     // Reaction and status messages
     reaction(params: import('./reaction').ReactionParams): Promise<MessagesResponse>;

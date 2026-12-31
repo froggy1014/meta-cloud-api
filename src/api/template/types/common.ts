@@ -3,29 +3,29 @@
 import type { CategoryEnum, LanguagesEnum, TemplateStatusEnum } from '../../../types/enums';
 import type { GeneralRequestBody, ResponsePagination, ResponseSuccess } from '../../../types/request';
 
-export type TemplateFormat = 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT' | 'LOCATION' | 'PRODUCT';
+export type TemplateFormat = 'TEXT' | 'IMAGE' | 'VIDEO' | 'GIF' | 'DOCUMENT' | 'LOCATION' | 'PRODUCT';
 
 export type PhoneNumberButton = {
     type: 'PHONE_NUMBER';
-    text: string; // max 25 chars
+    text: string; // max 40 chars
     phone_number: string; // max 20 chars
 };
 
 export type URLButton = {
     type: 'URL';
-    text: string; // max 25 chars
+    text: string; // max 40 chars
     url: string; // max 2000 chars
     example?: string[]; // Required if url contains variable
 };
 
 export type QuickReplyButton = {
     type: 'QUICK_REPLY';
-    text: string; // max 25 chars
+    text: string; // max 40 chars
 };
 
 export type CopyCodeButton = {
     type: 'COPY_CODE';
-    example: string; // max 15 chars
+    example: string; // max 20 chars
 };
 
 export type FlowButton = {
@@ -53,6 +53,35 @@ export type MPMButton = {
 
 export type OTPButton = {
     type: 'OTP';
+};
+
+/** Android app that can receive the code. */
+export type AuthenticationSupportedApp = {
+    package_name: string;
+    signature_hash: string;
+};
+
+/** Button of an authentication template: copy code, one-tap autofill or zero-tap. */
+export type AuthenticationTemplateButton = {
+    type: 'OTP';
+    /** Copy code button label. Meta translates its default to the template language. */
+    text?: string;
+} & (
+    | { otp_type: 'COPY_CODE' }
+    | { otp_type: 'ONE_TAP'; autofill_text?: string; supported_apps: AuthenticationSupportedApp[] }
+    | {
+          otp_type: 'ZERO_TAP';
+          autofill_text?: string;
+          supported_apps: AuthenticationSupportedApp[];
+          /** Confirms that you accept Meta's zero-tap terms. */
+          zero_tap_terms_accepted: true;
+      }
+);
+
+/** Starts a WhatsApp call to the business. Needs calling enabled on the phone number. */
+export type VoiceCallButton = {
+    type: 'VOICE_CALL';
+    text: string; // max 40 chars
 };
 
 export type SPMButton = {
@@ -96,6 +125,7 @@ export type TemplateButton =
     | FlowButton
     | MPMButton
     | OTPButton
+    | VoiceCallButton
     | SPMButton
     | CatalogButton;
 
@@ -219,10 +249,23 @@ export type TemplateBidSpec = {
     bid_amount: number;
 };
 
-export type TemplateRequestBody = GeneralRequestBody & {
+/** Body of an authentication template. Meta writes the text, so there is none to set. */
+export type AuthenticationTemplateBody = {
+    type: 'BODY';
+    /** Adds "For your security, do not share this code." */
+    add_security_recommendation?: boolean;
+};
+
+/** Footer of an authentication template: "This code expires in <N> minutes." */
+export type AuthenticationTemplateFooter = {
+    type: 'FOOTER';
+    code_expiration_minutes: number; // 1 to 90
+};
+
+type TemplateFields = {
     name: string;
-    language: LanguagesEnum;
-    category?: CategoryEnum;
+    /** `NAMED` for variables such as `{{first_name}}`. Meta defaults to `POSITIONAL` (`{{1}}`). */
+    parameter_format?: 'NAMED' | 'POSITIONAL';
     components?: ComponentTypes[];
     /** Max price configuration. Marketing templates only, MM API sends only. */
     optimization_spec?: TemplateOptimizationSpec;
@@ -231,6 +274,33 @@ export type TemplateRequestBody = GeneralRequestBody & {
      */
     bid_spec?: TemplateBidSpec;
 };
+
+export type TemplateRequestBody = GeneralRequestBody &
+    TemplateFields & {
+        language: LanguagesEnum;
+        category?: CategoryEnum;
+    };
+
+/** An authentication template. Meta writes the text, so its components only carry settings. */
+export type AuthenticationTemplateRequest = {
+    name: string;
+    language: LanguagesEnum | (string & {});
+    category: CategoryEnum.Authentication | `${CategoryEnum.Authentication}`;
+    components: (
+        | AuthenticationTemplateBody
+        | AuthenticationTemplateFooter
+        | { type: 'BUTTONS'; buttons: AuthenticationTemplateButton[] }
+    )[];
+};
+
+/** Template to create, with plain strings where {@link TemplateRequestBody} has enum members. */
+export type TemplateCreateInput =
+    | TemplateRequestBody
+    | AuthenticationTemplateRequest
+    | (TemplateFields & {
+          language: LanguagesEnum | (string & {});
+          category?: Exclude<`${CategoryEnum}`, `${CategoryEnum.Authentication}`>;
+      });
 
 /**
  * Request for duplicating an approved marketing template at a different max price.
@@ -275,6 +345,10 @@ export type TemplateGetParams = {
     language?: LanguagesEnum;
     category?: CategoryEnum;
     status?: TemplateStatusEnum;
+    /** Cursor from `paging.cursors.after`: returns the next page. */
+    after?: string;
+    /** Cursor from `paging.cursors.before`: returns the previous page. */
+    before?: string;
 };
 
 export type TemplateDeleteParams = {
@@ -286,7 +360,7 @@ export declare class TemplateClass {
     getTemplate(templateId: string): Promise<TemplateResponse>;
     updateTemplate(templateId: string, template: Partial<TemplateRequestBody>): Promise<ResponseSuccess>;
     getTemplates(params?: TemplateGetParams): Promise<ResponsePagination<TemplateResponse>>;
-    createTemplate(template: TemplateRequestBody): Promise<TemplateResponse>;
+    createTemplate(template: TemplateCreateInput): Promise<TemplateResponse>;
     duplicateTemplate(params: TemplateDuplicateRequest): Promise<TemplateDuplicateResponse>;
     deleteTemplate(params: TemplateDeleteParams): Promise<ResponseSuccess>;
 }

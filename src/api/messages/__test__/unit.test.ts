@@ -674,6 +674,155 @@ describe('Messages API - Unit Tests', () => {
         });
     });
 
+    describe('Short forms', () => {
+        const sent = () => JSON.parse(mockRequestSend.mock.calls[0][3]);
+
+        it('should send reply buttons with a text header and footer', async () => {
+            await whatsApp.messages.buttons({
+                to: '1234567890',
+                text: 'Keep your table?',
+                header: 'Tonight, 19:30',
+                footer: 'Corner Table',
+                replyMessageId: 'wamid.1',
+                buttons: [{ id: 'keep', title: 'Keep it' }],
+            });
+
+            expect(sent()).toEqual({
+                messaging_product: 'whatsapp',
+                recipient_type: 'individual',
+                to: '1234567890',
+                context: { message_id: 'wamid.1' },
+                type: 'interactive',
+                interactive: {
+                    type: 'button',
+                    header: { type: 'text', text: 'Tonight, 19:30' },
+                    body: { text: 'Keep your table?' },
+                    footer: { text: 'Corner Table' },
+                    action: { buttons: [{ type: 'reply', reply: { id: 'keep', title: 'Keep it' } }] },
+                },
+            });
+        });
+
+        it('should send a media header as given', async () => {
+            const header = { type: 'image' as const, image: { link: 'https://example.com/a.jpg' } };
+            await whatsApp.messages.buttons({
+                to: '1234567890',
+                text: 'Hi',
+                header,
+                buttons: [{ id: 'a', title: 'A' }],
+            });
+
+            expect(sent().interactive.header).toEqual(header);
+            expect(sent().interactive).not.toHaveProperty('footer');
+        });
+
+        it('should send a list from rows or sections', async () => {
+            const rows = [{ id: 'billing', title: 'Billing', description: 'Invoices' }];
+            await whatsApp.messages.list({ to: '1234567890', text: 'Topic?', button: 'Choose', rows });
+            expect(sent().interactive).toEqual({
+                type: 'list',
+                body: { text: 'Topic?' },
+                action: { button: 'Choose', sections: [{ rows }] },
+            });
+
+            mockRequestSend.mockClear();
+            const sections = [
+                { title: 'Money', rows },
+                { title: 'Other', rows: [{ id: 'other', title: 'Other' }] },
+            ];
+            await whatsApp.messages.list({ to: '1234567890', text: 'Topic?', button: 'Choose', sections });
+            expect(sent().interactive.action).toEqual({ button: 'Choose', sections });
+        });
+
+        it('should send a link button', async () => {
+            await whatsApp.messages.ctaUrl({
+                to: '1234567890',
+                text: 'On its way',
+                button: 'Track',
+                url: 'https://example.com',
+            });
+
+            expect(sent().interactive).toEqual({
+                type: 'cta_url',
+                body: { text: 'On its way' },
+                action: { name: 'cta_url', parameters: { display_text: 'Track', url: 'https://example.com' } },
+            });
+        });
+
+        it('should send a Flow, with a payload only when a screen or data is set', async () => {
+            await whatsApp.messages.flow({
+                to: '1234567890',
+                text: 'Book',
+                button: 'Pick a time',
+                flowId: '42',
+                data: {},
+            });
+            expect(sent().interactive.action).toEqual({
+                name: 'flow',
+                parameters: { flow_message_version: '3', flow_id: '42', flow_cta: 'Pick a time' },
+            });
+
+            mockRequestSend.mockClear();
+            await whatsApp.messages.flow({
+                to: '1234567890',
+                text: 'Book',
+                button: 'Pick a time',
+                flowName: 'booking',
+                token: 'order-7',
+                screen: 'DETAILS',
+                data: { name: 'Ana' },
+                action: 'navigate',
+                mode: 'draft',
+            });
+            expect(sent().interactive.action.parameters).toEqual({
+                flow_message_version: '3',
+                flow_name: 'booking',
+                flow_cta: 'Pick a time',
+                flow_token: 'order-7',
+                flow_action: 'navigate',
+                flow_action_payload: { screen: 'DETAILS', data: { name: 'Ana' } },
+                mode: 'draft',
+            });
+        });
+
+        it('should send a template from plain strings, with nested media and zero-based button positions', async () => {
+            await whatsApp.messages.template({
+                to: '1234567890',
+                body: {
+                    name: 'winter_offer',
+                    language: 'en_US',
+                    components: [
+                        {
+                            type: 'header',
+                            parameters: [{ type: 'image', image: { link: 'https://example.com/a.jpg' } }],
+                        },
+                        { type: 'body', parameters: [{ type: 'text', parameter_name: 'first_name', text: 'Ana' }] },
+                        {
+                            type: 'button',
+                            sub_type: 'copy_code',
+                            index: 0,
+                            parameters: [{ type: 'coupon_code', coupon_code: 'WINTER25' }],
+                        },
+                        {
+                            type: 'button',
+                            sub_type: 'flow',
+                            index: 1,
+                            parameters: [{ type: 'action', action: { flow_token: 'order-7' } }],
+                        },
+                    ],
+                },
+            });
+
+            const { template } = sent();
+            expect(template.language).toEqual({ code: 'en_US' });
+            expect(template.components[0].parameters[0]).toEqual({
+                type: 'image',
+                image: { link: 'https://example.com/a.jpg' },
+            });
+            expect(template.components[2].index).toBe(0);
+        });
+    });
+
     describe('Message Status Operations', () => {
         it('should mark message as read with correct schema', async () => {
             const statusParams = {
