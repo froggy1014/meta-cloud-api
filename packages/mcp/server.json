@@ -4,6 +4,18 @@
     "title": "WhatsApp templates and Flows",
     "description": "Design, check, preview, submit and send WhatsApp templates and Flows on the official Cloud API",
     "websiteUrl": "https://meta-cloud-api.site/getting-started/ai-agents/",
+    "icons": [
+        {
+            "src": "https://meta-cloud-api.site/meta-cloud-api.png",
+            "mimeType": "image/png",
+            "sizes": ["600x600"]
+        },
+        {
+            "src": "https://meta-cloud-api.site/logo.svg",
+            "mimeType": "image/svg+xml",
+            "sizes": ["any"]
+        }
+    ],
     "repository": {
         "url": "https://github.com/froggy1014/meta-cloud-api",
         "source": "github",

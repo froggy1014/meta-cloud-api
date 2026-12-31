@@ -264,7 +264,10 @@ export function createServer(): McpServer {
             title: 'Publish a Flow',
             description:
                 'Publishes a Flow so customers can open it. It cannot be edited afterwards. Asks the user first.',
-            inputSchema: { flowId: id(), approval },
+            inputSchema: {
+                flowId: id().describe('Id of the unpublished Flow, from submit_flow or list_flows'),
+                approval,
+            },
             annotations: WRITES,
         },
         guard(async ({ flowId, approval }) => {
@@ -300,8 +303,11 @@ export function createServer(): McpServer {
             title: 'List templates',
             description: "Templates in the user's account with their review status and, if rejected, the reason.",
             inputSchema: {
-                name: z.string().optional(),
-                status: z.enum(['APPROVED', 'PENDING', 'REJECTED', 'PAUSED', 'DISABLED']).optional(),
+                name: z.string().optional().describe('Only templates whose name contains this'),
+                status: z
+                    .enum(['APPROVED', 'PENDING', 'REJECTED', 'PAUSED', 'DISABLED'])
+                    .optional()
+                    .describe('Only templates with this status'),
                 content: z.boolean().default(false).describe('Also the text, buttons and examples'),
                 after: z.string().optional().describe('Cursor for the next page'),
             },
@@ -343,29 +349,34 @@ export function createServer(): McpServer {
                     .string()
                     .regex(/^\+?\d{7,15}$/)
                     .describe('Phone number with country code, given by the user'),
-                message: z.discriminatedUnion('type', [
-                    z.object({ type: z.literal('text'), body: z.string().min(1).max(4096) }),
-                    z.object({
-                        type: z.literal('template'),
-                        name: z.string(),
-                        language: z.string(),
-                        components: z
-                            .array(z.record(z.string(), z.unknown()))
-                            .default([])
-                            .describe('As in send.ts from get_code, with real values and a real link for media'),
-                    }),
-                    z.object({
-                        type: z.literal('flow'),
-                        flowId: id(),
-                        text: z.string().min(1).max(1024),
-                        button: z.string().min(1).max(30),
-                        unpublished: z.boolean().default(false).describe('Try a Flow that is not published yet'),
-                        token: z
-                            .string()
-                            .optional()
-                            .describe('What the endpoint of a Flow with live choices knows this customer by'),
-                    }),
-                ]),
+                message: z
+                    .discriminatedUnion('type', [
+                        z.object({
+                            type: z.literal('text'),
+                            body: z.string().min(1).max(4096).describe('The message'),
+                        }),
+                        z.object({
+                            type: z.literal('template'),
+                            name: z.string().describe('Name of an approved template, from list_templates'),
+                            language: z.string().describe('Its language code, as in list_templates, e.g. en_US'),
+                            components: z
+                                .array(z.record(z.string(), z.unknown()))
+                                .default([])
+                                .describe('As in send.ts from get_code, with real values and a real link for media'),
+                        }),
+                        z.object({
+                            type: z.literal('flow'),
+                            flowId: id().describe('Id of the Flow, from submit_flow or list_flows'),
+                            text: z.string().min(1).max(1024).describe('The chat message above the button'),
+                            button: z.string().min(1).max(30).describe('Label of the button that opens the Flow'),
+                            unpublished: z.boolean().default(false).describe('Try a Flow that is not published yet'),
+                            token: z
+                                .string()
+                                .optional()
+                                .describe('What the endpoint of a Flow with live choices knows this customer by'),
+                        }),
+                    ])
+                    .describe('What to send: a text, an approved template or a Flow'),
                 approval,
             },
             annotations: WRITES,
