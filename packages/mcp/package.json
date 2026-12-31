@@ -1,6 +1,6 @@
 {
     "name": "meta-cloud-api-mcp",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "description": "MCP server that lets an AI agent design, check, submit and send WhatsApp templates and Flows on the official Cloud API",
     "type": "module",
     "bin": {
