@@ -512,6 +512,17 @@ describe('the hosted server', () => {
                 { type: 'QUICK_REPLY', text: 'OK' },
             ],
         });
+
+        const flow = await client.callTool({
+            name: 'design_template',
+            arguments: { ...good, buttons: [{ type: 'FLOW', text: 'Book', value: '42' }] },
+        });
+        const flowLink = (flow.content as { text: string }[])[0].text.match(/https:\S+\/d\/\S+/)?.[0];
+        const flowCode = await client.callTool({ name: 'get_code', arguments: { link: flowLink, all: true } });
+        expect((flowCode.content as { text: string }[])[0].text).toContain(
+            'flow_action "navigate" with navigate_screen',
+        );
+
         expect(outbound).not.toHaveBeenCalled();
         await client.close();
     });
@@ -546,6 +557,11 @@ describe('the hosted server', () => {
         expect(image).toMatchObject({ header_format: 'IMAGE' });
         expect(image).not.toHaveProperty('header_text');
         expect(createTemplateInput({ ...draft, category: 'AUTHENTICATION' })).toBeNull();
+        const named = { ...draft, header: { type: 'text', text: 'Hi {{name}}!' }, body: 'Hello.' } as const;
+        expect(createTemplateInput({ ...named, samples: { name: 'Mina' } })).toMatchObject({
+            parameter_format: 'NAMED',
+            header_named_example: { name: 'Mina' },
+        });
     });
 
     it('hands a draft over to the server on the computer', async () => {

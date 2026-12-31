@@ -58,8 +58,10 @@ https://mcp.facebook.com/whatsapp_business_tools
 - **You need** admin access to the business and to a Meta app with WhatsApp.
 - **It is a beta** that Meta is opening gradually, so your account may not have it yet.
 - **Not included:** creating or publishing Flows, creating login code templates, and sending a template that has a Flow button. Use the installed server below for those.
-- **Images, videos and documents** in a header need a sample file. The simplest is a public link to it.
+- **Images, videos and documents** in a header need a sample file: a public link, the handle of a file you uploaded to Meta, or an existing template to copy it from.
 - **To disconnect**, open **Settings > Your Activity > Business Integrations** on Facebook.
+
+Then ask your agent to submit the template. It calls `get_code` with `all: true`, which writes `create_template.json`, the input for Meta's tool, and asks you which WhatsApp account to use.
 
 You sign in at Meta, and this site never sees your account or a token. Meta's tools show a summary before they create or send, but it is your agent that passes on your yes. Submitting and sending each need their own. Keep your client's own approval on for them, and read the text and the recipient first.
 

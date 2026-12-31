@@ -74,7 +74,7 @@ function handoff(shared: Shared) {
             header.type !== 'text' &&
             'Add one sample file: header_media_url, header_handle or header_media_from_template_id.',
         buttons.some(({ type }) => type === 'FLOW') &&
-            'flow_id has to be a published Flow of that account, and most Flows also need navigate_screen, the id of their first screen.',
+            'flow_id has to be a published Flow of that account. Add how the button opens it: flow_action "navigate" with navigate_screen, the id of its first screen, or "data_exchange" when its endpoint picks the screen.',
     ];
     return [`create_template.json: ${note.filter(Boolean).join(' ')}\n\`\`\`json\n${pretty(input)}\n\`\`\``];
 }
