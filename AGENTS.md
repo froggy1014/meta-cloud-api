@@ -33,7 +33,7 @@ Key domains: messages, media, template, flow, phone, profile, calling, commerce,
 ### Webhook System (`src/core/webhook/`)
 
 - `WebhookProcessor.ts`: Framework-agnostic webhook handling.
-- `frameworks/`: Express.js and Next.js adapters.
+- `frameworks/`: `fetchWebhookHandler` (web `Request`) and `toNodeHandler` (Node's `(req, res)`).
 - `types/`: Webhook event type definitions.
 
 ### Shared Types (`src/types/`)
@@ -122,7 +122,7 @@ Then cross-check the relevant official docs:
 - Never commit access tokens or secrets.
 - Use env vars for credentials (see `README.md` and `.env.sample`).
 - Common env vars: `CLOUD_API_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID`, `WA_BUSINESS_ACCOUNT_ID`.
-- Runtime requirements: Node.js >= 18, pnpm >= 10.
+- Runtime requirements: Node.js >= 22 (development: the version in `.nvmrc`), pnpm >= 10.
 
 ## Skill Routing
 

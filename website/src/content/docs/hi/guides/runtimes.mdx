@@ -11,7 +11,7 @@ meta-cloud-api की कोई runtime dependency नहीं है और �
 
 | Runtime | Status |
 | --- | --- |
-| Node.js 20.12+ | Supported (20, 22, 24 पर tested) |
+| Node.js 22+ | Supported (22, 24, 26 पर tested) |
 | Bun | Supported |
 | Deno 2 | Supported |
 | Cloudflare Workers | Supported, `nodejs_compat` flag की ज़रूरत नहीं |
@@ -95,7 +95,7 @@ webhook और Flow pipelines अंदर Web Crypto इस्तेमाल �
 | `decryptFlowRequestAsync(body, config)` | `decryptFlowRequest(...)` |
 | `encryptFlowResponseAsync(response, aesKey, iv)` | `encryptFlowResponse(...)` |
 
-sync helpers ज़रूरत पड़ने पर `node:crypto` load करते हैं, जो Node.js 20.12+, Bun और Deno पर काम करता है, और बाकी जगह साफ़ बताने वाला error throw करता है। `generateEncryption()` (RSA key generation) सिर्फ़ Node.js पर चलता है।
+sync helpers ज़रूरत पड़ने पर `node:crypto` load करते हैं, जो Node.js 22+, Bun और Deno पर काम करता है, और बाकी जगह साफ़ बताने वाला error throw करता है। `generateEncryption()` (RSA key generation) सिर्फ़ Node.js पर चलता है।
 
 <Aside type="caution" title="edge runtimes पर Flow private keys">
 Web Crypto passphrase से सुरक्षित private keys नहीं पढ़ सकता। जहाँ `node:crypto` उपलब्ध नहीं है (Cloudflare Workers, Vercel Edge), वहाँ Flow private key को बिना encryption वाले PKCS#8 PEM के रूप में अपने platform के secret store में रखें:

@@ -333,12 +333,14 @@ new Elysia().all('/webhook', ({ request }) => whatsapp.webhook(request), { parse
 
 ## Pindah dari handler per framework
 
-Versi sebelumnya punya satu handler untuk tiap framework. Handler tersebut masih berfungsi dan menerima config yang sama, tetapi sudah deprecated dan bisa dihapus di versi mayor berikutnya. Kode `processor.on*` Anda tetap seperti semula; hanya route-nya yang berubah:
+Versi sebelum 4 punya satu handler untuk tiap framework. Versi 4 menghapusnya. Config-nya sama, dan kode `processor.on*` Anda tetap seperti semula; hanya route-nya yang berubah.
+
+`fetchWebhookHandler` dan `toNodeHandler` juga ada di 3.18, jadi Anda bisa pindah dulu lalu upgrade setelahnya. Versi 4 membutuhkan Node.js 22 atau lebih baru.
 
 | Sebelumnya | Sekarang |
 | --- | --- |
 | `nextjsAppWebhookHandler` | `fetchWebhookHandler`, dan `export const { GET, POST } = whatsapp`. Di route Flow, `whatsapp.flow` sendiri adalah handler `POST` |
-| `honoWebhookHandler` | `fetchWebhookHandler`, dan `(c) => whatsapp.webhook(c.req.raw)` |
+| `honoWebhookHandler` | `fetchWebhookHandler`, dan `(c) => whatsapp.webhook(c.req.raw)`. Tidak boleh ada middleware yang membaca body lebih dulu |
 | `expressWebhookHandler` | `fetchWebhookHandler`, dan `toNodeHandler(whatsapp.webhook)` sebelum `express.json()` |
 | `nextjsPagesWebhookHandler` | `fetchWebhookHandler`, dan `export default toNodeHandler(whatsapp.webhook)`. Route juga harus mengekspor [`config` dengan `bodyParser: false`](#nextjs-pages-router) |
 | `fastifyWebhookHandler` | `fetchWebhookHandler`, dan `toNodeHandler(whatsapp.webhook)` dalam scope [tanpa body parser](#fastify). Hook `onSend` tidak berjalan di sana |

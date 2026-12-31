@@ -264,5 +264,5 @@ El SDK reintenta los errores de límite de frecuencia (`WhatsAppThrottlingError`
 - El SDK busca `globalThis.fetch` en cada solicitud, así que los clientes creados antes de `install()` también se interceptan.
 - Para interceptar un solo cliente, omite `install()` y pasa `fetch: api.fetch` a `new WhatsApp({ ... })`.
 - Ejecuta en serie, dentro de un mismo archivo, las pruebas que instalan el mock (es lo predeterminado en Vitest); todo el worker comparte `globalThis.fetch`.
-- En Jest, el mismo código funciona en el entorno `node` predeterminado con Node.js 20+, que ofrece `fetch`, `Request` y Web Crypto de forma global.
+- En Jest, el mismo código funciona en el entorno `node` predeterminado con Node.js 22+, que ofrece `fetch`, `Request` y Web Crypto de forma global.
 - Para las pruebas unitarias de helpers puros (`extractMessageText`, `getInteractiveReply`, `isTextMessage`, ...), pásales `payload.entry[0]?.changes[0]?.value.messages[0]` de una factory.

@@ -1,0 +1,99 @@
+---
+import { accountName, signedIn } from '../../../../packages/mcp/src/login/auth.ts';
+import { agentName } from '../../../../packages/mcp/src/login/consent.ts';
+import AccountLayout from '../../components/AccountLayout.astro';
+import AppLogo from '../../components/AppLogo.astro';
+import { connect, ownForm } from '../../lib/account.ts';
+
+export const prerender = false;
+
+const supabase = connect(Astro);
+if (!supabase) return new Response(null, { status: 404 });
+
+const user = await signedIn(supabase);
+if (user === 'nobody') return Astro.redirect('/account/signin/', 303);
+
+let failed = false;
+if (Astro.request.method === 'POST' && user !== 'unavailable') {
+    const form = await ownForm(Astro.request);
+    if (!form) return new Response(null, { status: 403 });
+    if (form.get('action') === 'signout') {
+        // Only this browser. The default would cut every agent off too.
+        await supabase.auth.signOut({ scope: 'local' });
+        return Astro.redirect('/account/signin/', 303);
+    }
+    const { error } = await supabase.auth.oauth.revokeGrant({ clientId: String(form.get('client')) });
+    if (!error) return Astro.redirect('/account/', 303);
+    failed = true;
+}
+
+const grants = user === 'unavailable' ? null : (await supabase.auth.oauth.listGrants()).data;
+if (!grants) Astro.response.status = 503;
+const day = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
+---
+
+<AccountLayout title="Connected agents">
+    <h1>Connected agents</h1>
+    {failed && <p role="alert">The agent is still connected. Please try again.</p>}
+    {!grants && <p role="alert">Your agents cannot be loaded right now. Please try again in a moment.</p>}
+    {grants?.length === 0 && <p>No agent is connected.</p>}
+    {
+        !!grants?.length && (
+            <ul class="agents">
+                {grants.map(({ client, granted_at }) => (
+                    <li>
+                        <AppLogo app={agentName(client.name)} logo={null} />
+                        <div>
+                            <h2>{agentName(client.name)}</h2>
+                            <p class="quiet">Since {day.format(new Date(granted_at))}</p>
+                        </div>
+                        <form method="post" action="/account/">
+                            <input type="hidden" name="client" value={client.id} />
+                            <button aria-label={`Disconnect ${agentName(client.name)}`}>Disconnect</button>
+                        </form>
+                    </li>
+                ))}
+            </ul>
+        )
+    }
+    {
+        user !== 'unavailable' && (
+            <form class="signout" method="post" action="/account/">
+                <p class="quiet">
+                    Signed in as {accountName(user)} ({user.email})
+                </p>
+                <button name="action" value="signout">
+                    Sign out
+                </button>
+            </form>
+        )
+    }
+</AccountLayout>
+
+<style>
+    .agents {
+        display: grid;
+        gap: 1rem;
+        padding: 0;
+        list-style: none;
+    }
+
+    li {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    li div {
+        flex: 1;
+    }
+
+    li button {
+        font-size: 0.875rem;
+    }
+
+    .signout {
+        display: grid;
+        gap: 0.75rem;
+    }
+</style>

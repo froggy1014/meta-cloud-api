@@ -264,5 +264,5 @@ SDK mencoba ulang error rate limit (`WhatsAppThrottlingError`) dengan backoff, d
 - SDK mencari `globalThis.fetch` di setiap request, jadi client yang dibuat sebelum `install()` juga ikut tercegat.
 - Untuk mencegat satu client saja, lewati `install()` dan teruskan `fetch: api.fetch` ke `new WhatsApp({ ... })`.
 - Jalankan test yang memasang mock secara serial dalam satu file (default Vitest); `globalThis.fetch` dipakai bersama oleh seluruh worker.
-- Untuk Jest, kode yang sama berjalan di environment `node` default pada Node.js 20+, yang menyediakan `fetch`, `Request`, dan Web Crypto secara global.
+- Untuk Jest, kode yang sama berjalan di environment `node` default pada Node.js 22+, yang menyediakan `fetch`, `Request`, dan Web Crypto secara global.
 - Unit test helper murni (`extractMessageText`, `getInteractiveReply`, `isTextMessage`, ...) dengan memberinya `payload.entry[0]?.changes[0]?.value.messages[0]` dari sebuah factory.

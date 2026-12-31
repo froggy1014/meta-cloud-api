@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
-import { webhookHandler } from 'meta-cloud-api/webhook/express';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 import { handleContactMessage } from './contact.ts';
 import { handleDocumentMessage } from './document.ts';
 import { handleImageMessage } from './image.ts';
@@ -17,14 +17,14 @@ const app = express();
 
 // 🔧 Configuration from environment variables
 const whatsappConfig = {
-    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
-    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!, 10),
-    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
-    webhookVerificationToken: process.env.WHATSAPP_WEBHOOK_VERIFICATION_TOKEN!,
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: parseInt(process.env.WA_PHONE_NUMBER_ID!, 10),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
 };
 
 // 🤖 Create WhatsApp Bot with new clean architecture
-const Whatsapp = webhookHandler(whatsappConfig);
+const Whatsapp = fetchWebhookHandler(whatsappConfig);
 
 // ===================================
 // 🎯 REGISTER MESSAGE HANDLERS
@@ -65,22 +65,12 @@ Whatsapp.processor.onAccountUpdate(handleAccountUpdateWebhook);
 Whatsapp.processor.onHistory(handleHistoryWebhook);
 
 // ===================================
-// 🌐 EXPRESS ROUTES WITH CLEAN ARCHITECTURE
+// 🌐 EXPRESS ROUTES
 // ===================================
 
-// Pattern 1: Clean destructuring (recommended)
-const { GET, POST } = Whatsapp;
-
-app.get('/webhook', GET);
-app.post('/webhook', express.json(), POST);
-
-// Pattern 2: Alternative - Direct method access
-// app.get('/webhook', Whatsapp.GET);
-// app.post('/webhook', express.json(), Whatsapp.POST);
-
-// Pattern 3: Auto-routing (simplest)
-// app.use('/webhook', express.json());
-// app.all('/webhook', Whatsapp.webhook);
+// Answers GET (verification) and POST (events). It reads the raw body itself,
+// so keep it before any express.json().
+app.all('/webhook', toNodeHandler(Whatsapp.webhook));
 
 // Health check endpoint
 app.get('/', (_req, res) => res.send('WhatsApp Bot is running! 🚀'));

@@ -333,12 +333,14 @@ new Elysia().all('/webhook', ({ request }) => whatsapp.webhook(request), { parse
 
 ## Per-framework handlers से आ रहे हैं
 
-पिछले versions में हर framework के लिए एक अलग handler था। वे अब भी काम करते हैं और वही config लेते हैं, पर deprecated हैं और अगले major version में हटाए जा सकते हैं। आपका `processor.on*` code वैसा ही रहता है; सिर्फ़ route बदलता है:
+Version 4 से पहले हर framework के लिए एक अलग handler था। Version 4 में वे हटा दिए गए। Config वही है और आपका `processor.on*` code वैसा ही रहता है; सिर्फ़ route बदलता है।
+
+`fetchWebhookHandler` और `toNodeHandler` 3.18 में भी हैं, इसलिए आप पहले नए तरीके पर आ सकते हैं और बाद में upgrade कर सकते हैं। Version 4 के लिए Node.js 22 या उससे नया version चाहिए।
 
 | पहले | अब |
 | --- | --- |
 | `nextjsAppWebhookHandler` | `fetchWebhookHandler`, और `export const { GET, POST } = whatsapp`। Flow route में `whatsapp.flow` खुद ही `POST` handler है |
-| `honoWebhookHandler` | `fetchWebhookHandler`, और `(c) => whatsapp.webhook(c.req.raw)` |
+| `honoWebhookHandler` | `fetchWebhookHandler`, और `(c) => whatsapp.webhook(c.req.raw)`। कोई middleware उससे पहले body न पढ़े |
 | `expressWebhookHandler` | `fetchWebhookHandler`, और `express.json()` से पहले `toNodeHandler(whatsapp.webhook)` |
 | `nextjsPagesWebhookHandler` | `fetchWebhookHandler`, और `export default toNodeHandler(whatsapp.webhook)`। route को [`bodyParser: false` वाला `config`](#nextjs-pages-router) भी export करना होगा |
 | `fastifyWebhookHandler` | `fetchWebhookHandler`, और [बिना body parsers](#fastify) वाले scope में `toNodeHandler(whatsapp.webhook)`। वहाँ `onSend` hooks नहीं चलते |

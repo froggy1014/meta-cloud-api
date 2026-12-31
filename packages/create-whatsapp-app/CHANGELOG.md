@@ -1,5 +1,11 @@
 # create-whatsapp-app
 
+## 0.3.2
+
+### Patch Changes
+
+- 0ebc3d4: New projects use `fetchWebhookHandler` instead of the deprecated `nextjsAppWebhookHandler`.
+
 ## 0.3.1
 
 ### Patch Changes

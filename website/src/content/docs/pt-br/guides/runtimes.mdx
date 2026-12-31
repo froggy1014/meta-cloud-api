@@ -11,7 +11,7 @@ O meta-cloud-api não tem dependências de runtime nem imports estáticos de `no
 
 | Runtime | Status |
 | --- | --- |
-| Node.js 20.12+ | Suportado (testado no 20, 22 e 24) |
+| Node.js 22+ | Suportado (testado no 22, 24 e 26) |
 | Bun | Suportado |
 | Deno 2 | Suportado |
 | Cloudflare Workers | Suportado, sem precisar da flag `nodejs_compat` |
@@ -95,7 +95,7 @@ Os pipelines de webhook e de Flow usam Web Crypto internamente. No seu próprio 
 | `decryptFlowRequestAsync(body, config)` | `decryptFlowRequest(...)` |
 | `encryptFlowResponseAsync(response, aesKey, iv)` | `encryptFlowResponse(...)` |
 
-Os helpers síncronos carregam `node:crypto` sob demanda, o que funciona no Node.js 20.12+, Bun e Deno, e lançam um erro descritivo nos demais. `generateEncryption()` (geração de chaves RSA) só funciona no Node.js.
+Os helpers síncronos carregam `node:crypto` sob demanda, o que funciona no Node.js 22+, Bun e Deno, e lançam um erro descritivo nos demais. `generateEncryption()` (geração de chaves RSA) só funciona no Node.js.
 
 <Aside type="caution" title="Chaves privadas de Flow em runtimes de edge">
 O Web Crypto não consegue ler chaves privadas protegidas por senha (passphrase). Onde `node:crypto` não está disponível (Cloudflare Workers, Vercel Edge), armazene a chave privada do Flow como um PEM PKCS#8 não criptografado no cofre de secrets da sua plataforma:

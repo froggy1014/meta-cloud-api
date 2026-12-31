@@ -264,5 +264,5 @@ O SDK faz novas tentativas com backoff para erros de limite de taxa (`WhatsAppTh
 - O SDK consulta `globalThis.fetch` a cada requisição, então clientes criados antes de `install()` também são interceptados.
 - Para interceptar apenas um cliente, pule o `install()` e passe `fetch: api.fetch` para `new WhatsApp({ ... })`.
 - Rode em série, dentro de um arquivo, os testes que instalam o mock (o padrão do Vitest); `globalThis.fetch` é compartilhado por todo o worker.
-- No Jest, o mesmo código funciona no ambiente padrão `node` no Node.js 20+, que fornece `fetch`, `Request` e Web Crypto globalmente.
+- No Jest, o mesmo código funciona no ambiente padrão `node` no Node.js 22+, que fornece `fetch`, `Request` e Web Crypto globalmente.
 - Faça testes unitários dos helpers puros (`extractMessageText`, `getInteractiveReply`, `isTextMessage`, ...) passando a eles `payload.entry[0]?.changes[0]?.value.messages[0]` de uma factory.

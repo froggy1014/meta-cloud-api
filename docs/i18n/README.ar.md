@@ -108,9 +108,9 @@ await wa.messages.image({ to: '1234567890', body: { link: 'https://example.com/i
 | صندوق وارد وأرقام هواتف مستضافة | لا | لا | مع حساب Kapso | لا |
 | دعم خوادم webhook | أي خادم يقبل كائن الويب `Request` أو `(req, res)` في Node | تحضر المحوّل بنفسك | تحضر المحوّل بنفسك | 11 هدفًا |
 | اعتماديات وقت التشغيل | لا يوجد | ky, openapi-fetch | zod | لا يوجد |
-| الحد الأدنى لإصدار Node.js | 20.12 | 22 | 20.19 | 22.13 |
+| الحد الأدنى لإصدار Node.js | 22 | 22 | 20.19 | 22.13 |
 
-جُمعت هذه المعلومات بتاريخ 31 ديسمبر 2026 من الحزم المنشورة على npm (3.17.1 و9.2.0 و0.4.0 و6.4.1). وتعني "لا" أن الحزمة لا توفر دالة لذلك. كما تصدّر @great-detail/whatsapp عميلًا تجريبيًا مولَّدًا من ملف OpenAPI الخاص بشركة Meta، ولم يُحتسب هنا. وجدت خطأ؟ [افتح issue](https://github.com/froggy1014/meta-cloud-api/issues).
+جُمعت هذه المعلومات بتاريخ 31 ديسمبر 2026 من الحزم المنشورة على npm (4.0.0 و9.2.0 و0.4.0 و6.4.1). وتعني "لا" أن الحزمة لا توفر دالة لذلك. كما تصدّر @great-detail/whatsapp عميلًا تجريبيًا مولَّدًا من ملف OpenAPI الخاص بشركة Meta، ولم يُحتسب هنا. وجدت خطأ؟ [افتح issue](https://github.com/froggy1014/meta-cloud-api/issues).
 
 **هل تنتقل من حزمة `whatsapp`؟** يربط [دليل الترحيل](https://meta-cloud-api.site/getting-started/migrate-from-whatsapp-nodejs-sdk) كل API في الحزمة المؤرشفة (الإعداد والرسائل والـ templates والـ webhooks والأخطاء) بما يقابلها في meta-cloud-api، مع قائمة تحقق.
 
@@ -192,13 +192,13 @@ app.all('/webhook', toNodeHandler(Whatsapp.webhook));
 | Hono | `app.all('/webhook', (c) => whatsapp.webhook(c.req.raw))` | [Hono](https://meta-cloud-api.site/guides/hono/) |
 | Bun, Deno, Cloudflare Workers, SvelteKit, Astro, React Router, Nitro, Elysia, Koa, AWS Lambda, `node:http` | سطر أو سطران | [استخدم خادمك الخاص](https://meta-cloud-api.site/guides/any-framework/) |
 
-لا تزال `expressWebhookHandler` والـ handlers الأخرى الخاصة بكل framework من الإصدارات السابقة تعمل. لكنها أصبحت مهملة (deprecated) ويحل محلها هذا الـ handler.
+أزال الإصدار 4 `expressWebhookHandler` والـ handlers الأخرى الخاصة بكل framework. [الانتقال](https://meta-cloud-api.site/guides/any-framework/#coming-from-the-per-framework-handlers) لا يغيّر سوى الـ route.
 
 جميع أنواع حقول webhook، وعددها أكثر من 30، مدعومة — الرسائل والحالات والـ templates والـ flows والمجموعات والمكالمات وغيرها. راجع [توثيق Webhooks](https://meta-cloud-api.site/) للاطلاع على القائمة الكاملة للـ handlers.
 
 ## المتطلبات
 
-- **Node.js** 20.12+ أو **Bun** أو **Deno** أو **Cloudflare Workers** أو **Vercel Edge** — بلا اعتماديات وقت التشغيل، وبلا استيراد من `node:*` ([دليل الـ runtime](https://meta-cloud-api.site/guides/runtimes))
+- **Node.js** 22+ أو **Bun** أو **Deno** أو **Cloudflare Workers** أو **Vercel Edge** — بلا اعتماديات وقت التشغيل، وبلا استيراد من `node:*` ([دليل الـ runtime](https://meta-cloud-api.site/guides/runtimes))
 - **TypeScript** 4.5+ (لمشاريع TypeScript)
 
 ## الموارد

@@ -1,6 +1,6 @@
 {
     "name": "nextjs-app-router-example",
-    "version": "0.1.39",
+    "version": "0.1.40",
     "private": true,
     "scripts": {
         "dev": "next dev",
@@ -17,7 +17,7 @@
     },
     "devDependencies": {
         "typescript": "^5",
-        "@types/node": "^20",
+        "@types/node": "^22",
         "@types/react": "^19",
         "@types/react-dom": "^19",
         "@tailwindcss/postcss": "^4",

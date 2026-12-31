@@ -140,6 +140,26 @@ describe('toNodeHandler', () => {
         expect(warn.mock.calls.filter(([text]) => String(text).includes('before the parser'))).toHaveLength(1);
     });
 
+    it('answers 401 after a parser when the bytes differ', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { whatsapp, received } = setup();
+        const app = express();
+        app.use(express.json());
+        app.all('/webhook', toNodeHandler(whatsapp.webhook));
+        expect((await post(`${await listen(app)}/webhook`, prettyBody)).status).toBe(401);
+        expect(received).toEqual([]);
+    });
+
+    it('takes the scheme from a proxy, and nothing else', async () => {
+        const url = await listen(toNodeHandler((request) => new Response(new URL(request.url).protocol)));
+        const via = async (proto: string) => (await fetch(url, { headers: { 'x-forwarded-proto': proto } })).text();
+        expect([await via('https'), await via('https, http'), await via('evil')]).toEqual([
+            'https:',
+            'https:',
+            'http:',
+        ]);
+    });
+
     it('answers 500 when the body is gone or the handler throws', async () => {
         const error = vi.spyOn(console, 'error').mockImplementation(() => {});
         const handler = toNodeHandler(setup().whatsapp.webhook);

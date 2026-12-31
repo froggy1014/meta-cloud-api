@@ -9,7 +9,6 @@ import {
     canSendFreeformMessage,
     fetchWebhookHandler,
     generateXHub256SigAsync,
-    honoWebhookHandler,
 } from '../../dist/index.mjs';
 import {
     createFlowRequest,
@@ -120,10 +119,8 @@ async function checkWebhook() {
     assert(received.length === 1, 'handler did not run for a bad signature');
 }
 
-// The Hono adapter only touches `c.req.raw`, so a minimal context object proves
-// it on every runtime without importing hono.
-async function checkAdapter(createHandler, context) {
-    const wa = createHandler({
+async function checkFetchHandler() {
+    const wa = fetchWebhookHandler({
         accessToken: 'smoke-token',
         phoneNumberId: PHONE_NUMBER_ID + 1,
         appSecret: APP_SECRET,
@@ -137,11 +134,9 @@ async function checkAdapter(createHandler, context) {
 
     try {
         const verify = await wa.GET(
-            context(
-                new Request('https://example.com/webhook?hub.mode=subscribe&hub.verify_token=smoke-verify&hub.challenge=c1'),
-            ),
+            new Request('https://example.com/webhook?hub.mode=subscribe&hub.verify_token=smoke-verify&hub.challenge=c1'),
         );
-        assert(verify.status === 200 && (await verify.text()) === 'c1', `adapter GET status ${verify.status}`);
+        assert(verify.status === 200 && (await verify.text()) === 'c1', `fetch handler GET status ${verify.status}`);
 
         const body = JSON.stringify({
             object: 'whatsapp_business_account',
@@ -154,7 +149,7 @@ async function checkAdapter(createHandler, context) {
                             value: {
                                 messaging_product: 'whatsapp',
                                 metadata: { display_phone_number: '1', phone_number_id: String(PHONE_NUMBER_ID + 1) },
-                                messages: [{ from: '1', id: 'wamid.hono', timestamp: '1', type: 'text', text: { body: 'hono' } }],
+                                messages: [{ from: '1', id: 'wamid.fetch', timestamp: '1', type: 'text', text: { body: 'fetch' } }],
                             },
                         },
                     ],
@@ -163,19 +158,17 @@ async function checkAdapter(createHandler, context) {
         });
         const post = async (sig) =>
             wa.webhook(
-                context(
-                    new Request('https://example.com/webhook', {
-                        method: 'POST',
-                        body,
-                        headers: { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${sig}` },
-                    }),
-                ),
+                new Request('https://example.com/webhook', {
+                    method: 'POST',
+                    body,
+                    headers: { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${sig}` },
+                }),
             );
         const ok = await post(await generateXHub256SigAsync(body, APP_SECRET));
-        assert(ok.status === 200, `adapter POST status ${ok.status}`);
-        assert(received.length === 1 && received[0] === 'hono', 'adapter onText handler ran once');
+        assert(ok.status === 200, `fetch handler POST status ${ok.status}`);
+        assert(received.length === 1 && received[0] === 'fetch', 'fetch handler onText handler ran once');
         const bad = await post('0'.repeat(64));
-        assert(bad.status === 401 && received.length === 1, `adapter bad signature status ${bad.status}`);
+        assert(bad.status === 401 && received.length === 1, `fetch handler bad signature status ${bad.status}`);
     } finally {
         wa.destroy();
     }
@@ -337,10 +330,9 @@ async function checkTesting() {
 export async function runSmoke() {
     const userAgent = await checkClient();
     await checkWebhook();
-    await checkAdapter(fetchWebhookHandler, (request) => request);
-    await checkAdapter(honoWebhookHandler, (request) => ({ req: { raw: request } }));
+    await checkFetchHandler();
     await checkFlow();
     await checkTesting();
     await checkMediaAndRateLimits();
-    return `ok: client, signed webhook, fetch and hono adapters, encrypted flow, testing helpers, media upload (${userAgent})`;
+    return `ok: client, signed webhook, fetch handler, encrypted flow, testing helpers, media upload (${userAgent})`;
 }

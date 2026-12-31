@@ -1,7 +1,7 @@
-import type { WebhookMessage, WhatsApp } from 'meta-cloud-api';
+import type { InteractiveMessageHandler } from 'meta-cloud-api';
 import { InteractiveTypesEnum } from 'meta-cloud-api';
 
-export const handleInteractiveMessage = async (whatsapp: WhatsApp, message: WebhookMessage) => {
+export const handleInteractiveMessage: InteractiveMessageHandler = async (whatsapp, { message }) => {
     await whatsapp.messages.markAsRead({ messageId: message.id });
     await whatsapp.messages.showTypingIndicator({ messageId: message.id });
 

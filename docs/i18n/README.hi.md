@@ -108,9 +108,9 @@ await wa.messages.image({ to: '1234567890', body: { link: 'https://example.com/i
 | Hosted inbox और phone numbers | नहीं | नहीं | Kapso account के साथ | नहीं |
 | Webhook server support | web `Request` या Node का `(req, res)` लेने वाला कोई भी | adapter खुद बनाएँ | adapter खुद बनाएँ | 11 targets |
 | Runtime dependencies | कोई नहीं | ky, openapi-fetch | zod | कोई नहीं |
-| न्यूनतम Node.js | 20.12 | 22 | 20.19 | 22.13 |
+| न्यूनतम Node.js | 22 | 22 | 20.19 | 22.13 |
 
-यह जानकारी 31 December 2026 को published npm packages (3.17.1, 9.2.0, 0.4.0 और 6.4.1) से पढ़ी गई है। "नहीं" का मतलब है कि package में इसके लिए कोई method नहीं है। @great-detail/whatsapp Meta की OpenAPI file से generate किया गया एक experimental client भी export करता है, जिसे यहाँ नहीं गिना गया है। कोई गलती मिली? [Issue खोलें](https://github.com/froggy1014/meta-cloud-api/issues)।
+यह जानकारी 31 December 2026 को published npm packages (4.0.0, 9.2.0, 0.4.0 और 6.4.1) से पढ़ी गई है। "नहीं" का मतलब है कि package में इसके लिए कोई method नहीं है। @great-detail/whatsapp Meta की OpenAPI file से generate किया गया एक experimental client भी export करता है, जिसे यहाँ नहीं गिना गया है। कोई गलती मिली? [Issue खोलें](https://github.com/froggy1014/meta-cloud-api/issues)।
 
 **`whatsapp` package से आ रहे हैं?** [Migration guide](https://meta-cloud-api.site/hi/getting-started/migrate-from-whatsapp-nodejs-sdk) archived SDK के हर API (config, messages, templates, webhooks, errors) को meta-cloud-api से map करती है, एक checklist के साथ।
 
@@ -192,13 +192,13 @@ app.all('/webhook', toNodeHandler(Whatsapp.webhook));
 | Hono | `app.all('/webhook', (c) => whatsapp.webhook(c.req.raw))` | [Hono](https://meta-cloud-api.site/hi/guides/hono/) |
 | Bun, Deno, Cloudflare Workers, SvelteKit, Astro, React Router, Nitro, Elysia, Koa, AWS Lambda, `node:http` | एक-दो लाइन | [अपना server खुद लाएँ](https://meta-cloud-api.site/hi/guides/any-framework/) |
 
-`expressWebhookHandler` और पिछले versions के बाकी per-framework handlers अब भी काम करते हैं। इनकी जगह इस handler को अपनाने के लिए इन्हें deprecated कर दिया गया है।
+Version 4 में `expressWebhookHandler` और बाकी per-framework handlers हटा दिए गए। [नए तरीके पर आने](https://meta-cloud-api.site/hi/guides/any-framework/#per-framework-handlers-से-आ-रहे-हैं) में सिर्फ़ route बदलता है।
 
 सभी 30+ webhook field types supported हैं — messages, statuses, templates, flows, groups, calls, और भी बहुत कुछ। Handlers की पूरी list के लिए [Webhooks documentation](https://meta-cloud-api.site/) देखें।
 
 ## ज़रूरतें
 
-- **Node.js** 20.12+, **Bun**, **Deno**, **Cloudflare Workers** या **Vercel Edge** — कोई runtime dependency नहीं, कोई `node:*` import नहीं ([runtime guide](https://meta-cloud-api.site/hi/guides/runtimes))
+- **Node.js** 22+, **Bun**, **Deno**, **Cloudflare Workers** या **Vercel Edge** — कोई runtime dependency नहीं, कोई `node:*` import नहीं ([runtime guide](https://meta-cloud-api.site/hi/guides/runtimes))
 - **TypeScript** 4.5+ (TypeScript प्रोजेक्ट्स के लिए)
 
 ## Resources
