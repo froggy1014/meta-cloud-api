@@ -1,6 +1,5 @@
 {
     "buildCommand": "pnpm build",
-    "outputDirectory": "dist",
     "framework": "astro",
     "devCommand": "pnpm dev",
     "redirects": [

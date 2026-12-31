@@ -1,0 +1,63 @@
+name: MCP Registry
+
+# Lists each new meta-cloud-api-mcp version at https://registry.modelcontextprotocol.io.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: ${{ github.workflow }}
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Publish
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/mcp
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v5
+
+      - name: Look for a new version
+        id: version
+        run: |
+          name="$(jq -r .mcpName package.json)"
+          version="$(jq -r .version package.json)"
+          listed="$(curl -fsS --get https://registry.modelcontextprotocol.io/v0/servers --data-urlencode "search=$name" \
+            | jq --arg v "$version" '[.servers[] | (.server // .) | select(.version == $v)] | length')"
+          if [ "$listed" -gt 0 ]; then
+            echo "$name $version is already listed."
+            exit 0
+          fi
+          # A release shows up on npm a few minutes after it is published.
+          for _ in $(seq 40); do
+            if [ "$(curl -fsS "https://registry.npmjs.org/meta-cloud-api-mcp" | jq -r --arg v "$version" '.versions[$v].mcpName // ""')" = "$name" ]; then
+              echo "publish=$version" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::notice::meta-cloud-api-mcp@$version with mcpName $name is not on npm, so there is nothing to list."
+
+      - name: Publish
+        if: steps.version.outputs.publish
+        env:
+          VERSION: ${{ steps.version.outputs.publish }}
+          PUBLISHER: https://github.com/modelcontextprotocol/registry/releases/download/v1.8.28/mcp-publisher_linux_amd64.tar.gz
+          SHA256: 8ba42ca239ce11eea875c006dd258e7992ee0bbac2ebc8adcb3a5aeeb9493943
+        run: |
+          curl -fsSL "$PUBLISHER" -o "$RUNNER_TEMP/publisher.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/publisher.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/publisher.tar.gz" -C "$RUNNER_TEMP" mcp-publisher
+          jq --arg v "$VERSION" '.version = $v | .packages[0].version = $v' server.json > "$RUNNER_TEMP/server.json"
+          mv "$RUNNER_TEMP/server.json" server.json
+          "$RUNNER_TEMP/mcp-publisher" login github-oidc
+          "$RUNNER_TEMP/mcp-publisher" publish

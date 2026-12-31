@@ -1,9 +1,9 @@
 ---
 title: Build with an AI agent
-description: Let Claude Code, Cursor or another agent write, check and submit your WhatsApp templates and Flows, and add the code to your project.
+description: Connect Claude, ChatGPT, Claude Code, Cursor or another agent, and let it write, check and submit your WhatsApp templates and Flows.
 ---
 
-import { Tabs, TabItem } from '@astrojs/starlight/components';
+import { LinkButton, Tabs, TabItem } from '@astrojs/starlight/components';
 
 Say what you want to send. Your agent writes the template or [Flow](/api/flows/), checks it against Meta's rules, and gives you a preview you can tap through. When you say so, it submits the draft to your own account and adds the TypeScript to your project.
 
@@ -13,7 +13,44 @@ Say what you want to send. Your agent writes the template or [Flow](/api/flows/)
 >
 > **You:** Good. Submit them.
 
-## Install
+## Connect by address
+
+Nothing to install, and no account or token needed:
+
+```text
+https://meta-cloud-api.site/mcp
+```
+
+<Tabs syncKey="chat">
+<TabItem label="Claude">
+
+On the web, desktop or phone, one connection covers them all:
+
+1. Open [your connectors](https://claude.ai/settings/connectors), add a custom connector and paste the address.
+2. For the sign-in method, choose **No sign-in**.
+
+In a Team or Enterprise plan, an owner adds it under **Organization settings > Connectors**.
+
+</TabItem>
+<TabItem label="ChatGPT">
+
+1. Open [your plugins](https://chatgpt.com/plugins), choose the plus button, then **Add custom MCP server**. If it is missing, your workspace may not allow it.
+2. Paste the address and choose **No authentication**.
+3. In a new chat, type `@` and pick it.
+
+</TabItem>
+<TabItem label="Others">
+
+Any client that takes a remote [MCP](https://modelcontextprotocol.io) server over Streamable HTTP can use the address, without authentication.
+
+</TabItem>
+</Tabs>
+
+This server designs, checks, previews and writes the code. It cannot reach a WhatsApp account, and it does not save your drafts: the preview link holds the whole draft, so anyone who has the link can read it.
+
+## Install to submit and send
+
+This one runs on your computer, with your own credentials, so it can also submit, publish and send.
 
 <Tabs syncKey="agent">
 <TabItem label="Claude Code">
@@ -28,7 +65,9 @@ claude plugin install whatsapp@meta-cloud-api
 </TabItem>
 <TabItem label="Cursor">
 
-Add this to `.cursor/mcp.json` in your project:
+<LinkButton href="cursor://anysphere.cursor-deeplink/mcp/install?name=whatsapp&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIm1ldGEtY2xvdWQtYXBpLW1jcEAyIl19">Add to Cursor</LinkButton>
+
+Or add this to `.cursor/mcp.json` in your project:
 
 ```json
 {
@@ -44,7 +83,9 @@ Add this to `.cursor/mcp.json` in your project:
 </TabItem>
 <TabItem label="VS Code">
 
-Add this to `.vscode/mcp.json` in your project:
+<LinkButton href="vscode:mcp/install?%7B%22name%22%3A%22whatsapp%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22meta-cloud-api-mcp%402%22%5D%7D">Add to VS Code</LinkButton>
+
+Or add this to `.vscode/mcp.json` in your project:
 
 ```json
 {
@@ -69,7 +110,7 @@ npx -y meta-cloud-api-mcp@2
 </TabItem>
 </Tabs>
 
-It needs Node.js 20.12 or later. You can start designing now, without a Meta account.
+It needs Node.js 20.12 or later.
 
 ## Ask for something
 
@@ -82,7 +123,7 @@ The preview opens in the [builder](/builder/). To change something by hand, edit
 
 ## Connect your account
 
-To submit and send, the server needs your credentials. Put them in your project's `.env.local` yourself, and keep the token out of the chat:
+To submit and send, the installed server needs your credentials. Put them in your project's `.env.local` yourself, and keep the token out of the chat:
 
 ```bash
 CLOUD_API_ACCESS_TOKEN=

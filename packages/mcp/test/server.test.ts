@@ -1,13 +1,17 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { deflateRawSync } from 'node:zlib';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockCloudApi, type MockCloudApi } from '../../../src/testing/index.ts';
 import { fromHash, toHash } from '../../../website/src/builder/share.ts';
 import { flowStarters, templateStarters } from '../../../website/src/builder/starters.ts';
+import { handle } from '../src/hosted.ts';
+import { shortLink, unpack } from '../src/pack.ts';
 import { createServer } from '../src/server.ts';
 
 const reminder = {
@@ -401,5 +405,52 @@ describe('the account', () => {
         mock.on('GET', '/777/phone_numbers', () => ({ data: [] }));
         expect((await call('check_setup')).failed).toBeFalsy();
         expect(mock.requests).toHaveLength(1);
+    });
+});
+
+describe('the hosted server', () => {
+    const ADDRESS = 'https://meta-cloud-api.site/mcp';
+    const post = (body: string) => handle(new Request(ADDRESS, { method: 'POST', body }));
+
+    it('designs without an account and remembers nothing', async () => {
+        const client = new Client({ name: 'test', version: '1' });
+        const fetch = (url: string | URL, init?: RequestInit) => handle(new Request(url, init));
+        await client.connect(new StreamableHTTPClientTransport(new URL(ADDRESS), { fetch }));
+        const call = async (name: string, args: Record<string, unknown>) =>
+            ((await client.callTool({ name, arguments: args })).content as { text: string }[])[0].text;
+
+        const { tools } = await client.listTools();
+        expect(tools.map(({ name }) => name)).toEqual(['design_template', 'design_flow', 'open_draft', 'get_code']);
+        const link = (await call('design_flow', booking)).match(/https:\S+\/d\/\S+/)?.[0] ?? '';
+        expect(await call('get_code', { link, flowId: '42' })).toContain("flowId: '42'");
+        expect(await call('open_draft', { link })).toContain('Book a cut');
+        const broken = (await call('design_template', reminder)).match(/https:\S+\/d\/\S+/)?.[0];
+        expect(await call('get_code', { link: broken })).toContain('still has problems');
+        expect(mock.requests).toHaveLength(0);
+        await client.close();
+    });
+
+    it('hands a draft over to the server on the computer', async () => {
+        const { call } = await connect();
+        const link = shortLink({ mode: 'template', draft: templateStarters[0].draft });
+        expect((await call('open_draft', { link })).said).toContain('passes every check');
+    });
+
+    it('opens only whole drafts', () => {
+        for (const { draft } of flowStarters) {
+            const code = shortLink({ mode: 'flow', draft }).split('/d/')[1];
+            expect(fromHash(unpack(code) ?? '')).toMatchObject({ mode: 'flow', draft });
+            expect(unpack(code.slice(0, -20))).toBeNull();
+        }
+        expect(unpack(deflateRawSync('x'.repeat(1_000_000)).toString('base64url'))).toBeNull();
+        expect(unpack(deflateRawSync('{"mode":"other","draft":{}}').toString('base64url'))).toBeNull();
+    });
+
+    it('refuses what it cannot read', async () => {
+        expect((await post('no')).status).toBe(400);
+        expect((await post('x'.repeat(300_000))).status).toBe(413);
+        expect((await handle(new Request(ADDRESS))).status).toBe(405);
+        const preflight = await handle(new Request(ADDRESS, { method: 'OPTIONS' }));
+        expect(preflight.headers.get('access-control-allow-origin')).toBe('*');
     });
 });
