@@ -46,6 +46,23 @@ Any client that takes a remote [MCP](https://modelcontextprotocol.io) server ove
 
 This server designs, checks, previews and writes the code. It cannot reach a WhatsApp account, and it does not save your drafts. The preview link holds the whole draft, so anyone who has the link can read it, and opening it sends the draft to this site, whose host may keep the address in its request log. Leave customer data out of drafts.
 
+## Sign in with Meta to submit templates
+
+Meta runs its own [WhatsApp server](https://developers.facebook.com/documentation/mcp/whatsapp-business-tools-mcp), where you sign in with your Meta account. Add it next to the address above, and your agent can submit the template it designed and send it, with nothing to install and no token to copy:
+
+```text
+https://mcp.facebook.com/whatsapp_business_tools
+```
+
+- **Works in** Claude Code, Claude Desktop, ChatGPT and Codex. Meta explains [how to connect each one](https://developers.facebook.com/documentation/mcp/connect-an-mcp-client).
+- **You need** admin access to the business and to a Meta app with WhatsApp.
+- **It is a beta** that Meta is opening gradually, so your account may not have it yet.
+- **Not included:** creating or publishing Flows, creating login code templates, and sending a template that has a Flow button. Use the installed server below for those.
+- **Images, videos and documents** in a header need a public link to a sample file.
+- **To disconnect**, open **Settings > Your Activity > Business Integrations** on Facebook.
+
+You sign in at Meta, and this site never sees your account or a token. Meta's tools show a summary before they create or send, but it is your agent that passes on your yes. Keep your client's own approval on for them, and read the text and the recipient first.
+
 ## Install to submit and send
 
 This one runs on your computer, with your own credentials, so it can also submit, publish and send.

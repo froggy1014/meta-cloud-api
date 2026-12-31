@@ -470,6 +470,32 @@ describe('the hosted server', () => {
         await client.close();
     });
 
+    it("hands a template over to Meta's own server without reaching an account itself", async () => {
+        const client = new Client({ name: 'test', version: '1' });
+        const fetch = (url: string | URL, init?: RequestInit) => handle(new Request(url, init));
+        await client.connect(new StreamableHTTPClientTransport(new URL(ADDRESS), { fetch }));
+        expect(client.getInstructions()).toContain('https://mcp.facebook.com/whatsapp_business_tools');
+        expect(client.getInstructions()).toContain('Never ask for an access token');
+        expect(client.getInstructions()).toContain('url_example takes only what replaces {{1}}');
+
+        const { tools } = await client.listTools();
+        const inputs = tools.flatMap(({ inputSchema }) => Object.keys(inputSchema.properties ?? {}));
+        expect(inputs.filter((name) => /token|secret|account|password/i.test(name))).toEqual([]);
+
+        const draft = templateStarters[0].draft;
+        const link = shortLink({ mode: 'template', draft });
+        const { content } = await client.callTool({ name: 'get_code', arguments: { link, all: true } });
+        const said = (content as { text: string }[])[0].text;
+        const json = said.match(/template\.json:.*\n```json\n([\s\S]*?)\n```/)?.[1] ?? '';
+        expect(JSON.parse(json)).toMatchObject({
+            name: draft.name,
+            category: draft.category,
+            language: draft.language,
+        });
+        expect(mock.requests).toHaveLength(0);
+        await client.close();
+    });
+
     it('hands a draft over to the server on the computer', async () => {
         const { call } = await connect();
         const link = shortLink({ mode: 'template', draft: templateStarters[0].draft });
