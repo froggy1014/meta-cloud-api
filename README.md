@@ -11,6 +11,8 @@
 
   <p><a href="https://meta-cloud-api.site/">Docs</a> · <a href="https://playground.meta-cloud-api.site/">Playground</a> · <a href="https://meta-cloud-api.site/getting-started/installation">Getting Started</a></p>
 
+  <a href="https://meta-cloud-api.site/film/launch.mp4"><img src="public/readme-film.webp" width="800" alt="A customer taps Confirm in a WhatsApp chat, one typed line of code runs, and the reply arrives. Opens the full 26-second film."></a>
+
 </div>
 
 ## Quick Start
