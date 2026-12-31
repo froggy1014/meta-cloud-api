@@ -1,5 +1,21 @@
 # meta-cloud-api
 
+## 3.17.0
+
+### Minor Changes
+
+- 3a03cf7: Add `fetchWebhookHandler`, a webhook handler that takes a web `Request` and returns a `Response`. It connects the SDK to Bun, Deno, Cloudflare Workers, SvelteKit, Astro, React Router, Elysia, Nitro and any other framework built on those types, with the same `GET`, `POST`, `webhook`, `flow`, `processor` and `destroy` as the other adapters.
+- 3927176: Send interactive messages without the nested payload: `messages.buttons`, `messages.list`, `messages.ctaUrl` and `messages.flow`. The `interactive*` methods stay as they are.
+
+  Template messages:
+
+  - `language` accepts a plain code (`'en_US'`), and component, parameter and button types accept plain strings in either case.
+  - Fix the types of image, video and document header parameters. They now match what Meta accepts: `{ type: 'image', image: { link } }`. The old flat shape was always rejected by Meta.
+  - Fix the type of date and time parameters, and add location headers, named parameters, coupon codes and Flow button parameters.
+  - `index` of a button accepts a number. `ButtonPositionEnum` is deprecated because its values start at 1 while Meta counts from 0, so `First` addressed the second button.
+
+  Template management: `createTemplate` accepts plain language and category codes and checks authentication templates (body, footer and `otp_type` with the fields each type needs). Also `parameter_format`, `VOICE_CALL` buttons, GIF headers, and `after`/`before` cursors in `getTemplates`.
+
 ## 3.16.0
 
 ### Minor Changes
