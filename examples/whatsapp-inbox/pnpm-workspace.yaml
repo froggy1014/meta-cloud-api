@@ -1,0 +1,5 @@
+# A project of its own: it must install the same way here, on Vercel and in Docker.
+packages:
+    - '.'
+onlyBuiltDependencies:
+    - sharp

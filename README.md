@@ -189,6 +189,7 @@ All 30+ webhook field types are supported — messages, statuses, templates, flo
 
 | Example | Description |
 |---|---|
+| [whatsapp-inbox](./examples/whatsapp-inbox/) | Shared inbox with a bot that hands over to people. Runs without keys, on Vercel or with `docker compose up` |
 | [express-simple](./examples/express-simple/) | Basic Express.js integration |
 | [express-production](./examples/express-production/) | Production-ready with conversation flows, DB, and queues |
 | [nextjs-app-router](./examples/nextjs-app-router-example/) | Next.js App Router integration |

@@ -9,6 +9,18 @@ Learn how to deploy your WhatsApp applications to production with proper securit
 
 Deploying a WhatsApp application requires careful consideration of security, reliability, performance, and monitoring. This guide covers deployment strategies for various platforms and environments.
 
+## Start from a Working App
+
+[whatsapp-inbox](https://github.com/froggy1014/meta-cloud-api/tree/main/examples/whatsapp-inbox) is a shared inbox: a bot answers first, and a person can take over any chat. It checks webhook signatures, answers Meta before the bot runs, and keeps chats in Redis. Without keys it starts in demo mode, so you can try it before you have a number.
+
+[Deploy it to Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Ffroggy1014%2Fmeta-cloud-api%2Ftree%2Fmain%2Fexamples%2Fwhatsapp-inbox&project-name=whatsapp-inbox&repository-name=whatsapp-inbox), or run it with Docker:
+
+```bash
+npx degit froggy1014/meta-cloud-api/examples/whatsapp-inbox whatsapp-inbox
+cd whatsapp-inbox
+docker compose up
+```
+
 ## Pre-Deployment Checklist
 
 Before deploying to production, ensure you have:

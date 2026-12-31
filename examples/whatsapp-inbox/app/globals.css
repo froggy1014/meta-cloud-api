@@ -1,0 +1,18 @@
+@import "tailwindcss";
+@import "../components/ui/whatsapp/styles/whatsapp.css";
+
+/* whatsapp.css switches its colours with .dark on <html>; dark: utilities follow. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+body {
+    font-family: var(--font-wa, "Segoe UI", "Helvetica Neue", Arial, sans-serif);
+    background: var(--wa-bg-deeper);
+    color: var(--wa-text-primary);
+}
+
+.wa-wallpaper {
+    background:
+        linear-gradient(var(--wa-wallpaper-tint), var(--wa-wallpaper-tint)),
+        var(--wa-wallpaper-image) 0 0 / 412px repeat,
+        var(--wa-wallpaper-bg);
+}
