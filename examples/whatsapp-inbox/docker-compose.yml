@@ -1,0 +1,45 @@
+# docker compose up                    the inbox on http://localhost:3000
+# docker compose --profile tunnel up   plus a public address for Meta's webhook
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:${PORT:-3000}:3000'
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: 3000
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Without TUNNEL_TOKEN: a temporary https address, printed in the log.
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate ${TUNNEL_TOKEN:+run}
+    environment:
+      TUNNEL_URL: http://app:3000
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  redis-data:

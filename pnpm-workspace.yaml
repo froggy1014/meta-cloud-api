@@ -2,4 +2,6 @@ packages:
     - '.'
     - 'website'
     - 'examples/*'
+    # A template people copy and deploy: it has its own lockfile.
+    - '!examples/whatsapp-inbox'
     - 'packages/*'

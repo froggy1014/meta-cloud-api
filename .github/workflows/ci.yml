@@ -120,6 +120,55 @@ jobs:
         if: matrix.runtime == 'workerd'
         run: pnpm smoke:workerd
 
+  # The Vercel and Docker template has its own lockfile and uses the SDK from npm,
+  # as in a copy of it.
+  inbox-template:
+    name: Inbox template
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples/whatsapp-inbox
+    services:
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 10
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v5
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: examples/whatsapp-inbox/package.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+          cache-dependency-path: examples/whatsapp-inbox/pnpm-lock.yaml
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run Tests
+        run: pnpm test
+        env:
+          TEST_REDIS_URL: redis://localhost:6379
+
+      # Also builds the app and checks its types.
+      - name: Docker image
+        run: docker compose up --build --detach --wait --wait-timeout 60
+
+      - name: Demo mode answers
+        run: |
+          curl --fail --silent --cookie-jar jar http://localhost:3000/api/chats
+          curl --fail --silent --cookie jar -H 'content-type: application/json' \
+            -d '{"type":"text","body":{"body":"Hi"}}' http://localhost:3000/api/simulate
+          curl --fail --silent --cookie jar http://localhost:3000/api/chats | grep '"from":"business"'
+
   scaffold:
     name: create-whatsapp-app smoke (${{ matrix.template }})
     runs-on: ubuntu-latest

@@ -15,7 +15,8 @@
             "*.ts",
             "*.js",
             "*.json",
-            "!website/src/components/ui"
+            "!website/src/components/ui",
+            "!examples/whatsapp-inbox/components/ui"
         ]
     },
     "formatter": {
