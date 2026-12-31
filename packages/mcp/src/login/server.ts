@@ -28,10 +28,10 @@ function createServer({ name }: Extract<Access, { ok: true }>): McpServer {
 const notFound = () => new Response(null, { status: 404 });
 
 /** Only a 401 says where to sign in. On the others an agent would sign in over and over. */
-function refuse(request: Request, reason: Extract<Access, { ok: false }>['reason']): Response {
+function refuse(reason: Extract<Access, { ok: false }>['reason']): Response {
     const status = { login: 401, forbidden: 403, unavailable: 503 }[reason];
     const error = { login: 'unauthorized', forbidden: 'forbidden', unavailable: 'unavailable' }[reason];
-    const metadata = `${siteOrigin(request.url)}${METADATA_PATH}`;
+    const metadata = `${siteOrigin()}${METADATA_PATH}`;
     return Response.json(
         { error },
         { status, headers: reason === 'login' ? { 'www-authenticate': `Bearer resource_metadata="${metadata}"` } : {} },
@@ -42,7 +42,7 @@ export async function handle(request: Request, check: typeof authenticate = auth
     if (!settings()) return notFound();
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: { allow: 'POST' } });
     const access = await check(bearerToken(request.headers.get('authorization')));
-    if (!access.ok) return refuse(request, access.reason);
+    if (!access.ok) return refuse(access.reason);
 
     const server = createServer(access);
     const transport = new WebStandardStreamableHTTPServerTransport({
@@ -58,11 +58,11 @@ export async function handle(request: Request, check: typeof authenticate = auth
 }
 
 /** Docs: https://www.rfc-editor.org/rfc/rfc9728 */
-export function metadata(request: Request): Response {
+export function metadata(): Response {
     const config = settings();
     if (!config) return notFound();
     return Response.json({
-        resource: `${siteOrigin(request.url)}${MCP_PATH}`,
+        resource: `${siteOrigin()}${MCP_PATH}`,
         authorization_servers: [`${config.url}/auth/v1`],
         bearer_methods_supported: ['header'],
         scopes_supported: ['email'],

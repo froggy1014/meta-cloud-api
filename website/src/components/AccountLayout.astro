@@ -1,0 +1,146 @@
+---
+import '@fontsource-variable/mona-sans/standard.css';
+
+interface Props {
+    title: string;
+}
+const { title } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="robots" content="noindex" />
+        <title>{title} | meta-cloud-api</title>
+        <link rel="icon" href="/favicon.ico" />
+    </head>
+    <body>
+        <main>
+            <slot />
+        </main>
+    </body>
+</html>
+
+<style is:global>
+    :root {
+        color-scheme: light dark;
+        --ground: #f0f2f5;
+        --card: #fff;
+        --ink: #111b21;
+        --quiet: #5b6b74;
+        --line: #dfe5e7;
+        --accent: #008069;
+        --accent-ink: #fff;
+        --focus: #0b6fb0;
+    }
+
+    @media (prefers-color-scheme: dark) {
+        :root {
+            --ground: #0b141a;
+            --card: #111b21;
+            --ink: #f3f7f8;
+            --quiet: #a3b0b7;
+            --line: #2a3942;
+            --accent: #00a884;
+            --accent-ink: #0b1f17;
+            --focus: #53bdeb;
+        }
+    }
+
+    * {
+        box-sizing: border-box;
+        margin: 0;
+    }
+
+    body {
+        display: grid;
+        min-height: 100dvh;
+        place-items: center;
+        padding: 1.5rem 1rem;
+        background: var(--ground);
+        color: var(--ink);
+        font:
+            1rem / 1.5 "Mona Sans Variable",
+            system-ui,
+            sans-serif;
+    }
+
+    main {
+        display: grid;
+        gap: 1.25rem;
+        width: 100%;
+        max-width: 28rem;
+        padding: 1.75rem;
+        border: 1px solid var(--line);
+        border-radius: 1rem;
+        background: var(--card);
+        overflow-wrap: anywhere;
+    }
+
+    h1 {
+        font-size: 1.375rem;
+        line-height: 1.3;
+        text-wrap: balance;
+    }
+
+    h2 {
+        font-size: 1rem;
+    }
+
+    ul {
+        padding-left: 1.25rem;
+    }
+
+    .quiet {
+        color: var(--quiet);
+        font-size: 0.875rem;
+    }
+
+    a {
+        color: var(--accent);
+    }
+
+    button {
+        min-height: 2.75rem;
+        width: 100%;
+        padding: 0.5rem 1rem;
+        border: 1px solid var(--line);
+        border-radius: 0.625rem;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+    }
+
+    button.main {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--accent-ink);
+    }
+
+    :focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+    }
+
+    .logo {
+        display: grid;
+        flex: none;
+        place-items: center;
+        width: 3rem;
+        height: 3rem;
+        border: 1px solid var(--line);
+        border-radius: 0.75rem;
+        background: #fff;
+        color: #111b21;
+        font-weight: 700;
+    }
+
+    .logo img {
+        width: 1.75rem;
+        height: 1.75rem;
+    }
+</style>

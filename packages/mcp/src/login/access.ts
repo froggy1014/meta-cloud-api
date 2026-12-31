@@ -14,10 +14,12 @@ export function bearerToken(header: string | null): string | null {
     return /^Bearer +(\S+)$/i.exec(header ?? '')?.[1] ?? null;
 }
 
-/** The host of a request can be made up, so only this computer is believed. */
-export function siteOrigin(url: string): string {
-    const { origin, hostname } = new URL(url);
-    return hostname === 'localhost' || hostname === '127.0.0.1' ? origin : SITE;
+/**
+ * This site's own address. It is not read from the request, whose host can be made up and is "localhost" on Vercel
+ * for a host Astro does not know. Set ACCOUNT_MCP_ORIGIN to try the sign-in on your own computer.
+ */
+export function siteOrigin(): string {
+    return process.env.ACCOUNT_MCP_ORIGIN || SITE;
 }
 
 /** Where to go after signing in: back to a waiting request, or to the account page. */

@@ -1,0 +1,35 @@
+---
+import { siteOrigin } from '../../../../packages/mcp/src/login/access.ts';
+import AccountLayout from '../../components/AccountLayout.astro';
+import { connect, isOwnForm, protect } from '../../lib/account.ts';
+
+export const prerender = false;
+
+const supabase = connect(Astro);
+if (!supabase) return new Response(null, { status: 404 });
+protect(Astro.response.headers);
+
+let failed = Astro.url.searchParams.has('failed');
+if (Astro.request.method === 'POST') {
+    if (!isOwnForm(Astro.request)) return new Response(null, { status: 403 });
+    const { data } = await supabase.auth.signInWithOAuth({
+        provider: 'github',
+        options: { redirectTo: `${siteOrigin()}/account/callback`, skipBrowserRedirect: true },
+    });
+    if (data.url) return Astro.redirect(data.url, 303);
+    failed = true;
+}
+---
+
+<AccountLayout title="Sign in">
+    <img src="/logo.svg" alt="" width="48" height="48" />
+    <h1>Sign in to connect your agent</h1>
+    {failed && <p role="alert">That did not work. Please try again.</p>}
+    <p>meta-cloud-api uses your GitHub name and email to know which agents are yours. It cannot see your code.</p>
+    <form method="post" action="/account/signin/">
+        <button class="main">Continue with GitHub</button>
+    </form>
+    <p class="quiet">
+        Designing templates and Flows needs no account. <a href="/getting-started/ai-agents/">See how to connect</a>
+    </p>
+</AccountLayout>

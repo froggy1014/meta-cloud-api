@@ -62,7 +62,7 @@ describe('the switch', () => {
     it('hides the server and its metadata', async () => {
         vi.stubEnv('ACCOUNT_MCP_ENABLED', '');
         expect((await handle(new Request(ADDRESS, { method: 'POST' }))).status).toBe(404);
-        expect(metadata(new Request(ADDRESS)).status).toBe(404);
+        expect(metadata().status).toBe(404);
     });
 });
 
@@ -72,10 +72,10 @@ describe('addresses', () => {
         for (const header of ['Basic abc', 'Bearer ', 'Bearer a b', null]) expect(bearerToken(header)).toBeNull();
     });
 
-    it('never takes the host of a request at its word', () => {
-        expect(siteOrigin('http://localhost:4321/x')).toBe('http://localhost:4321');
-        for (const url of ['https://evil.com/x', 'http://localhost.evil.com/x', 'https://meta-cloud-api.site/x'])
-            expect(siteOrigin(url)).toBe('https://meta-cloud-api.site');
+    it('knows its own address from the settings, not from the request', () => {
+        expect(siteOrigin()).toBe('https://meta-cloud-api.site');
+        vi.stubEnv('ACCOUNT_MCP_ORIGIN', 'http://localhost:4321');
+        expect(siteOrigin()).toBe('http://localhost:4321');
     });
 
     it('returns after sign-in only to its own pages', () => {
@@ -141,7 +141,7 @@ describe('the server behind the sign-in', () => {
     });
 
     it('names the authorization server', async () => {
-        expect(await metadata(new Request(ADDRESS)).json()).toEqual({
+        expect(await metadata().json()).toEqual({
             resource: ADDRESS,
             authorization_servers: ['https://ref.supabase.co/auth/v1'],
             bearer_methods_supported: ['header'],

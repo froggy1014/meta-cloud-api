@@ -1,0 +1,126 @@
+---
+import { accountName } from '../../../../packages/mcp/src/login/auth.ts';
+import { type Consent, decide, loadConsent } from '../../../../packages/mcp/src/login/consent.ts';
+import AccountLayout from '../../components/AccountLayout.astro';
+import AppLogo from '../../components/AppLogo.astro';
+import { connect, isOwnForm, protect, rememberReturn, signedIn } from '../../lib/account.ts';
+
+export const prerender = false;
+
+const supabase = connect(Astro);
+if (!supabase) return new Response(null, { status: 404 });
+protect(Astro.response.headers);
+
+const posted = Astro.request.method === 'POST';
+if (posted && !isOwnForm(Astro.request)) return new Response(null, { status: 403 });
+const form = posted ? await Astro.request.formData() : null;
+const id = form ? form.get('authorization_id') : Astro.url.searchParams.get('authorization_id');
+
+const user = await signedIn(supabase);
+if (user === 'nobody') {
+    rememberReturn(Astro, `/oauth/consent?authorization_id=${id}`);
+    return Astro.redirect('/account/signin/', 303);
+}
+const consent: Consent =
+    user === 'unavailable'
+        ? { kind: 'unavailable' }
+        : form
+          ? await decide(supabase, id, form.get('choice'))
+          : await loadConsent(supabase, id);
+// Not Astro.redirect, which is for addresses of this site: this one belongs to the app.
+if (consent.kind === 'redirect') return new Response(null, { status: 303, headers: { location: consent.url } });
+if (consent.kind === 'unavailable') Astro.response.status = 503;
+if (consent.kind === 'expired') Astro.response.status = 400;
+---
+
+<AccountLayout title="Connect an agent">
+    {
+        consent.kind === 'ask' && user !== 'unavailable' && (
+            <>
+                <div class="logos">
+                    <AppLogo app={consent.app} logo={consent.logo} />
+                    <span class="quiet" aria-hidden="true">
+                        and
+                    </span>
+                    <span class="logo" aria-hidden="true">
+                        <img src="/logo.svg" alt="" />
+                    </span>
+                </div>
+                <h1>Let {consent.app} connect to your account?</h1>
+                <dl>
+                    <dt>Your account</dt>
+                    <dd>
+                        {accountName(user)} ({user.email})
+                    </dd>
+                    <dt>Returns to</dt>
+                    <dd>{consent.returnTo}</dd>
+                </dl>
+                <div>
+                    <h2>It can</h2>
+                    <ul>
+                        <li>See your account name and email</li>
+                    </ul>
+                </div>
+                <div>
+                    <h2>It cannot</h2>
+                    <ul>
+                        <li>Reach a WhatsApp account, or send anything</li>
+                    </ul>
+                </div>
+                <p>Only allow this if you just started connecting {consent.app} yourself.</p>
+                <form method="post" action="/oauth/consent">
+                    <input type="hidden" name="authorization_id" value={consent.authorizationId} />
+                    <button name="choice" value="deny">
+                        Deny
+                    </button>
+                    <button class="main" name="choice" value="allow">
+                        Allow
+                    </button>
+                </form>
+                <p class="quiet">
+                    You can disconnect it at any time under <a href="/account/">connected agents</a>.
+                </p>
+            </>
+        )
+    }
+    {
+        consent.kind === 'expired' && (
+            <>
+                <h1>This request is no longer valid</h1>
+                <p>Go back to your agent and connect again.</p>
+            </>
+        )
+    }
+    {
+        consent.kind === 'unavailable' && (
+            <>
+                <h1>The sign-in is not answering</h1>
+                <p>Please reload this page in a moment.</p>
+            </>
+        )
+    }
+</AccountLayout>
+
+<style>
+    .logos {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0.25rem 1rem;
+    }
+
+    dt {
+        color: var(--quiet);
+    }
+
+    form {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.75rem;
+    }
+</style>
