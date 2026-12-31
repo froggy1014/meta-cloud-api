@@ -155,7 +155,7 @@ createServer(toNodeHandler(whatsapp.webhook)).listen(3000);
 app.use(express.json({ verify: (req, _res, rawBody) => Object.assign(req, { rawBody }) }));
 ```
 
-With only a parsed body left, it logs a warning, and `verifyWebhookSignature: true` answers `401`.
+The parser's own size limit applies then. With only a parsed body left, `toNodeHandler` logs a warning, and `verifyWebhookSignature: true` answers `401`.
 
 ## Runtimes
 
@@ -340,8 +340,10 @@ Earlier versions had one handler per framework. They still work and take the sam
 | `nextjsAppWebhookHandler` | `fetchWebhookHandler`, and `export const { GET, POST } = whatsapp`. In a Flow route, `whatsapp.flow` is the `POST` handler itself |
 | `honoWebhookHandler` | `fetchWebhookHandler`, and `(c) => whatsapp.webhook(c.req.raw)` |
 | `expressWebhookHandler` | `fetchWebhookHandler`, and `toNodeHandler(whatsapp.webhook)` before `express.json()` |
-| `nextjsPagesWebhookHandler` | `fetchWebhookHandler`, and `export default toNodeHandler(whatsapp.webhook)` |
-| `fastifyWebhookHandler` | `fetchWebhookHandler`, and `toNodeHandler(whatsapp.webhook)` on `request.raw` and `reply.raw` |
+| `nextjsPagesWebhookHandler` | `fetchWebhookHandler`, and `export default toNodeHandler(whatsapp.webhook)`. The route must also export [`config` with `bodyParser: false`](#nextjs-pages-router) |
+| `fastifyWebhookHandler` | `fetchWebhookHandler`, and `toNodeHandler(whatsapp.webhook)` in a scope [without body parsers](#fastify). `onSend` hooks do not run there |
+
+The webhook route no longer goes through your framework's body parser, so its limits and decompression do not apply. `toNodeHandler` accepts up to 5 MB and does not unpack compressed bodies.
 
 ## Check the connection
 

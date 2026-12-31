@@ -5,6 +5,7 @@ import { jsonError } from '../fetch/fetch';
 export interface NodeWebhookRequest {
     method?: string;
     url?: string;
+    httpVersionMajor?: number;
     headers: Record<string, string | string[] | undefined>;
 }
 
@@ -12,15 +13,16 @@ export interface NodeWebhookRequest {
 export interface NodeWebhookResponse {
     statusCode: number;
     headersSent: boolean;
-    setHeader(name: string, value: string): unknown;
+    destroyed?: boolean;
+    setHeader(name: string, value: string | string[]): unknown;
     end(body?: any): unknown;
 }
 
 /** What a stream or an earlier body parser may have left on the request. */
-interface BodySources extends AsyncIterable<Uint8Array> {
+interface BodySources extends AsyncIterable<Uint8Array | string> {
     readable?: boolean;
     readableDidRead?: boolean;
-    iterator?(options: { destroyOnReturn: boolean }): AsyncIterable<Uint8Array>;
+    iterator?(options: { destroyOnReturn: boolean }): AsyncIterable<Uint8Array | string>;
     rawBody?: unknown;
     body?: unknown;
 }
@@ -35,7 +37,9 @@ async function readStream(stream: BodySources): Promise<Uint8Array<ArrayBuffer> 
     const chunks: Uint8Array[] = [];
     let size = 0;
     // Stopping early must not close the connection, or the 413 never arrives.
-    for await (const chunk of stream.iterator?.({ destroyOnReturn: false }) ?? stream) {
+    for await (const part of stream.iterator?.({ destroyOnReturn: false }) ?? stream) {
+        // Strings when something called `req.setEncoding()`
+        const chunk = typeof part === 'string' ? new TextEncoder().encode(part) : part;
         size += chunk.byteLength;
         if (size > MAX_BODY_BYTES) return undefined;
         chunks.push(chunk);
@@ -61,7 +65,7 @@ function toHeaders(headers: NodeWebhookRequest['headers']): Headers {
 
 function toUrl({ url = '/', headers }: NodeWebhookRequest): URL {
     const path = url.startsWith('/') ? url : `/${url}`;
-    const base = `http://${headers.host}`;
+    const base = `http://${headers.host ?? headers[':authority'] ?? 'localhost'}`;
     return new URL((URL.canParse(base) ? new URL(base).origin : 'http://localhost') + path);
 }
 
@@ -107,7 +111,10 @@ export function toNodeHandler(
         const init: RequestInit = { method, headers: toHeaders(req.headers) };
         if (method !== 'GET' && method !== 'HEAD') {
             const body = await getBody(req);
-            if (body === undefined) return jsonError(413, 'Payload Too Large', { Connection: 'close' });
+            if (body === undefined) {
+                // HTTP/2 has no Connection header
+                return jsonError(413, 'Payload Too Large', req.httpVersionMajor === 2 ? {} : { Connection: 'close' });
+            }
             init.body = body as BodyInit;
         }
         return handler(new Request(toUrl(req), init));
@@ -115,18 +122,23 @@ export function toNodeHandler(
 
     return async (req, res) => {
         let response: Response;
+        let body: ArrayBuffer;
         try {
             response = await answer(req);
+            body = await response.arrayBuffer();
         } catch (error) {
             console.error('Webhook request could not be handled:', error);
             response = jsonError(500, 'Internal Server Error');
+            body = await response.arrayBuffer();
         }
-        const body = await response.text();
-        if (res.headersSent) return;
+        // Already answered, or the client is gone
+        if (res.headersSent || res.destroyed) return;
         res.statusCode = response.status;
         response.headers.forEach((value, name) => {
-            res.setHeader(name, value);
+            if (name !== 'set-cookie') res.setHeader(name, value);
         });
-        res.end(body);
+        const cookies = response.headers.getSetCookie();
+        if (cookies.length > 0) res.setHeader('set-cookie', cookies);
+        res.end(new Uint8Array(body));
     };
 }

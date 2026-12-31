@@ -65,11 +65,11 @@ await app.listen({ port: 3000 });
 Meta signs the exact bytes it sends. Fastify parses JSON and discards those bytes, so the two parser lines turn that off inside this `register` block. Your other routes keep Fastify's JSON parser.
 </Aside>
 
-`reply.hijack()` tells Fastify that the handler sends the response itself.
+`reply.hijack()` tells Fastify that the handler sends the response itself. `onSend` hooks do not run for these routes, and headers set with `reply.header()` are not sent.
 
 ## With a raw body plugin
 
-If your app already keeps `request.rawBody`, for example with [`fastify-raw-body`](https://github.com/Eomm/fastify-raw-body), build the `Request` from it instead:
+If your app already keeps `request.rawBody`, for example with [`fastify-raw-body`](https://github.com/Eomm/fastify-raw-body), build the `Request` from it instead. Fastify then sends the response, hooks included:
 
 ```typescript
 app.post('/webhook', async (request) => {
@@ -77,14 +77,14 @@ app.post('/webhook', async (request) => {
     return whatsapp.webhook(
         new Request(`http://localhost${request.url}`, {
             method: 'POST',
-            headers: request.headers as Record<string, string>,
+            headers: { 'x-hub-signature-256': String(request.headers['x-hub-signature-256']) },
             body: rawBody,
         }),
     );
 });
 ```
 
-Fastify sends a returned `Response` as it is.
+Answer Meta's verification request with a `GET` route that returns `` whatsapp.webhook(new Request(`http://localhost${request.url}`)) ``.
 
 ## NestJS
 

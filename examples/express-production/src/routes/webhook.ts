@@ -23,6 +23,9 @@ const whatsappConfig = {
     phoneNumberId: Number(config.WHATSAPP_PHONE_NUMBER_ID),
     businessAcctId: config.WHATSAPP_BUSINESS_ACCOUNT_ID,
     webhookVerificationToken: config.WHATSAPP_WEBHOOK_VERIFICATION_TOKEN,
+    // Reject deliveries that Meta did not sign
+    appSecret: config.WHATSAPP_APP_SECRET,
+    verifyWebhookSignature: true,
 };
 
 /**

@@ -11,6 +11,7 @@ process.env.PORT = '3001';
 process.env.WHATSAPP_ACCESS_TOKEN = 'test_token';
 process.env.WHATSAPP_PHONE_NUMBER_ID = '123456789012345';
 process.env.WHATSAPP_WEBHOOK_VERIFICATION_TOKEN = 'test_verify_token';
+process.env.WHATSAPP_APP_SECRET = 'test_app_secret';
 process.env.DATABASE_URL = 'postgresql://test:test@localhost:5432/test_db';
 process.env.REDIS_URL = 'redis://localhost:6379';
 process.env.LOG_LEVEL = 'error'; // Reduce log noise in tests

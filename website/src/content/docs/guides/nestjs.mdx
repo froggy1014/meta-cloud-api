@@ -31,10 +31,13 @@ import { toNodeHandler } from 'meta-cloud-api';
 import { AppModule } from './app.module';
 import { whatsapp } from './whatsapp';
 
-const app = await NestFactory.create(AppModule);
-app.use('/webhook', toNodeHandler(whatsapp.webhook)); // Verification (GET) and events (POST)
-app.use('/flow', toNodeHandler(whatsapp.flow)); // Only needed for WhatsApp Flows
-await app.listen(3000);
+async function bootstrap() {
+    const app = await NestFactory.create(AppModule);
+    app.use('/webhook', toNodeHandler(whatsapp.webhook)); // Verification (GET) and events (POST)
+    app.use('/flow', toNodeHandler(whatsapp.flow)); // Only needed for WhatsApp Flows
+    await app.listen(3000);
+}
+bootstrap();
 ```
 
 Nest adds its body parsers when the app starts, after these two lines, so the handler reads the exact bytes Meta signed. A global prefix does not apply to `app.use`: write the full path.
@@ -71,9 +74,12 @@ import { toNodeHandler } from 'meta-cloud-api';
 import { AppModule } from './app.module';
 import { whatsapp } from './whatsapp';
 
-const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
-app.use('/webhook', toNodeHandler(whatsapp.webhook));
-await app.listen(3000);
+async function bootstrap() {
+    const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
+    app.use('/webhook', toNodeHandler(whatsapp.webhook));
+    await app.listen(3000);
+}
+bootstrap();
 ```
 
 Controllers that call `expressWebhookHandler` or `fastifyWebhookHandler` still work. See [how to move over](/guides/any-framework/#coming-from-the-per-framework-handlers).

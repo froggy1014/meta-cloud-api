@@ -79,6 +79,7 @@ CLOUD_API_ACCESS_TOKEN=your_access_token_here
 WA_PHONE_NUMBER_ID=your_phone_number_id
 WA_BUSINESS_ACCOUNT_ID=your_business_account_id
 WHATSAPP_WEBHOOK_VERIFICATION_TOKEN=your_verification_token
+M4D_APP_SECRET=your_app_secret
 
 # Server Configuration
 PORT=3000
@@ -100,6 +101,7 @@ CLOUD_API_ACCESS_TOKEN=
 WA_PHONE_NUMBER_ID=
 WA_BUSINESS_ACCOUNT_ID=
 WHATSAPP_WEBHOOK_VERIFICATION_TOKEN=
+M4D_APP_SECRET=
 PORT=3000
 NODE_ENV=development
 DATABASE_URL=
@@ -325,6 +327,9 @@ const whatsappConfig = {
     phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID!),
     businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
     webhookVerificationToken: process.env.WHATSAPP_WEBHOOK_VERIFICATION_TOKEN!,
+    // Reject deliveries that Meta did not sign
+    appSecret: process.env.M4D_APP_SECRET!,
+    verifyWebhookSignature: true,
 };
 
 // Create webhook handler

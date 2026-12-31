@@ -1,4 +1,4 @@
-import { createServer, type RequestListener, type Server } from 'node:http';
+import { createServer, type RequestListener, request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import fastify from 'fastify';
@@ -159,11 +159,60 @@ describe('toNodeHandler', () => {
     it('answers 413 to a body far larger than Meta sends', async () => {
         const { whatsapp, received } = setup();
         const url = await listen(toNodeHandler(whatsapp.webhook));
-        const res = await post(url, 'x'.repeat(6 * 1024 * 1024), 'sha256=0').catch((error) => error);
-        // The client may see the connection close before it finished sending.
-        if (res instanceof Response) expect(res.status).toBe(413);
+        const status = await new Promise((resolve, reject) => {
+            const req = request(url, { method: 'POST', headers: { 'content-length': 6 * 1024 * 1024 } }, (res) => {
+                resolve(res.statusCode);
+                req.destroy();
+            });
+            req.on('error', reject);
+            // One byte over the limit, then wait for the answer.
+            req.write('x'.repeat(5 * 1024 * 1024 + 1));
+        });
+        expect(status).toBe(413);
         expect(received).toEqual([]);
         expect((await post(url, compactBody)).status).toBe(200);
+    });
+
+    it('survives a client that leaves during the upload', async () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const handler = toNodeHandler(setup().whatsapp.webhook);
+        const handled = new Promise((resolve, reject) => {
+            void listen((req, res) => {
+                handler(req, res).then(resolve, reject);
+                client?.destroy();
+            }).then((url) => {
+                client = request(url, { method: 'POST', headers: { 'content-length': 100 } });
+                client.on('error', () => {});
+                client.write('{');
+            });
+        });
+        let client: ReturnType<typeof request> | undefined;
+        await expect(handled).resolves.toBeUndefined();
+        expect(error).toHaveBeenCalledOnce();
+    });
+
+    it('answers 500 when the response body fails', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const broken = new ReadableStream({ start: (controller) => controller.error(new Error('boom')) });
+        expect((await fetch(await listen(toNodeHandler(() => new Response(broken))))).status).toBe(500);
+    });
+
+    it('keeps binary bodies and every cookie', async () => {
+        const headers = new Headers({ 'content-length': '2' });
+        headers.append('set-cookie', 'a=1');
+        headers.append('set-cookie', 'b=2');
+        const url = await listen(toNodeHandler(() => new Response(new Uint8Array([255, 0]), { headers })));
+        const res = await fetch(url);
+        expect(new Uint8Array(await res.arrayBuffer())).toEqual(new Uint8Array([255, 0]));
+        expect(res.headers.getSetCookie()).toEqual(['a=1', 'b=2']);
+    });
+
+    it('reads a stream that was switched to strings', async () => {
+        const { whatsapp, received } = setup();
+        const handler = toNodeHandler(whatsapp.webhook);
+        const url = await listen((req, res) => handler(req.setEncoding('utf8'), res));
+        expect((await post(url, prettyBody)).status).toBe(200);
+        expect(received).toEqual(['hi']);
     });
 
     it('does not trust the request line or the Host header', async () => {
@@ -175,6 +224,13 @@ describe('toNodeHandler', () => {
         const res = { statusCode: 0, headersSent: false, setHeader: () => {}, end: () => {} };
         await handler({ method: 'GET', url: '//evil.test/a?b=1', headers: { host: 'a b', ':path': '/' } }, res);
         await handler({ method: 'GET', url: '/a', headers: { host: 'api.test:3000' } }, res);
-        expect(seen).toEqual(['http://localhost//evil.test/a?b=1', 'http://api.test:3000/a']);
+        await handler({ method: 'GET', url: '/a', headers: { ':authority': 'h2.test' } }, res);
+        await handler({ method: 'GET', url: '/a', headers: {} }, res);
+        expect(seen).toEqual([
+            'http://localhost//evil.test/a?b=1',
+            'http://api.test:3000/a',
+            'http://h2.test/a',
+            'http://localhost/a',
+        ]);
     });
 });

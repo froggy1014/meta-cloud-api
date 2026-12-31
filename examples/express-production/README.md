@@ -206,6 +206,7 @@ Required environment variables:
 WHATSAPP_ACCESS_TOKEN=your_access_token
 WHATSAPP_PHONE_NUMBER_ID=your_phone_number_id
 WHATSAPP_WEBHOOK_VERIFICATION_TOKEN=your_webhook_token
+WHATSAPP_APP_SECRET=your_app_secret
 
 # Database
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/whatsapp_bot
