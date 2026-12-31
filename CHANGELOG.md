@@ -1,5 +1,11 @@
 # meta-cloud-api
 
+## 3.17.1
+
+### Patch Changes
+
+- 5220141: Debug output no longer prints the first characters of the access token and the webhook verification token.
+
 ## 3.17.0
 
 ### Minor Changes
