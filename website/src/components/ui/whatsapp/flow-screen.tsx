@@ -360,16 +360,20 @@ const FlowScreen = React.forwardRef<HTMLDivElement, FlowScreenProps>(
 
     const [waiting, setWaiting] = React.useState(false);
     const [error, setError] = React.useState("");
-    const mounted = React.useRef(true);
-    React.useEffect(() => {
-      mounted.current = true;
-      return () => {
-        mounted.current = false;
-      };
-    }, []);
 
     const titleId = React.useId();
     const wanted = screenId ?? opened;
+    /** The request being answered. Closing, changing the Flow or opening another screen drops it. */
+    const pending = React.useRef<object>(null);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: these end a request, they are not read
+    React.useEffect(
+      () => () => {
+        pending.current = null;
+        setWaiting(false);
+        setError("");
+      },
+      [flow, wanted]
+    );
     const screen = flow.screens.find((s) => s.id === wanted) ?? flow.screens[0];
     if (!screen) return null;
 
@@ -396,11 +400,13 @@ const FlowScreen = React.forwardRef<HTMLDivElement, FlowScreenProps>(
 
     const exchange = async (data: Record<string, unknown>) => {
       if (!onDataExchange || waiting) return;
+      const request = {};
+      pending.current = request;
       setWaiting(true);
       setError("");
       try {
         const answer = await onDataExchange({ screen: screen.id, data });
-        if (!mounted.current) return;
+        if (pending.current !== request) return;
         const { error_message: message, ...rest } = answer.data ?? {};
         if (answer.screen === "SUCCESS") {
           const response = rest.extension_message_response as { params?: Record<string, unknown> } | undefined;
@@ -410,9 +416,9 @@ const FlowScreen = React.forwardRef<HTMLDivElement, FlowScreenProps>(
         if (answer.screen !== screen.id) open(answer.screen);
         if (message) setError(String(message));
       } catch {
-        if (mounted.current) setError("Something went wrong. Try again.");
+        if (pending.current === request) setError("Something went wrong. Try again.");
       } finally {
-        if (mounted.current) setWaiting(false);
+        if (pending.current === request) setWaiting(false);
       }
     };
 
@@ -454,7 +460,7 @@ const FlowScreen = React.forwardRef<HTMLDivElement, FlowScreenProps>(
           </h2>
         </header>
 
-        <div key={screen.id} className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-4">
+        <div key={screen.id} inert={waiting} className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-4">
           {body.map((field, i) => (
             <Field
               key={field.name ?? `${field.type}-${i}`}

@@ -9,7 +9,7 @@ A plain Flow has its choices written into it. For a booking you want the ones th
 
 <LinkButton href="/builder/">Open the builder</LinkButton>
 
-Choose **Flow**, then **Live times** to try one. In your own Flow, tick **Get the choices from my server** on a dropdown, pick-one or pick-several question. It has to be on the second screen or later, because your server chooses from the answers before it.
+Choose **Flow**, then **Live times** to try one. In your own Flow, tick **Get the choices from my server** on a dropdown, pick-one or pick-several question. It has to be on the last screen: your server chooses from the answers before it, and a customer whose time was just taken can pick another one right there.
 
 With an agent, just ask: "Make a booking Flow that shows only the free times." See [Build with an AI agent](/getting-started/ai-agents/).
 
@@ -26,11 +26,11 @@ The builder writes every file named here.
 
 <Steps>
 
-1. **Fill in the endpoint.** In `app/api/flow/route.ts`, replace the example choices with a look at your calendar, and save the booking where the comment says so. The route uses only `Request` and `Response`, so it also runs outside Next.js.
+1. **Fill in the endpoint.** In `app/api/flow/route.ts`, replace the example choices with a look at your calendar, and save the booking where the comment says so. The route takes a `Request` and returns a `Response`, so it also fits other frameworks. It needs Node.js or a runtime with `node:crypto`, which opens the private key.
 
 2. **Create the keys.** Choose a passphrase, set it as `FLOW_API_PASSPHRASE`, and run `flow-keys.ts` once. It uploads the public key to Meta and writes the private one to a file. Put that in `FLOW_API_PRIVATE_PEM` on your server and delete the file.
 
-3. **Deploy.** The endpoint needs a public `https` address, the two variables above and `M4D_APP_SECRET`, which proves that requests come from Meta.
+3. **Deploy.** The endpoint needs a public `https` address and these variables: the two above, `CLOUD_API_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID`, and `M4D_APP_SECRET`, which proves that requests come from Meta. Answer within 10 seconds, or the customer sees an error.
 
 4. **Create and publish.** Put the address into `create-flow.ts` and run it. Meta checks that the endpoint answers before it publishes the Flow.
 
@@ -56,6 +56,8 @@ await wa.messages.flow({
     token,
 });
 ```
+
+In the endpoint, look up `flow_token` before you save, and refuse one you did not send or that already has a booking.
 
 ## Two customers, one time
 

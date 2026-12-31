@@ -211,7 +211,7 @@ export function createServer(): McpServer {
         guard(async ({ draft: name, flowId, endpoint, approval }) => {
             const shared = ready('flow', name);
             const live = needsEndpoint(shared.draft);
-            if (live && !flowId && !endpoint) {
+            if (live && !endpoint) {
                 throw new Error(
                     'This Flow gets choices from a server. Pass its https address as endpoint; get_code writes the code.',
                 );
@@ -230,7 +230,6 @@ export function createServer(): McpServer {
             );
             if (stop) return stop;
 
-            if (flowId && endpoint) await wa.flows.updateFlowMetadata(flowId, { endpoint_uri: endpoint });
             const result = flowId
                 ? { ...(await wa.flows.updateFlowJson(flowId, { file: json })), id: flowId }
                 : await wa.flows.createFlow(wa.config.WA_BUSINESS_ACCOUNT_ID, {
@@ -239,6 +238,13 @@ export function createServer(): McpServer {
                       flow_json: JSON.stringify(json),
                       ...(endpoint && { endpoint_uri: endpoint }),
                   });
+            if (flowId && endpoint) {
+                await wa.flows.updateFlowMetadata(flowId, { endpoint_uri: endpoint }).catch((error) => {
+                    throw new Error(
+                        `The screens were replaced, but not the endpoint. Call submit_flow again. ${explain(error)}`,
+                    );
+                });
+            }
             // The Flow exists by now, so a failed preview must not look like a failed call.
             const preview = await wa.flows.getFlowPreview(result.id).catch(() => undefined);
             return text(
@@ -263,16 +269,22 @@ export function createServer(): McpServer {
         },
         guard(async ({ flowId, approval }) => {
             const wa = client('accessToken');
-            const flow = await wa.flows.getFlow(flowId);
-            const content = await storedFlow(wa, flowId);
+            const read = async () => {
+                const flow = (await wa.flows.getFlow(flowId, 'id,name,endpoint_uri')) as {
+                    name?: string;
+                    endpoint_uri?: string;
+                };
+                return { name: flow.name ?? flowId, endpoint: flow.endpoint_uri, json: await storedFlow(wa, flowId) };
+            };
+            const stored = await read();
             const stop = await refused(
                 wa,
-                `Publish the Flow "${'name' in flow ? flow.name : flowId}" (${flowId})? A published Flow cannot be edited or deleted.\n\n${readableScreens(JSON.parse(content))}`,
-                content,
+                `Publish the Flow "${stored.name}" (${flowId})? A published Flow cannot be edited or deleted.${stored.endpoint ? `\nAnswers go to: ${stored.endpoint}` : ''}\n\n${readableScreens(JSON.parse(stored.json))}`,
+                stored,
                 approval,
             );
             if (stop) return stop;
-            if ((await storedFlow(wa, flowId)) !== content) {
+            if (pretty(await read()) !== pretty(stored)) {
                 throw new Error(
                     'The Flow changed while the user was asked. Nothing was published. Call publish_flow again.',
                 );
@@ -348,6 +360,10 @@ export function createServer(): McpServer {
                         text: z.string().min(1).max(1024),
                         button: z.string().min(1).max(30),
                         unpublished: z.boolean().default(false).describe('Try a Flow that is not published yet'),
+                        token: z
+                            .string()
+                            .optional()
+                            .describe('What the endpoint of a Flow with live choices knows this customer by'),
                     }),
                 ]),
                 approval,
@@ -389,12 +405,13 @@ export function createServer(): McpServer {
                       ? [
                             `${message.text}\n[${message.button}] opens ${message.unpublished ? 'the unpublished ' : ''}Flow ${message.flowId}`,
                             () => {
-                                const { flowId, text, button, unpublished } = message;
+                                const { flowId, text, button, unpublished, token } = message;
                                 return wa.messages.flow({
                                     to,
                                     text,
                                     button,
                                     flowId,
+                                    token,
                                     ...(unpublished && { mode: 'draft' }),
                                 });
                             },

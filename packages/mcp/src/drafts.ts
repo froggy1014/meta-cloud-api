@@ -95,7 +95,7 @@ export const flowInput = {
                                 .boolean()
                                 .optional()
                                 .describe(
-                                    "The choices come from the user's own server, e.g. free times for the date picked one screen earlier. Not on the first screen; options are then 2 or 3 examples. Needs an endpoint, which get_code writes.",
+                                    "The choices come from the user's own server, e.g. free times for the date picked one screen earlier. Only on the last screen of two or more; options are then 2 or 3 examples. Needs an endpoint, which get_code writes.",
                                 ),
                         }),
                     )

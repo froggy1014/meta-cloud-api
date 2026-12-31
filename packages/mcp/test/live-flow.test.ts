@@ -66,7 +66,7 @@ describe('the endpoint of a Flow with live choices', () => {
     });
 
     it('stays on the screen when nothing is free', async () => {
-        const send = await run(live, (code) => code.replace(/return \[\n[\s\S]*?\n {8}\];/, 'return [] as never[];'));
+        const send = await run(live, (code) => code.replace(/time: \[\n[\s\S]*?\n {8}\]/, 'time: [] as never[]'));
         expect(await send('BOOK_A_CUT', first)).toEqual({
             screen: 'BOOK_A_CUT',
             data: { error_message: 'Nothing is free then. Try something else.' },
@@ -85,6 +85,18 @@ describe('the endpoint of a Flow with live choices', () => {
         expect(await send('FREE_TIMES', { ...first, extras: ['10_00', 'gone'] })).toMatchObject({
             screen: 'FREE_TIMES',
         });
+    });
+
+    it('refuses an empty list for a required question', async () => {
+        const [start, end] = live.screens;
+        const send = await run({
+            ...live,
+            screens: [start, { ...end, fields: [{ ...end.fields[0], kind: 'checkbox' }] }],
+        });
+        for (const time of [undefined, []]) {
+            expect(await send('FREE_TIMES', { ...first, time })).toMatchObject({ screen: 'FREE_TIMES' });
+        }
+        expect(await send('FREE_TIMES', { ...first, time: ['10_00'] })).toMatchObject({ screen: 'SUCCESS' });
     });
 
     it('refuses requests that Meta did not sign', async () => {

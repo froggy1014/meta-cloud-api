@@ -119,9 +119,9 @@ export interface NamedScreen extends ScreenDraft {
 
 /** Derives screen ids, answer keys and option ids from the labels, unique across the Flow. */
 export function nameScreens(draft: FlowDraft): NamedScreen[] {
-    // Meta reserves SUCCESS. `flow_token` comes back next to the answers.
+    // Meta reserves these. `flow_token` comes back next to the answers, errors next to the choices.
     const ids = new Set(['SUCCESS']);
-    const names = new Set(['flow_token']);
+    const names = new Set(['flow_token', 'error_message', 'extension_message_response']);
     return draft.screens.map((screen) => ({
         ...screen,
         id: unique(
@@ -250,10 +250,15 @@ export function checkFlow(draft: FlowDraft): Problem[] {
             if (field.live && !hasOptions(field.kind))
                 problems.push({ path: `${path}.label`, message: 'Only questions with choices can ask your server' });
             if (!hasOptions(field.kind)) return;
-            if (field.live && s === 0)
+            if (field.live && !draft.screens[1])
                 problems.push({
                     path: `${path}.options`,
-                    message: 'Move this to a later screen: your server is asked after the first one',
+                    message: 'Add a screen before this one: your server chooses from its answers',
+                });
+            else if (field.live && s < draft.screens.length - 1)
+                problems.push({
+                    path: `${path}.options`,
+                    message: 'Move this to the last screen, where a choice that was just taken can be picked again',
                 });
             const max = maxOptions(field.kind);
             if (!field.options.length) problems.push({ path: `${path}.options`, message: 'Add a choice' });

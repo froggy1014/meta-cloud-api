@@ -152,36 +152,20 @@ const answersType = (fields: NamedField[], optional: (field: NamedField) => bool
 ${fields.map((f) => `    ${f.name}${optional(f) ? '?' : ''}: ${answerType(f.kind)};`).join('\n')}
 }`;
 
-/** The server side of a Flow with live choices: fills the next screen and checks the answers at the end. */
+/** The server side of a Flow with live choices, which are all on the last screen: fills it, and checks its answers. */
 function endpointCode(screens: NamedScreen[], fields: NamedField[]): string {
-    const live = fields.filter(isLive);
-    const ask = (list: NamedField[]) => list.map(({ name }) => `${name}: await choices.${name}(answers)`).join(', ');
-    const steps = screens.slice(0, -1).flatMap((screen, i) => {
-        const next = screens[i + 1];
-        const needed = next.fields.filter(isLive);
-        if (!needed.length) return [];
-        const none = needed.filter(({ required }) => required).map(({ name }) => `!next.${name}.length`);
-        return `    if (screen === '${screen.id}') {
-        const next = { ${ask(needed)} };${
-            none.length
-                ? `
-        if (${none.join(' || ')}) {
-            return { screen, data: { error_message: 'Nothing is free then. Try something else.' } };
-        }`
-                : ''
-        }
-        return { screen: '${next.id}', data: next };
-    }`;
-    });
-    const last = screens[screens.length - 1];
+    const [before, last] = screens.slice(-2);
+    const live = last.fields.filter(isLive);
+    const required = live.filter((field) => field.required);
     const gone = live.map(({ name, kind, required }) => {
-        if (kind === 'checkbox')
-            return `answers.${name}?.some((id) => !now.${name}.some((choice) => choice.id === id))`;
-        const missing = `!now.${name}.some(({ id }) => id === answers.${name})`;
-        return required ? missing : `(answers.${name} && ${missing})`;
+        const answer = `answers.${name}`;
+        const missing =
+            kind === 'checkbox'
+                ? `${answer}?.some((id) => !now.${name}.some((choice) => choice.id === id))`
+                : `!now.${name}.some(({ id }) => id === ${answer})`;
+        if (kind === 'checkbox') return required ? `!${answer}?.length || ${missing}` : missing;
+        return required ? missing : `(${answer} && ${missing})`;
     });
-    const shown = last.fields.filter(isLive).map(({ name }) => `${name}: now.${name}, `);
-    const again = shown.length ? 'Pick another.' : 'Go back and pick another.';
     return `import { FlowTypeEnum, WebhookProcessor } from 'meta-cloud-api';
 
 const processor = new WebhookProcessor({
@@ -195,24 +179,29 @@ const processor = new WebhookProcessor({
 ${answersType(fields, () => true)}
 
 // Replace the examples with your calendar, stock or database.
-const choices = {
-${live
-    .map(
-        ({ name, choices }) => `    async ${name}(_answers: Answers) {
-        return ${literal(choices, 8)};
-    },`,
-    )
-    .join('\n')}
-};
+async function freeChoices(_answers: Answers) {
+    return ${literal(Object.fromEntries(live.map(({ name, choices }) => [name, choices])), 4)};
+}
 
 processor.onFlow(FlowTypeEnum.Change, async (_wa, { screen, data, flow_token }) => {
+    // The token you sent with the message tells who is booking.
     const answers = (data ?? {}) as Answers;
-${steps.join('\n')}
+    const now = await freeChoices(answers);
+
+    if (screen === '${before.id}') {${
+        required.length
+            ? `
+        if (${required.map(({ name }) => `!now.${name}.length`).join(' || ')}) {
+            return { screen, data: { error_message: 'Nothing is free then. Try something else.' } };
+        }`
+            : ''
+    }
+        return { screen: '${last.id}', data: now };
+    }
     if (screen === '${last.id}') {
         // Someone else may have been faster.
-        const now = { ${ask(live)} };
         if (${gone.join(' || ')}) {
-            return { screen, data: { ${shown.join('')}error_message: 'That was just taken. ${again}' } };
+            return { screen, data: { ...now, error_message: 'That was just taken. Pick another.' } };
         }
         // Save it here, before the customer is told that it worked.
         return {

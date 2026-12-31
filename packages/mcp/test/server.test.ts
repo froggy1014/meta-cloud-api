@@ -240,11 +240,14 @@ describe('the account', () => {
         mock.on('POST', '/42/assets', () => ({ success: true, validation_errors: [{ message: 'Bad' }] }));
         mock.on('POST', '/42/publish', () => ({ success: true }));
         let version = 1;
+        let endpoint = 'https://example.com/flow';
         const stored = () => JSON.stringify({ version, screens: [{ title: 'Your visit', layout: { children: [] } }] });
         mock.on('GET', '/42/assets', () => ({ data: [{ asset_type: 'FLOW_JSON', download_url: `${GRAPH}/file` }] }));
         mock.on('GET', '/file', () => new Response(stored()));
         mock.on('GET', '/42', ({ query }) =>
-            query.fields ? { id: '42', preview: { preview_url: 'https://meta/p' } } : { id: '42', name: 'Book a cut' },
+            query.fields?.includes('endpoint_uri')
+                ? { id: '42', name: 'Book a cut', endpoint_uri: endpoint }
+                : { id: '42', preview: { preview_url: 'https://meta/p' } },
         );
         const { call, asked } = await connect('accept');
         await call('design_flow', booking);
@@ -259,6 +262,13 @@ describe('the account', () => {
         expect(asked.at(-1)).toMatch(/"Book a cut" \(42\)[\s\S]*# Your visit/);
 
         mock.on('GET', '/file', () => new Response(`${stored()}${' '.repeat(version++)}`));
+        expect((await call('publish_flow', { flowId: '42' })).said).toContain('changed while');
+        expect(mock.requestsTo('POST', '/42/publish')).toHaveLength(1);
+        expect(asked.at(-1)).toContain(`Answers go to: ${endpoint}`);
+        mock.on('GET', '/file', () => {
+            endpoint = `${endpoint}/other`;
+            return new Response(stored());
+        });
         expect((await call('publish_flow', { flowId: '42' })).said).toContain('changed while');
         expect(mock.requestsTo('POST', '/42/publish')).toHaveLength(1);
     });
@@ -279,6 +289,11 @@ describe('the account', () => {
         expect(mock.requestsTo('POST', '/777/flows')[0].body).toMatchObject({ endpoint_uri: endpoint });
         await call('submit_flow', { draft: live.name, endpoint, flowId: '42' });
         expect(mock.requestsTo('POST', '/42')[0].body).toMatchObject({ endpoint_uri: endpoint });
+        expect((await call('submit_flow', { draft: live.name, flowId: '42' })).said).toContain('as endpoint');
+        mock.on('POST', '/42', () => new Response('{}', { status: 400 }));
+        expect((await call('submit_flow', { draft: live.name, endpoint, flowId: '42' })).said).toContain(
+            'replaced, but not the endpoint',
+        );
         const { said } = await call('get_code', { kind: 'flow', draft: live.name });
         for (const file of ['send.ts', 'app/api/flow/route.ts', 'flow-keys.ts']) expect(said).toContain(`${file}:`);
 
@@ -325,14 +340,17 @@ describe('the account', () => {
         await call('send_message', { to, message: { type: 'template', name: 'hello', language: 'ko', components } });
         await call('send_message', {
             to,
-            message: { type: 'flow', flowId: '42', text: 'T', button: 'B', unpublished: true },
+            message: { type: 'flow', flowId: '42', text: 'T', button: 'B', unpublished: true, token: 'ana' },
         });
         expect(asked[1]).toMatch(/Hello \{\{1\}\}[\s\S]*\[Shop: https:\/\/shop\.example\][\s\S]*Ana/);
         expect(asked[2]).toContain('the unpublished Flow 42');
         expect(mock.sentMessages()).toMatchObject([
             { type: 'text', text: { body: 'Hi' } },
             { type: 'template', template: { name: 'hello', language: { code: 'ko' }, components } },
-            { type: 'interactive', interactive: { action: { parameters: { flow_id: '42', mode: 'draft' } } } },
+            {
+                type: 'interactive',
+                interactive: { action: { parameters: { flow_id: '42', mode: 'draft', flow_token: 'ana' } } },
+            },
         ]);
     });
 

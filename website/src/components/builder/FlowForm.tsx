@@ -31,12 +31,12 @@ interface Props {
 interface FieldProps {
     field: FieldDraft;
     path: string;
-    /** Whether a screen comes before it, whose answers the server can use. */
-    later: boolean;
+    /** Whether a server can fill it: only on the last screen, after others. */
+    canBeLive: boolean;
     onChange: (field: FieldDraft) => void;
 }
 
-function Field({ field, path, later, onChange }: FieldProps) {
+function Field({ field, path, canBeLive, onChange }: FieldProps) {
     const set = (change: Partial<FieldDraft>) => onChange({ ...field, ...change });
     return (
         <>
@@ -51,7 +51,7 @@ function Field({ field, path, later, onChange }: FieldProps) {
             />
             {hasOptions(field.kind) && (
                 <div className="bd-options">
-                    {(later || field.live) && (
+                    {(canBeLive || field.live) && (
                         <Check
                             label="Get the choices from my server"
                             checked={field.live === true}
@@ -208,7 +208,7 @@ export default function FlowForm({ draft, onChange, screen: index, onScreen }: P
                         <Field
                             field={field}
                             path={`${path}.fields.${i}`}
-                            later={index > 0}
+                            canBeLive={index > 0 && index === draft.screens.length - 1}
                             onChange={(next) => setScreen({ fields: replaceAt(screen.fields, i, next) })}
                         />
                     </div>

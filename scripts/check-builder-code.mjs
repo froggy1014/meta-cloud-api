@@ -38,7 +38,8 @@ const flows = [
                 fields: Object.keys(FIELD_KINDS).map((kind) => ({
                     ...emptyField(kind),
                     ...(kind === 'radio' && { required: false }),
-                    ...(hasOptions(kind) && (s === 1 || s === 3) && { live: true }),
+                    ...(s === 3 && { label: `Error message` }),
+                    ...(hasOptions(kind) && s === 3 && { live: true }),
                 })),
             })),
         },
@@ -75,7 +76,8 @@ expect('five agreements to pass', checkFlow(oneScreen(...Array(5).fill(emptyFiel
 expect('the reply to repeat the required answer', code(flowCode(oneScreen(field('input', 'Name', false), field('input', 'City'))), 'receive').includes('${answers.city}'));
 expect('a fallback for an optional answer', code(flowCode(oneScreen(field('input', 'Name', false))), 'receive').includes("answers.name ? `Got it: ${answers.name}` : 'Got it.'"));
 const live = flowStarters.find(({ id }) => id === 'live').draft;
-expect('live choices on the first screen to be refused', checkFlow({ ...live, screens: live.screens.slice(1) }).length === 1);
+expect('live choices without a screen before them to be refused', checkFlow({ ...live, screens: live.screens.slice(1) }).length === 1);
+expect('live choices before the last screen to be refused', checkFlow({ ...live, screens: [...live.screens, flow.screens[0]] }).length === 1);
 expect('a live Flow to route every screen', JSON.stringify(flowJson(live).routing_model) === '{"BOOK_A_CUT":["FREE_TIMES"],"FREE_TIMES":[]}');
 expect('a plain Flow to need no server', !JSON.stringify(flowJson(flow)).includes('data_exchange') && !('data_api_version' in flowJson(flow)));
 expect('an endpoint only for live choices', !flowCode(flow).some(({ id }) => id === 'endpoint'));
