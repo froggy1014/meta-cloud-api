@@ -4,9 +4,9 @@ A shared WhatsApp inbox for a small team. A bot answers first, and a person can 
 
 ![The inbox next to the customer's phone in demo mode](./public/screenshot.png)
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Ffroggy1014%2Fmeta-cloud-api%2Ftree%2Fmain%2Fexamples%2Fwhatsapp-inbox&project-name=whatsapp-inbox&repository-name=whatsapp-inbox)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Ffroggy1014%2Fmeta-cloud-api%2Ftree%2Fmain%2Fexamples%2Fwhatsapp-inbox&project-name=whatsapp-inbox&repository-name=whatsapp-inbox&demo-title=WhatsApp%20inbox&demo-description=A%20bot%20answers%20first%2C%20a%20person%20can%20take%20over.%20Try%20it%20without%20a%20WhatsApp%20number.&demo-url=https%3A%2F%2Fwhatsapp-inbox-demo.vercel.app&demo-image=https%3A%2F%2Fraw.githubusercontent.com%2Ffroggy1014%2Fmeta-cloud-api%2Fmain%2Fexamples%2Fwhatsapp-inbox%2Fpublic%2Fscreenshot.png&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22upstash%22%2C%22productSlug%22%3A%22upstash-kv%22%2C%22protocol%22%3A%22storage%22%7D%5D)
 
-It needs no keys to start. In **demo mode** you play the customer on the phone at the right and see the same chat in the inbox. Nothing is sent to WhatsApp.
+**[Try the demo](https://whatsapp-inbox-demo.vercel.app)**. It needs no keys to start. In **demo mode** you play the customer on the phone at the right and see the same chat in the inbox. Nothing is sent to WhatsApp.
 
 ## Run it
 
@@ -37,7 +37,7 @@ Or with Node.js 20.12 or newer and pnpm: `pnpm install && pnpm dev`. Then open h
 | `RETENTION_DAYS` | Optional. Chats without a new message are deleted after 30 days |
 | `ANTHROPIC_API_KEY` | Optional. Claude answers free text; otherwise the bot shows its menu |
 
-**On Vercel, add Redis**, for the demo too if others will see it: Storage, Create Database, Upstash for Redis. It sets `KV_URL` or `REDIS_URL` for you. Without it, chats are in the memory of one instance: they get lost, and a second instance does not see them.
+**On Vercel**, the Deploy button also creates a Redis database at Upstash; choose the free plan to start. If you import the project another way, add it under Storage, Create Database, Upstash for Redis, and redeploy. Without it, chats are in the memory of one instance: they get lost, and a second instance does not see them.
 
 **With Docker, Meta needs a public https address.** For a test, `docker compose --profile tunnel up` prints a temporary one (`docker compose logs tunnel`). For a fixed address, set `TUNNEL_TOKEN` from a [Cloudflare tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) that points to `http://app:3000`, or put your own proxy in front.
 

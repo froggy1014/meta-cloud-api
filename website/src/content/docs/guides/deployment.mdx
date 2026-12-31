@@ -11,9 +11,9 @@ Deploying a WhatsApp application requires careful consideration of security, rel
 
 ## Start from a Working App
 
-[whatsapp-inbox](https://github.com/froggy1014/meta-cloud-api/tree/main/examples/whatsapp-inbox) is a shared inbox: a bot answers first, and a person can take over any chat. It checks webhook signatures, answers Meta before the bot runs, and keeps chats in Redis. Without keys it starts in demo mode, so you can try it before you have a number.
+[whatsapp-inbox](https://github.com/froggy1014/meta-cloud-api/tree/main/examples/whatsapp-inbox) is a shared inbox: a bot answers first, and a person can take over any chat. It checks webhook signatures, answers Meta before the bot runs, and keeps chats in Redis. Without keys it starts in demo mode, so you can [try it](https://whatsapp-inbox-demo.vercel.app) before you have a number.
 
-[Deploy it to Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Ffroggy1014%2Fmeta-cloud-api%2Ftree%2Fmain%2Fexamples%2Fwhatsapp-inbox&project-name=whatsapp-inbox&repository-name=whatsapp-inbox), or run it with Docker:
+[Deploy it to Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Ffroggy1014%2Fmeta-cloud-api%2Ftree%2Fmain%2Fexamples%2Fwhatsapp-inbox&project-name=whatsapp-inbox&repository-name=whatsapp-inbox&demo-title=WhatsApp%20inbox&demo-description=A%20bot%20answers%20first%2C%20a%20person%20can%20take%20over.%20Try%20it%20without%20a%20WhatsApp%20number.&demo-url=https%3A%2F%2Fwhatsapp-inbox-demo.vercel.app&demo-image=https%3A%2F%2Fraw.githubusercontent.com%2Ffroggy1014%2Fmeta-cloud-api%2Fmain%2Fexamples%2Fwhatsapp-inbox%2Fpublic%2Fscreenshot.png&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22upstash%22%2C%22productSlug%22%3A%22upstash-kv%22%2C%22protocol%22%3A%22storage%22%7D%5D), or run it with Docker:
 
 ```bash
 npx degit froggy1014/meta-cloud-api/examples/whatsapp-inbox whatsapp-inbox
