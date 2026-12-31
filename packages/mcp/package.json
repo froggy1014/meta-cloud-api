@@ -1,0 +1,46 @@
+{
+    "name": "meta-cloud-api-mcp",
+    "version": "1.0.0",
+    "description": "MCP server that lets an AI agent design, check, submit and send WhatsApp templates and Flows on the official Cloud API",
+    "type": "module",
+    "bin": {
+        "meta-cloud-api-mcp": "dist/index.mjs"
+    },
+    "files": [
+        "dist"
+    ],
+    "scripts": {
+        "build": "tsdown",
+        "typecheck": "tsc --noEmit",
+        "prepublishOnly": "pnpm build"
+    },
+    "engines": {
+        "node": ">=20.12"
+    },
+    "dependencies": {
+        "@modelcontextprotocol/sdk": "^1.32.3",
+        "meta-cloud-api": "workspace:^",
+        "zod": "^4.6.7"
+    },
+    "keywords": [
+        "mcp",
+        "model-context-protocol",
+        "whatsapp",
+        "whatsapp-cloud-api",
+        "whatsapp-templates",
+        "whatsapp-flows",
+        "ai-agent",
+        "claude",
+        "cursor"
+    ],
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/froggy1014/meta-cloud-api.git",
+        "directory": "packages/mcp"
+    },
+    "homepage": "https://meta-cloud-api.site/getting-started/ai-agents",
+    "license": "MIT",
+    "publishConfig": {
+        "access": "public"
+    }
+}

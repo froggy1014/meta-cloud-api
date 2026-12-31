@@ -38,6 +38,9 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: MCP server
+        run: pnpm --filter meta-cloud-api-mcp typecheck && pnpm --filter meta-cloud-api-mcp build && node packages/mcp/test/stdio.mjs
+
       # Documentation code examples must match the SDK's API.
       - name: Docs snippets
         run: pnpm docs:check-snippets
