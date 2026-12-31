@@ -64,7 +64,7 @@ Do not paste the token into the chat. Clients that start the server outside your
 |---|---|---|
 | `design_template`, `design_flow` | Check a draft and give a preview link | |
 | `open_draft` | Read back a link you edited in the [builder](https://meta-cloud-api.site/builder/) | |
-| `get_code` | TypeScript that sends the draft and handles the answers | |
+| `get_code` | TypeScript that sends the draft and handles the answers, and the endpoint of a Flow with live choices | |
 | `check_setup` | Which credentials are set, and your phone numbers | |
 | `list_templates`, `list_flows` | Review status and reasons for rejection | |
 | `submit_template` | Send a template to Meta for review, or replace one | Yes |
