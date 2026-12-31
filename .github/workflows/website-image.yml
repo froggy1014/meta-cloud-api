@@ -8,6 +8,7 @@ on:
             - 'website/**'
             - 'packages/mcp/**'
             - 'src/**'
+            - 'public/**'
             - 'package.json'
             - 'pnpm-lock.yaml'
             - '.github/workflows/website-image.yml'
@@ -24,6 +25,8 @@ permissions:
 jobs:
     image:
         name: Build and push
+        # The cluster runs the newest tag, whatever branch it comes from.
+        if: github.ref == 'refs/heads/main'
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v5
