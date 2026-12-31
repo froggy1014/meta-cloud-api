@@ -1,0 +1,15 @@
+{
+    "name": "meta-cloud-api",
+    "description": "Build on the official WhatsApp Cloud API with an AI agent",
+    "owner": {
+        "name": "froggy1014",
+        "url": "https://github.com/froggy1014"
+    },
+    "plugins": [
+        {
+            "name": "whatsapp",
+            "source": "./plugins/whatsapp",
+            "description": "Design, check, submit and send WhatsApp templates and Flows, and add the code to your project"
+        }
+    ]
+}

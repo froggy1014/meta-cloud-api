@@ -30,6 +30,7 @@ export default function Builder() {
     const [event, setEvent] = React.useState<object | null>(null);
     const [pane, setPane] = React.useState<(typeof panes)[number][0]>('edit');
     const [link, setLink] = React.useState('Copy link');
+    const [prompt, setPrompt] = React.useState('Copy prompt');
     /** Counts starters and links opened, so the preview starts over with each. */
     const [round, setRound] = React.useState(0);
     const [broken, setBroken] = React.useState(false);
@@ -87,16 +88,25 @@ export default function Builder() {
         edited.current = true;
     }
 
-    async function share() {
-        const hash = toHash(shared);
-        history.replaceState(null, '', hash);
+    async function copy(text: string, said: (label: string) => void, [done, blocked, label]: string[]) {
         try {
-            await navigator.clipboard.writeText(location.href);
-            setLink('Link copied');
+            await navigator.clipboard.writeText(text);
+            said(done);
         } catch {
-            setLink('Copy it from the address bar');
+            said(blocked);
         }
-        setTimeout(() => setLink('Copy link'), 2500);
+        setTimeout(() => said(label), 2500);
+    }
+
+    function share() {
+        history.replaceState(null, '', toHash(shared));
+        return copy(location.href, setLink, ['Link copied', 'Copy it from the address bar', 'Copy link']);
+    }
+
+    function handOver() {
+        const url = `${location.origin}${location.pathname}${toHash(shared)}`;
+        const text = `Use the whatsapp MCP server to open this ${mode === 'flow' ? 'Flow' : 'template'} draft, fit it to this project, and show me the preview:\n${url}`;
+        return copy(text, setPrompt, ['Prompt copied', 'Copying is blocked', 'Copy prompt']);
     }
 
     return (
@@ -131,9 +141,29 @@ export default function Builder() {
                             </button>
                         ))}
                     </fieldset>
+                    <button type="button" className="bd-share" popoverTarget="bd-agent">
+                        Ask an agent
+                    </button>
                     <button type="button" className="bd-share" onClick={share} aria-live="polite">
                         {link}
                     </button>
+                    <div
+                        id="bd-agent"
+                        popover="auto"
+                        className="bd-agent"
+                        role="dialog"
+                        aria-labelledby="bd-agent-title"
+                    >
+                        <h3 id="bd-agent-title">Let your agent build it</h3>
+                        <p>
+                            Claude Code, Cursor and others can write the draft, fix it, submit it from your account and
+                            add the code to your project. <a href="/getting-started/ai-agents/">Set it up</a> once, then
+                            paste this:
+                        </p>
+                        <button type="button" onClick={handOver} aria-live="polite">
+                            {prompt}
+                        </button>
+                    </div>
                 </div>
                 {broken && (
                     <p className="bd-broken" role="alert">

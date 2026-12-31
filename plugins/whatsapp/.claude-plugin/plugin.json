@@ -1,0 +1,11 @@
+{
+    "name": "whatsapp",
+    "description": "Design, check, submit and send WhatsApp templates and Flows, and add the code to your project",
+    "author": {
+        "name": "froggy1014",
+        "url": "https://github.com/froggy1014"
+    },
+    "homepage": "https://meta-cloud-api.site/getting-started/ai-agents",
+    "repository": "https://github.com/froggy1014/meta-cloud-api",
+    "license": "MIT"
+}
