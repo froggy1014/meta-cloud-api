@@ -44,6 +44,9 @@ importers:
       fastify:
         specifier: ^5.12.5
         version: 5.12.5
+      hono:
+        specifier: ^4.13.12
+        version: 4.13.12
       husky:
         specifier: ^9.1.7
         version: 9.1.7
