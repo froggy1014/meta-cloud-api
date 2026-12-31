@@ -13,6 +13,7 @@ import type { ResponsePagination, ResponseSuccess } from '../../types/request';
 import { objectToQueryString } from '../../utils/objectToQueryString';
 import type {
     TemplateClass,
+    TemplateCreateInput,
     TemplateDeleteParams,
     TemplateDuplicateRequest,
     TemplateDuplicateResponse,
@@ -201,7 +202,7 @@ export default class TemplateApi extends BaseAPI implements TemplateClass {
      * console.log(template.status); // "PENDING"
      * ```
      */
-    async createTemplate(template: TemplateRequestBody): Promise<TemplateResponse> {
+    async createTemplate(template: TemplateCreateInput): Promise<TemplateResponse> {
         return this.sendJson(
             HttpMethodsEnum.Post,
             `${this.config[WabaConfigEnum.BusinessAcctId]}/${this.endpoint}`,

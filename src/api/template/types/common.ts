@@ -51,23 +51,32 @@ export type MPMButton = {
     };
 };
 
-/** Copy code, one-tap autofill or zero-tap button of an authentication template. */
 export type OTPButton = {
     type: 'OTP';
-    /** Meta requires it when creating a template. */
-    otp_type?: 'COPY_CODE' | 'ONE_TAP' | 'ZERO_TAP';
+};
+
+/** Android app that can receive the code. */
+export type AuthenticationSupportedApp = {
+    package_name: string;
+    signature_hash: string;
+};
+
+/** Button of an authentication template: copy code, one-tap autofill or zero-tap. */
+export type AuthenticationTemplateButton = {
+    type: 'OTP';
     /** Copy code button label. Meta translates its default to the template language. */
     text?: string;
-    /** One-tap autofill button label. */
-    autofill_text?: string;
-    /** Android apps that can receive the code. Required for `ONE_TAP` and `ZERO_TAP`. */
-    supported_apps?: Array<{
-        package_name: string;
-        signature_hash: string;
-    }>;
-    /** Must be `true` for `ZERO_TAP`. */
-    zero_tap_terms_accepted?: boolean;
-};
+} & (
+    | { otp_type: 'COPY_CODE' }
+    | { otp_type: 'ONE_TAP'; autofill_text?: string; supported_apps: AuthenticationSupportedApp[] }
+    | {
+          otp_type: 'ZERO_TAP';
+          autofill_text?: string;
+          supported_apps: AuthenticationSupportedApp[];
+          /** Confirms that you accept Meta's zero-tap terms. */
+          zero_tap_terms_accepted: true;
+      }
+);
 
 /** Starts a WhatsApp call to the business. Needs calling enabled on the phone number. */
 export type VoiceCallButton = {
@@ -243,7 +252,6 @@ export type TemplateBidSpec = {
 /** Body of an authentication template. Meta writes the text, so there is none to set. */
 export type AuthenticationTemplateBody = {
     type: 'BODY';
-    text?: never;
     /** Adds "For your security, do not share this code." */
     add_security_recommendation?: boolean;
 };
@@ -251,17 +259,14 @@ export type AuthenticationTemplateBody = {
 /** Footer of an authentication template: "This code expires in <N> minutes." */
 export type AuthenticationTemplateFooter = {
     type: 'FOOTER';
-    text?: never;
     code_expiration_minutes: number; // 1 to 90
 };
 
-export type TemplateRequestBody = GeneralRequestBody & {
+type TemplateFields = {
     name: string;
-    language: LanguagesEnum | (string & {});
-    category?: CategoryEnum | `${CategoryEnum}`;
     /** `NAMED` for variables such as `{{first_name}}`. Meta defaults to `POSITIONAL` (`{{1}}`). */
     parameter_format?: 'NAMED' | 'POSITIONAL';
-    components?: (ComponentTypes | AuthenticationTemplateBody | AuthenticationTemplateFooter)[];
+    components?: ComponentTypes[];
     /** Max price configuration. Marketing templates only, MM API sends only. */
     optimization_spec?: TemplateOptimizationSpec;
     /**
@@ -269,6 +274,33 @@ export type TemplateRequestBody = GeneralRequestBody & {
      */
     bid_spec?: TemplateBidSpec;
 };
+
+export type TemplateRequestBody = GeneralRequestBody &
+    TemplateFields & {
+        language: LanguagesEnum;
+        category?: CategoryEnum;
+    };
+
+/** An authentication template. Meta writes the text, so its components only carry settings. */
+export type AuthenticationTemplateRequest = {
+    name: string;
+    language: LanguagesEnum | (string & {});
+    category: CategoryEnum.Authentication | `${CategoryEnum.Authentication}`;
+    components: (
+        | AuthenticationTemplateBody
+        | AuthenticationTemplateFooter
+        | { type: 'BUTTONS'; buttons: AuthenticationTemplateButton[] }
+    )[];
+};
+
+/** Template to create, with plain strings where {@link TemplateRequestBody} has enum members. */
+export type TemplateCreateInput =
+    | TemplateRequestBody
+    | AuthenticationTemplateRequest
+    | (TemplateFields & {
+          language: LanguagesEnum | (string & {});
+          category?: Exclude<`${CategoryEnum}`, `${CategoryEnum.Authentication}`>;
+      });
 
 /**
  * Request for duplicating an approved marketing template at a different max price.
@@ -328,7 +360,7 @@ export declare class TemplateClass {
     getTemplate(templateId: string): Promise<TemplateResponse>;
     updateTemplate(templateId: string, template: Partial<TemplateRequestBody>): Promise<ResponseSuccess>;
     getTemplates(params?: TemplateGetParams): Promise<ResponsePagination<TemplateResponse>>;
-    createTemplate(template: TemplateRequestBody): Promise<TemplateResponse>;
+    createTemplate(template: TemplateCreateInput): Promise<TemplateResponse>;
     duplicateTemplate(params: TemplateDuplicateRequest): Promise<TemplateDuplicateResponse>;
     deleteTemplate(params: TemplateDeleteParams): Promise<ResponseSuccess>;
 }

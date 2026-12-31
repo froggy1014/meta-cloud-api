@@ -1,7 +1,7 @@
 // Docs: https://developers.facebook.com/documentation/business-messaging/whatsapp/marketing-messages/send-marketing-messages/
 
 import type { ComponentTypesEnum } from '../../../types/enums';
-import type { MessagesResponse, MessageTemplateObject } from '../../messages/types';
+import type { MessagesResponse, MessageTemplateObject, TemplateMessageInput } from '../../messages/types';
 
 /**
  * Marketing Messages API Types
@@ -22,7 +22,7 @@ export type MarketingMessageRequest = {
      * recipient — that combination fails with error `131062`.
      */
     recipient?: string;
-    template: MessageTemplateObject<ComponentTypesEnum>;
+    template: MessageTemplateObject<ComponentTypesEnum> | TemplateMessageInput;
     message_activity_sharing?: boolean;
     product_policy?: 'CLOUD_API_FALLBACK' | 'STRICT';
     /**

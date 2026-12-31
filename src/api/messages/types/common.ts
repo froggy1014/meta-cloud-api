@@ -145,7 +145,9 @@ export declare class MessagesClass extends BaseClass {
 
     // Template messages
     template(
-        params: MessageRequestParams<import('./template').MessageTemplateObject<ComponentTypesEnum>>,
+        params: MessageRequestParams<
+            import('./template').MessageTemplateObject<ComponentTypesEnum> | import('./template').TemplateMessageInput
+        >,
     ): Promise<MessagesResponse>;
 
     // Media messages

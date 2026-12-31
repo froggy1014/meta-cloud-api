@@ -750,7 +750,13 @@ describe('Messages API - Unit Tests', () => {
         });
 
         it('should send a Flow, with a payload only when a screen or data is set', async () => {
-            await whatsApp.messages.flow({ to: '1234567890', text: 'Book', button: 'Pick a time', flowId: '42' });
+            await whatsApp.messages.flow({
+                to: '1234567890',
+                text: 'Book',
+                button: 'Pick a time',
+                flowId: '42',
+                data: {},
+            });
             expect(sent().interactive.action).toEqual({
                 name: 'flow',
                 parameters: { flow_message_version: '3', flow_id: '42', flow_cta: 'Pick a time' },

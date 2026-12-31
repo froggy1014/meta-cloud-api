@@ -140,7 +140,7 @@ type ActionObject = {
     sections?: SectionObject[];
 };
 
-export type InteractiveHeader = {
+type HeaderObject = {
     type: 'document' | 'image' | 'text' | 'video';
     document?: DocumentMediaObject;
     image?: ImageMediaObject;
@@ -153,7 +153,7 @@ type ButtonInteractiveObject = {
     type: InteractiveTypesEnum.Button | 'button';
     body: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: InteractiveHeader;
+    header?: HeaderObject;
     action: ActionObject;
 };
 
@@ -161,7 +161,7 @@ type ListInteractiveObject = {
     type: InteractiveTypesEnum.List | 'list';
     body: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: InteractiveHeader;
+    header?: HeaderObject;
     action: ActionObject;
 };
 
@@ -169,7 +169,7 @@ type ProductInteractiveObject = {
     type: InteractiveTypesEnum.Product | 'product';
     body?: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: InteractiveHeader;
+    header?: HeaderObject;
     action: ActionObject;
 };
 
@@ -177,7 +177,7 @@ type ProductListInteractiveObject = {
     type: InteractiveTypesEnum.ProductList | 'product_list';
     body: SimpleTextObject;
     footer?: SimpleTextObject;
-    header: InteractiveHeader;
+    header: HeaderObject;
     action: ActionObject;
 };
 
@@ -194,7 +194,7 @@ type CatalogMessageInteractiveObject = {
     type: InteractiveTypesEnum.CatalogMessage | 'catalog_message';
     body?: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: InteractiveHeader;
+    header?: HeaderObject;
     action: CatalogMessageActionObject;
 };
 
@@ -206,7 +206,7 @@ type CallPermissionRequestInteractiveObject = {
     type: InteractiveTypesEnum.CallPermissionRequest | 'call_permission_request';
     body?: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: InteractiveHeader;
+    header?: HeaderObject;
     action: CallPermissionRequestActionObject;
 };
 
@@ -236,7 +236,7 @@ type VoiceCallInteractiveObject = {
     type: InteractiveTypesEnum.VoiceCall | 'voice_call';
     body: SimpleTextObject;
     /** Text header only, maximum 60 characters. */
-    header?: InteractiveHeader & { type: 'text' };
+    header?: HeaderObject & { type: 'text' };
     action: VoiceCallActionObject;
 };
 
@@ -254,7 +254,7 @@ type CtaUrlInteractiveObject = {
     type: InteractiveTypesEnum.CtaUrl | 'cta_url';
     body?: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: InteractiveHeader;
+    header?: HeaderObject;
     action: CtaUrlActionObject;
 };
 
@@ -266,7 +266,7 @@ type LocationRequestInteractiveObject = {
     type: InteractiveTypesEnum.LocationRequest | 'location_request_message';
     body: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: InteractiveHeader;
+    header?: HeaderObject;
     action: LocationRequestActionObject;
 };
 
@@ -309,7 +309,7 @@ type AddressMessageInteractiveObject = {
     type: InteractiveTypesEnum.AddressMessage | 'address_message';
     body: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: InteractiveHeader;
+    header?: HeaderObject;
     action: AddressMessageActionObject;
 };
 
@@ -323,7 +323,7 @@ type FlowParameters = {
     flow_action?: 'navigate' | 'data_exchange';
     flow_action_payload?: {
         screen?: string;
-        data?: Record<string, unknown>;
+        data?: Record<string, string>;
     };
 };
 
@@ -336,7 +336,7 @@ type FlowInteractiveObject = {
     type: InteractiveTypesEnum.Flow | 'flow';
     body: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: InteractiveHeader;
+    header?: HeaderObject;
     action: FlowActionObject;
 };
 
@@ -412,6 +412,15 @@ export type InteractiveMessageRequestBody = MessageRequestBody<MessageTypesEnum.
     [MessageTypesEnum.Interactive]: InteractiveObject;
 };
 
+type HeaderMedia = { id: string; link?: never } | { link: string; id?: never };
+
+/** Header of `buttons`, `ctaUrl` and `flow`. */
+export type InteractiveHeader =
+    | { type: 'text'; text: string }
+    | { type: 'image'; image: HeaderMedia }
+    | { type: 'video'; video: HeaderMedia }
+    | { type: 'document'; document: HeaderMedia & { filename?: string } };
+
 /** Fields shared by the short interactive helpers: `buttons`, `list`, `ctaUrl` and `flow`. */
 type InteractiveShorthand = Omit<MessageRequestParams<never>, 'body'> & {
     /** Message text. */
@@ -433,7 +442,13 @@ export type ListMessageParams = InteractiveShorthand & {
     header?: string;
 } & (
         | { /** Up to 10 rows, without section titles. */ rows: ListRow[]; sections?: never }
-        | { /** Up to 10 rows in total. */ sections: { title: string; rows: ListRow[] }[]; rows?: never }
+        | {
+              /** Up to 10 rows in total. Several sections each need a title. */ sections: {
+                  title?: string;
+                  rows: ListRow[];
+              }[];
+              rows?: never;
+          }
     );
 
 export type CtaUrlMessageParams = InteractiveShorthand & {
@@ -447,12 +462,22 @@ export type FlowMessageParams = InteractiveShorthand & {
     button: string;
     /** Returned with the customer's answers. */
     token?: string;
-    /** Screen to open. Defaults to the entry screen. */
-    screen?: string;
-    /** Data for that screen. */
-    data?: Record<string, unknown>;
-    /** `'data_exchange'` asks your endpoint for the first screen. Defaults to `'navigate'`. */
-    action?: 'navigate' | 'data_exchange';
     /** `'draft'` sends an unpublished Flow, for testing. */
     mode?: 'draft' | 'published';
-} & ({ flowId: string; flowName?: never } | { flowName: string; flowId?: never });
+} & (
+        | {
+              /** Opens a screen with the data given here. This is the default. */
+              action?: 'navigate';
+              /** Screen to open. Defaults to the entry screen. */
+              screen?: string;
+              /** Data for that screen. */
+              data?: Record<string, unknown>;
+          }
+        | {
+              /** Asks your endpoint for the first screen and its data. */
+              action: 'data_exchange';
+              screen?: never;
+              data?: never;
+          }
+    ) &
+    ({ flowId: string; flowName?: never } | { flowName: string; flowId?: never });

@@ -37,7 +37,7 @@ export type MessagePayloadType<T extends MessageTypesEnum> = T extends MessageTy
             : T extends MessageTypesEnum.Location
               ? m.LocationObject
               : T extends MessageTypesEnum.Template
-                ? m.MessageTemplateObject<ComponentTypesEnum>
+                ? m.MessageTemplateObject<ComponentTypesEnum> | m.TemplateMessageInput
                 : T extends MessageTypesEnum.Sticker
                   ? m.StickerMediaObject
                   : T extends MessageTypesEnum.Text
@@ -161,9 +161,7 @@ export default class MessagesApi extends BaseAPI implements m.MessagesClass {
             recipient_type: recipientType,
             type,
             [type]:
-                type === MessageTypesEnum.Template
-                    ? withLanguageObject(payload as m.MessageTemplateObject<ComponentTypesEnum>)
-                    : payload,
+                type === MessageTypesEnum.Template ? withLanguageObject(payload as m.TemplateMessageInput) : payload,
         };
         if (to) body.to = to;
         if (recipient) body.recipient = recipient;
@@ -574,7 +572,7 @@ export default class MessagesApi extends BaseAPI implements m.MessagesClass {
      * ```
      */
     async template(
-        params: m.MessageRequestParams<m.MessageTemplateObject<ComponentTypesEnum>>,
+        params: m.MessageRequestParams<m.MessageTemplateObject<ComponentTypesEnum> | m.TemplateMessageInput>,
     ): Promise<m.MessagesResponse> {
         const { body, to, recipient, replyMessageId, recipientType, category, directSendConfig, messagingAccountId } =
             params;
@@ -1234,6 +1232,7 @@ export default class MessagesApi extends BaseAPI implements m.MessagesClass {
         mode,
         ...params
     }: m.FlowMessageParams): Promise<m.MessagesResponse> {
+        const hasData = data && Object.keys(data).length > 0;
         return this.interactive(
             fromShorthand(params, 'flow', {
                 name: 'flow',
@@ -1245,7 +1244,8 @@ export default class MessagesApi extends BaseAPI implements m.MessagesClass {
                     flow_token: token,
                     mode,
                     flow_action: action,
-                    ...((screen || data) && { flow_action_payload: { screen, data } }),
+                    // Meta rejects an empty `data` object.
+                    ...((screen || hasData) && { flow_action_payload: { screen, data: hasData ? data : undefined } }),
                 },
             }),
         );

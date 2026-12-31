@@ -13,16 +13,12 @@ import type { MessageRequestBody } from './common';
 
 // Template Message Types
 type LanguageObject = {
-    /** `'deterministic'` is the only policy Meta accepts and its default, so it can be left out. */
-    policy?: 'deterministic';
+    policy: 'deterministic';
     code: LanguagesEnum | (string & {});
 };
 
-/** An enum member, or its value as a plain string in either case (`'BODY'` or `'body'`). */
-type EnumOrString<T extends string> = T | `${T}` | Lowercase<T>;
-
 type ParametersObject<T extends ParametersTypesEnum> = {
-    type: EnumOrString<T>;
+    type: T;
 };
 
 type TextParametersObject = ParametersObject<ParametersTypesEnum.Text> & {
@@ -53,22 +49,18 @@ type DateTimeParametersObject = ParametersObject<ParametersTypesEnum.DateTime> &
 };
 
 // Import media types to avoid circular dependencies
-type DocumentMediaObject = {
-    id?: string;
-    link?: string;
+type MediaSource = { id: string; link?: never } | { link: string; id?: never };
+
+type DocumentMediaObject = MediaSource & {
     caption?: string;
     filename?: string;
 };
 
-type ImageMediaObject = {
-    id?: string;
-    link?: string;
+type ImageMediaObject = MediaSource & {
     caption?: string;
 };
 
-type VideoMediaObject = {
-    id?: string;
-    link?: string;
+type VideoMediaObject = MediaSource & {
     caption?: string;
 };
 
@@ -94,7 +86,7 @@ type LocationParametersObject = ParametersObject<ParametersTypesEnum.Location> &
 };
 
 type ComponentObject<T extends ComponentTypesEnum> = {
-    type: EnumOrString<T>;
+    type: T;
     parameters: (
         | CurrencyParametersObject
         | DateTimeParametersObject
@@ -189,9 +181,9 @@ type ButtonComponentObject = Omit<ComponentObject<ComponentTypesEnum.Button>, 'p
         | FlowActionParametersObject
         | PaymentRequestActionParametersObject
     )[];
-    sub_type: EnumOrString<SubTypeEnum>;
+    sub_type: SubTypeEnum;
     /** Position of the button in the template. Meta counts from 0. */
-    index: ButtonPositionEnum | number | `${number}`;
+    index: ButtonPositionEnum | number;
 };
 
 type PayloadParametersObject = ParametersObject<ParametersTypesEnum.Payload> & {
@@ -200,10 +192,46 @@ type PayloadParametersObject = ParametersObject<ParametersTypesEnum.Payload> & {
 
 export type MessageTemplateObject<T extends ComponentTypesEnum> = {
     name: string;
-    /** Language code (`'en_US'`), or the full object. */
-    language: LanguageObject | LanguagesEnum | (string & {});
+    language: LanguageObject;
     components?: (ComponentObject<T> | ButtonComponentObject)[];
 };
 
 export type MessageTemplateRequestBody<T extends ComponentTypesEnum> = MessageRequestBody<MessageTypesEnum.Template> &
     MessageTemplateObject<T>;
+
+// Send-time input: the same template with plain strings instead of enum members.
+
+/** An enum member, or its value as a plain string in either case (`'BODY'` or `'body'`). */
+type EnumOrString<T extends string> = T | `${T}` | Lowercase<T>;
+
+type ParameterInput<P extends { type: ParametersTypesEnum }> = P extends CurrencyParametersObject
+    ? {
+          type: EnumOrString<P['type']>;
+          currency: Omit<CurrencyObject, 'code'> & { code: CurrencyCodesEnum | `${CurrencyCodesEnum}` };
+      }
+    : P extends unknown
+      ? Omit<P, 'type'> & { type: EnumOrString<P['type']> }
+      : never;
+
+/** A header, body or other non-button component of {@link TemplateMessageInput}. */
+export type TemplateComponentInput = {
+    type: EnumOrString<Exclude<ComponentTypesEnum, ComponentTypesEnum.Button>>;
+    parameters: ParameterInput<ComponentObject<ComponentTypesEnum>['parameters'][number]>[];
+};
+
+/** A button component of {@link TemplateMessageInput}. */
+export type TemplateButtonInput = {
+    type: EnumOrString<ComponentTypesEnum.Button>;
+    sub_type: EnumOrString<SubTypeEnum>;
+    /** Position of the button in the template. Meta counts from 0. */
+    index: number | `${number}`;
+    parameters?: ParameterInput<NonNullable<ButtonComponentObject['parameters']>[number]>[];
+};
+
+/** Template to send, with plain strings where {@link MessageTemplateObject} has enum members. */
+export type TemplateMessageInput = {
+    name: string;
+    /** Language code (`'en_US'`), or the object Meta receives. */
+    language: LanguagesEnum | (string & {}) | { code: LanguagesEnum | (string & {}); policy?: 'deterministic' };
+    components?: (TemplateComponentInput | TemplateButtonInput)[];
+};

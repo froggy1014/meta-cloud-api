@@ -163,6 +163,9 @@ export type {
     StatusParams,
     StatusResponse,
     StickerMediaObject,
+    TemplateButtonInput,
+    TemplateComponentInput,
+    TemplateMessageInput,
     TextMessageParams,
     TextObject,
     VideoMediaObject,
@@ -232,10 +235,13 @@ export type {
 export type { RegistrationClass, RegistrationRequest } from '../api/registration/types';
 // Template types (commonly used on client-side)
 export type {
+    AuthenticationSupportedApp,
     AuthenticationTemplateBody,
+    AuthenticationTemplateButton,
     AuthenticationTemplateFooter,
     // Factory types
     AuthenticationTemplateOptions,
+    AuthenticationTemplateRequest,
     BodyOptions,
     ButtonOptions,
     CarouselCard,
@@ -275,6 +281,7 @@ export type {
     TemplateButtons,
     TemplateCarousel,
     TemplateClass,
+    TemplateCreateInput,
     TemplateDeleteParams,
     TemplateFooter,
     TemplateFormat,
