@@ -1,0 +1,79 @@
+---
+title: Fastify के साथ WhatsApp Webhooks
+description: Fastify से WhatsApp webhooks और Flows receive करें, raw body से signature verification के साथ
+sidebar:
+    label: Fastify Integration गाइड
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+`fastifyWebhookHandler` meta-cloud-api को [Fastify](https://fastify.dev/) से जोड़ता है। इसके handlers का signature वही आम `(request, reply)` वाला है। `fastify` meta-cloud-api की dependency नहीं है; request और reply को structural typing से type किया गया है।
+
+## Install करें
+
+```bash
+pnpm add meta-cloud-api fastify
+```
+
+## raw body को बचाकर रखें
+
+<Aside type="caution" title="Signature verification के लिए raw body चाहिए">
+Meta जो bytes भेजता है, ठीक उन्हीं को sign करता है। Fastify JSON parse करके वे bytes फेंक देता है, और `JSON.stringify(request.body)` से आम तौर पर वे दोबारा वैसे नहीं बनते (whitespace, keys का क्रम, escaped characters)। raw body न होने पर adapter `JSON.stringify(request.body)` का सहारा लेता है, और `verifyWebhookSignature: true` होने पर असली webhooks भी `401` के साथ reject हो जाएँगे। signatures verify करते समय हमेशा `request.rawBody` सेट करें।
+</Aside>
+
+body string को JSON content-type parser में सेव करें:
+
+```typescript
+import Fastify from 'fastify';
+
+const app = Fastify();
+
+app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
+    (request as typeof request & { rawBody?: string }).rawBody = body as string;
+    try {
+        done(null, JSON.parse(body as string));
+    } catch (error) {
+        done(error as Error, undefined);
+    }
+});
+```
+
+या [`fastify-raw-body`](https://github.com/Eomm/fastify-raw-body) plugin register करें, जो वही `request.rawBody` property सेट करता है (string या `Buffer`; दोनों चलते हैं):
+
+```typescript
+await app.register(import('fastify-raw-body'), { field: 'rawBody', global: true, encoding: 'utf8' });
+```
+
+## Webhook और Flow routes
+
+```typescript
+import { fastifyWebhookHandler } from 'meta-cloud-api';
+
+// Cached per phoneNumberId, so calling it again returns the same instance.
+const wa = fastifyWebhookHandler({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+    appSecret: process.env.M4D_APP_SECRET!,
+    verifyWebhookSignature: true,
+    privatePem: process.env.FLOW_API_PRIVATE_PEM, // only needed for Flows
+});
+
+wa.processor.onText(async (whatsapp, { message }) => {
+    await whatsapp.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
+});
+
+app.get('/webhook', wa.GET); // Meta's verification request
+app.post('/webhook', wa.POST); // Messages, statuses and other webhook fields
+app.post('/flow', wa.flow); // WhatsApp Flows data endpoint
+
+await app.listen({ port: 3000 });
+```
+
+`app.route({ method: ['GET', 'POST'], url: '/webhook', handler: wa.webhook })` एक ही route पर दोनों methods संभालता है। handler object में `processor` (अंदर का `WebhookProcessor`) और `destroy()` भी मिलते हैं, जो सभी handlers हटाता है और cached instance निकाल देता है।
+
+Flow requests भी signed होती हैं, इसलिए `flow` route भी `request.rawBody` को उसी तरह पढ़ता है।
+
+## NestJS
+
+`@nestjs/platform-fastify` पर ऐप को `rawBody: true` के साथ बनाएँ और controller से `@Req()` और `@Res()` के साथ handlers कॉल करें। [NestJS गाइड](/hi/guides/nestjs/) देखें।

@@ -1,0 +1,81 @@
+---
+title: Flows dengan pilihan langsung
+description: Buat Flow booking WhatsApp yang menampilkan waktu yang benar-benar kosong, bertanya ke server Anda saat terbuka, dan menolak waktu yang baru diambil orang lain.
+---
+
+import { Aside, LinkButton, Steps } from '@astrojs/starlight/components';
+
+Flow biasa punya pilihan yang sudah tertulis di dalamnya. Untuk booking, Anda ingin menampilkan pilihan yang kosong saat ini juga. Flow seperti ini bertanya ke server Anda selagi pelanggan masih mengisinya.
+
+<LinkButton href="/builder/">Buka builder</LinkButton>
+
+Pilih **Flow**, lalu **Live times** untuk mencobanya. Di Flow Anda sendiri, centang **Get the choices from my server** pada pertanyaan dropdown, pilih-satu, atau pilih-beberapa. Pertanyaan itu harus ada di layar terakhir: server Anda memilih berdasarkan jawaban sebelumnya, dan pelanggan yang waktunya baru saja diambil orang lain bisa langsung memilih waktu lain di sana.
+
+Dengan agent, cukup minta: "Buatkan Flow booking yang hanya menampilkan waktu kosong." Lihat [Membangun dengan AI agent](/id/getting-started/ai-agents/).
+
+## Apa yang terjadi
+
+1. Pelanggan memilih tanggal dan mengetuk tombol.
+2. Meta mengirim jawaban yang sudah terisi ke endpoint Anda dalam bentuk terenkripsi. Anda mengembalikan waktu yang kosong, dan layar berikutnya menampilkannya.
+3. Pelanggan memilih waktu dan mengirim. Endpoint Anda memeriksanya sekali lagi. Jika ada yang lebih cepat, layar tetap terbuka dengan waktu yang masih tersisa.
+4. Flow tertutup, dan [webhook](/id/webhooks/overview/) Anda menerima semua jawaban, seperti Flow lainnya.
+
+## Buat online
+
+Builder menuliskan semua file yang disebut di sini.
+
+<Steps>
+
+1. **Lengkapi endpoint.** Di `app/api/flow/route.ts`, ganti pilihan contoh dengan pengecekan ke kalender Anda, dan simpan booking di bagian yang ditandai komentar. Route ini menerima `Request` dan mengembalikan `Response`, jadi cocok juga untuk framework lain. Route ini memerlukan Node.js atau runtime dengan `node:crypto`, yang membuka private key.
+
+2. **Buat key.** Pilih passphrase, set sebagai `FLOW_API_PASSPHRASE`, lalu jalankan `flow-keys.ts` satu kali. Script ini mengunggah public key ke Meta dan menulis private key ke sebuah file. Masukkan isinya ke `FLOW_API_PRIVATE_PEM` di server Anda, lalu hapus file tersebut.
+
+3. **Deploy.** Endpoint memerlukan alamat `https` publik dan variabel berikut: dua di atas, `CLOUD_API_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID`, dan `M4D_APP_SECRET`, yang membuktikan bahwa request berasal dari Meta. Jawab dalam 10 detik, atau pelanggan akan melihat error.
+
+4. **Buat dan publish.** Masukkan alamatnya ke `create-flow.ts` dan jalankan. Meta memeriksa bahwa endpoint merespons sebelum mem-publish Flow.
+
+</Steps>
+
+<Aside type="caution">
+Satu nomor telepon punya satu key untuk semua Flows-nya. Jika Anda sudah menjalankan Flow dengan endpoint di nomor itu, pakai key-nya, jangan buat yang baru.
+</Aside>
+
+## Siapa yang melakukan booking
+
+Endpoint tidak menerima nomor telepon pelanggan. Yang diterimanya adalah `flow_token` yang Anda kirim bersama pesan, jadi simpan token beserta nomornya saat mengirim:
+
+```typescript
+const token = crypto.randomUUID();
+await saveToken(token, customer.phone);
+
+await wa.messages.flow({
+    to: customer.phone,
+    text: 'Pick a day and we’ll show you the times that are still free.',
+    button: 'Book a cut',
+    flowId: process.env.BOOKING_FLOW_ID!,
+    token,
+});
+```
+
+Di endpoint, cari `flow_token` sebelum menyimpan, dan tolak token yang tidak pernah Anda kirim atau yang sudah punya booking.
+
+## Dua pelanggan, satu waktu
+
+Memeriksa dan menyimpan adalah dua langkah terpisah, dan dua pelanggan bisa lolos pemeriksaan bersamaan. Biarkan database yang memutuskan: pasang unique constraint pada slot, dan jika insert gagal, kembalikan layar yang sama dengan `error_message`, seperti yang sudah dilakukan endpoint untuk waktu yang tidak tersedia lagi.
+
+## Yang dijawab SDK untuk Anda
+
+SDK membalas dengan status yang diharapkan WhatsApp, sebelum atau sesudah handler Anda berjalan:
+
+| Request | Status | Yang dilakukan WhatsApp |
+|---|---|---|
+| Dienkripsi untuk key lama atau berbeda | 421 | Mengambil public key Anda lagi dan mencoba ulang |
+| Tanda tangan salah atau tidak ada | 432 | Menampilkan error umum |
+| Bukan request Flow | 400 | Menampilkan error umum |
+| Handler Anda melempar error, atau private key tidak ada atau tidak bisa dibaca | 500 | Menampilkan error umum |
+
+Jika jawaban Anda sebelumnya tidak valid, Meta mengirim notifikasi error. SDK mencatatnya dan mengirim acknowledgement. Untuk menindaklanjutinya, daftarkan handler untuk `FlowTypeEnum.Error`; alasannya ada di `data.error_message`, dan nilai yang dikembalikan handler tidak dikirim. Jangan beri nama field form `error` atau `error_message`: request yang hanya berisi keduanya terlihat seperti notifikasi.
+
+## Uji
+
+`createFlowRequest()` dari `meta-cloud-api/testing` mengenkripsi dan menandatangani request seperti yang dilakukan Meta, jadi Anda bisa menguji endpoint tanpa akun. Lihat [panduan testing](/id/guides/testing/).

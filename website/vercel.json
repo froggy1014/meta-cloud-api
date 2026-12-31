@@ -18,6 +18,23 @@
             "destination": "/:section/:page/",
             "permanent": true
         },
+        {
+            "source": "/:locale(es|pt-br|id|hi)/:section(api|core-concepts|getting-started|guides|types|use-cases|webhooks)/:page([a-z0-9-]+)",
+            "destination": "/:locale/:section/:page/",
+            "permanent": true
+        },
+        {
+            "source": "/:locale(es|pt-br|id|hi)",
+            "destination": "/:locale/getting-started/introduction/",
+            "permanent": false
+        },
+        {
+            "source": "/:locale(es|pt-br|id|hi)/",
+            "destination": "/:locale/getting-started/introduction/",
+            "permanent": false
+        },
+        { "source": "/:locale(es|pt-br|id|hi)/builder", "destination": "/builder/", "permanent": false },
+        { "source": "/:locale(es|pt-br|id|hi)/builder/", "destination": "/builder/", "permanent": false },
         { "source": "/builder", "destination": "/builder/", "permanent": true }
     ]
 }

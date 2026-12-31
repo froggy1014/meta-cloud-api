@@ -1,0 +1,81 @@
+---
+title: live विकल्पों वाले Flows
+description: ऐसा WhatsApp booking Flow बनाएँ जो सच में खाली समय दिखाए, खुला रहते हुए आपके server से पूछे और किसी और का अभी लिया हुआ समय लेने से मना करे।
+---
+
+import { Aside, LinkButton, Steps } from '@astrojs/starlight/components';
+
+साधारण Flow में विकल्प पहले से लिखे होते हैं। booking के लिए आपको वे विकल्प चाहिए जो अभी खाली हैं। ऐसा Flow, customer के उसके अंदर रहते हुए ही, आपके server से पूछता है।
+
+<LinkButton href="/builder/">Builder खोलें</LinkButton>
+
+इसे आज़माने के लिए **Flow** चुनें, फिर **Live times**। अपने Flow में किसी dropdown, pick-one या pick-several सवाल पर **Get the choices from my server** पर टिक करें। वह सवाल आखिरी screen पर होना चाहिए: आपका server उससे पहले के जवाबों के आधार पर विकल्प चुनता है, और जिस customer का समय अभी-अभी कोई और ले गया, वह वहीं दूसरा समय चुन सकता है।
+
+agent के साथ बस इतना कहें: "Make a booking Flow that shows only the free times." [AI agent के साथ बनाएँ](/hi/getting-started/ai-agents/) देखें।
+
+## क्या होता है
+
+1. customer तारीख चुनता है और button दबाता है।
+2. Meta अब तक के जवाब encrypt करके आपके endpoint पर भेजता है। आप खाली समय लौटाते हैं, और अगली screen उन्हें दिखाती है।
+3. customer कोई समय चुनकर submit करता है। आपका endpoint उसे एक बार फिर जाँचता है। अगर कोई और पहले पहुँच गया, तो screen बचे हुए समय के साथ खुली रहती है।
+4. Flow बंद होता है, और आपके [webhook](/hi/webhooks/overview/) को सारे जवाब मिलते हैं, जैसे किसी भी Flow में।
+
+## इसे online लगाएँ
+
+यहाँ जिन भी फ़ाइलों का नाम आया है, वे सब builder लिखता है।
+
+<Steps>
+
+1. **endpoint भरें।** `app/api/flow/route.ts` में उदाहरण वाले विकल्पों की जगह अपना calendar जाँचने का code लगाएँ, और जहाँ comment में लिखा है वहाँ booking सेव करें। route एक `Request` लेता है और `Response` लौटाता है, इसलिए यह दूसरे frameworks में भी फ़िट हो जाता है। इसे Node.js या `node:crypto` वाला कोई runtime चाहिए, जो private key को खोलता है।
+
+2. **keys बनाएँ।** एक passphrase चुनें, उसे `FLOW_API_PASSPHRASE` के रूप में सेट करें और `flow-keys.ts` को एक बार चलाएँ। यह public key को Meta पर upload करता है और private key को एक फ़ाइल में लिखता है। उसे अपने server पर `FLOW_API_PRIVATE_PEM` में रखें और फ़ाइल delete कर दें।
+
+3. **डिप्लॉय करें।** endpoint को एक public `https` address और ये variables चाहिए: ऊपर वाले दो, `CLOUD_API_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID`, और `M4D_APP_SECRET`, जो साबित करता है कि requests Meta से आ रही हैं। 10 सेकंड के अंदर जवाब दें, वरना customer को error दिखेगा।
+
+4. **बनाएँ और publish करें।** address को `create-flow.ts` में डालें और उसे चलाएँ। Flow publish करने से पहले Meta जाँचता है कि endpoint जवाब देता है।
+
+</Steps>
+
+<Aside type="caution">
+एक phone number के सभी Flows के लिए एक ही key होती है। अगर आप उस number पर पहले से endpoint वाला कोई Flow चला रहे हैं, तो नई key बनाने के बजाय उसी की key इस्तेमाल करें।
+</Aside>
+
+## booking कौन कर रहा है
+
+endpoint को customer का phone number नहीं मिलता। उसे वह `flow_token` मिलता है जो आपने message के साथ भेजा था, इसलिए भेजते समय token को number के साथ सेव करें:
+
+```typescript
+const token = crypto.randomUUID();
+await saveToken(token, customer.phone);
+
+await wa.messages.flow({
+    to: customer.phone,
+    text: 'Pick a day and we’ll show you the times that are still free.',
+    button: 'Book a cut',
+    flowId: process.env.BOOKING_FLOW_ID!,
+    token,
+});
+```
+
+endpoint में सेव करने से पहले `flow_token` को खोजें, और उस token को मना करें जो आपने भेजा ही नहीं या जिस पर पहले से booking है।
+
+## दो customers, एक ही समय
+
+जाँचना और सेव करना दो अलग कदम हैं, और दो customers एक साथ जाँच पार कर सकते हैं। फ़ैसला अपने database पर छोड़ें: slot पर unique constraint लगाएँ, और insert fail होने पर वही screen एक `error_message` के साथ लौटाएँ, जैसा endpoint पहले से उस समय के लिए करता है जो अब खाली नहीं है।
+
+## SDK आपकी तरफ़ से क्या जवाब देता है
+
+आपका handler चलने से पहले या बाद में, SDK वही statuses लौटाता है जिनकी WhatsApp को उम्मीद होती है:
+
+| Request | Status | WhatsApp क्या करता है |
+|---|---|---|
+| पुरानी या किसी दूसरी key से encrypted | 421 | आपकी public key दोबारा लेता है और retry करता है |
+| signature गलत है या है ही नहीं | 432 | एक सामान्य error दिखाता है |
+| Flow request नहीं है | 400 | एक सामान्य error दिखाता है |
+| आपका handler throw करता है, या private key गायब है या पढ़ी नहीं जा सकती | 500 | एक सामान्य error दिखाता है |
+
+जब आपका कोई पिछला जवाब valid नहीं होता, तो Meta एक error notification भेजता है। SDK उसे log करता है और acknowledge करता है। उस पर कोई कार्रवाई करनी हो तो `FlowTypeEnum.Error` के लिए handler register करें; वजह `data.error_message` में होती है, और handler जो लौटाता है वह भेजा नहीं जाता। किसी form field का नाम `error` या `error_message` न रखें: सिर्फ़ इन दो वाली request notification जैसी दिखती है।
+
+## इसे test करें
+
+`meta-cloud-api/testing` का `createFlowRequest()` request को Meta की तरह encrypt और sign करता है, इसलिए आप बिना account के endpoint test कर सकते हैं। [testing गाइड](/hi/guides/testing/) देखें।

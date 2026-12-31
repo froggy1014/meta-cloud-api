@@ -1,0 +1,132 @@
+---
+title: "create-whatsapp-app: WhatsApp Bot Starter"
+description: npm create whatsapp-app से 30 सेकंड में WhatsApp Cloud API bot scaffold करें, और बिना Meta account के mock mode में local चलाएँ।
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+`create-whatsapp-app` meta-cloud-api से जुड़ा एक Next.js ऐप generate करता है। यह तुरंत **mock mode** में चलता है, बिना Meta account, token या phone number के।
+
+```bash
+npm create whatsapp-app@latest my-bot
+cd my-bot
+npm run dev
+```
+
+[http://localhost:3000](http://localhost:3000) खोलें और कस्टमर बनकर टाइप करें।
+
+![Mock mode: कस्टमर ब्राउज़र में टाइप करता है और bot read receipts के साथ जवाब देता है](/create-whatsapp-app-mock.png)
+
+## Mock mode कैसे काम करता है
+
+Dashed **CUSTOMER** box आपके bot को सीधे call नहीं करता। यह ठीक वही JSON बनाता है जो Meta किसी webhook पर POST करता है:
+
+```json
+{
+  "object": "whatsapp_business_account",
+  "entry": [{ "changes": [{ "field": "messages", "value": { "messages": [{ "type": "text", "text": { "body": "hi" } }] } }] }]
+}
+```
+
+यह JSON `nextjsAppWebhookHandler` और SDK के webhook processor से होकर गुज़रता है, यानी वही रास्ता जो production traffic लेता है। `processor.onText` fire होता है और `lib/bot.ts` में आपका code जवाब देता है। सिर्फ़ outbound transport बदला गया है: `sendText()` Meta को call करने के बजाय जवाब को store करता है, फिर delivered और read receipts simulate करता है।
+
+जो code आप mock mode में लिखते हैं, वही आप डिप्लॉय करते हैं।
+
+## Live जाना
+
+<Steps>
+
+1. WhatsApp product के साथ एक Meta app बनाएँ। Access token, phone number ID और WhatsApp Business Account ID को `.env.local` में copy करें। देखें [Configuration](/hi/getting-started/configuration/)।
+
+2. अपने dev server को expose करें:
+
+   ```bash
+   cloudflared tunnel --url http://localhost:3000
+   # or: ngrok http 3000
+   ```
+
+3. App Dashboard में **WhatsApp → Configuration → Webhook** पर जाएँ:
+   - Callback URL: `https://<your-tunnel>/api/webhook`
+   - Verify token: `.env.local` का `WEBHOOK_VERIFICATION_TOKEN`। CLI ने एक random token generate किया है।
+   - `messages` field को subscribe करें।
+
+4. `.env.local` में `APP_SECRET` set करें; जब तक यह configure न हो, live webhook POSTs reject होते हैं। Dashboard, send endpoint और conversation stream के लिए login चाहिए: username `admin`, और password `.env.local` में generate हुआ `DASHBOARD_PASSWORD`। इस password को private रखें और HTTPS इस्तेमाल करें।
+
+5. `npm run dev` को restart करें। Badge हरा हो जाता है। अपने phone से अपने business number पर मैसेज करें।
+
+</Steps>
+
+<Aside type="tip">
+पहले पूरी तरह जुड़ा हुआ version देखना चाहते हैं? [Playground](https://playground.meta-cloud-api.site) एक असली number पर चलता है। QR scan करें और hi बोलें।
+</Aside>
+
+## टेम्पलेट
+
+| Template | |
+|---|---|
+| `basic` (default) | `lib/bot.ts` में rule-based bot। SDK सीखने के लिए यहीं से शुरू करें |
+| `ai-agent` | Official [`@anthropic-ai/sdk`](https://platform.claude.com/docs) पर बना, Claude से चलने वाला agent |
+
+`--template` के बिना चलाएँ तो CLI पूछता है कि आपको कौन सा चाहिए।
+
+### AI agent
+
+```bash
+npm create whatsapp-app@latest my-agent -- --template ai-agent
+cd my-agent
+npm run dev
+```
+
+आने वाला हर text, उस user की छोटी history के साथ Claude को जाता है, और जवाब `wa.messages.text` से वापस भेजा जाता है। Photos, voice notes, stickers और दूसरे non-text मैसेज को एक विनम्र "सिर्फ़ text" वाला जवाब मिलता है।
+
+| Variable | Default | |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | खाली | Claude API key। खाली होने पर: agent एक तय `Echo: …` से जवाब देता है, इसलिए mock mode में कोई secret नहीं चाहिए |
+| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | कोई भी Claude model ID |
+
+यह template basic layout के ऊपर ये files जोड़ता है:
+
+| File | काम |
+|---|---|
+| `lib/prompt.ts` | **System prompt।** Agent की personality और rules बदलने की एक ही जगह |
+| `lib/agent.ts` | Reply logic: Claude request, echo fallback, refusal और length handling |
+| `lib/claude.ts` | `@anthropic-ai/sdk` client और env से लिया गया model |
+| `lib/history.ts` | हर user की in-memory history (आखिरी 10 exchanges)। Production में इसकी जगह database लगाएँ |
+| `test/agent.test.ts` | Mock Claude client वाले Vitest unit tests: `npm test` |
+
+<Aside type="caution">
+History process memory में रहती है: restart पर मिट जाती है और instances के बीच share नहीं होती। Scale out करने से पहले `lib/history.ts` को Redis या किसी database से बदलें।
+</Aside>
+
+## क्या-क्या generate होता है
+
+| File | काम |
+|---|---|
+| `lib/bot.ts` | **आपका bot।** आने वाले हर text मैसेज के लिए call होता है |
+| `lib/whatsapp.ts` | SDK client, mock/live switch, `sendText()` |
+| `lib/webhook.ts` | `onText` और `onStatus` के साथ `nextjsAppWebhookHandler` |
+| `lib/store.ts` | In-memory chat store और change feed। Production में इसकी जगह database लगाएँ |
+| `app/api/webhook/route.ts` | Meta webhook: GET verification, POST events, सिग्नेचर check |
+| `app/api/simulate/route.ts` | सिर्फ़ mock mode: कस्टमर के मैसेज, असली webhook payloads के रूप में |
+| `app/api/send/route.ts` | Dashboard से business की तरफ़ से जवाब |
+| `app/api/events/route.ts` | Live UI के लिए Server-Sent Events |
+
+## Options
+
+```bash
+npx create-whatsapp-app [dir] [--template basic|ai-agent] [--pm npm|pnpm|yarn|bun] [--no-install] [--yes]
+```
+
+| Option | Default | |
+|---|---|---|
+| `dir` | पूछा जाता है, या `my-whatsapp-app` | खाली होनी चाहिए या मौजूद नहीं होनी चाहिए |
+| `--template` | पूछा जाता है, या `basic` | `basic` या `ai-agent` |
+| `--pm` | command चलाने वाला package manager | Install के लिए और print होने वाली commands में इस्तेमाल होता है |
+| `--no-install` | install चालू | Dependency install छोड़ दें |
+| `--yes`, `-y` | | कभी कुछ न पूछें |
+
+## आगे के steps
+
+- और message types: [Messages API](/hi/api/messages/)
+- और webhook events: [Webhooks overview](/hi/webhooks/overview/)
+- डिप्लॉय करना: [Deployment guide](/hi/guides/deployment/)

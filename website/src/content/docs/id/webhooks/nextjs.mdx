@@ -1,0 +1,694 @@
+---
+title: Adapter Webhook Next.js untuk WhatsApp
+description: Verifikasi, terima, dan jawab webhook WhatsApp Cloud API di Next.js, dengan adapter untuk App Router dan Pages Router.
+sidebar:
+    label: Integrasi Next.js
+    order: 4
+---
+
+import { Aside, Code, Tabs, TabItem } from '@astrojs/starlight/components';
+
+SDK menyediakan adapter webhook Next.js bawaan untuk App Router dan Pages Router. Panduan ini menunjukkan cara mengimplementasikan webhook WhatsApp di aplikasi Next.js Anda.
+
+## Memilih Router
+
+Next.js menawarkan dua sistem routing:
+
+- **App Router** (Next.js 13+) - Modern, memakai direktori `app/`
+- **Pages Router** (Legacy) - Tradisional, memakai direktori `pages/`
+
+Pilih adapter yang sesuai dengan proyek Next.js Anda.
+
+## Integrasi App Router
+
+### Instalasi
+
+```bash
+npm install meta-cloud-api
+# or
+pnpm add meta-cloud-api
+```
+
+### Setup
+
+Buat route handler webhook di `app/api/webhook/route.ts`:
+
+```typescript
+// app/api/webhook/route.ts
+import { nextjsAppWebhookHandler } from 'meta-cloud-api';
+
+// Create webhook handler
+const whatsapp = nextjsAppWebhookHandler({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
+    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+});
+
+// Register message handlers
+whatsapp.processor.onText(async (client, { message }) => {
+    console.log('Received:', message.text.body);
+
+    await client.messages.text({
+        to: message.from,
+        body: `Echo: ${message.text.body}`,
+    });
+});
+
+// Export route handlers
+export const { GET, POST } = whatsapp.webhook;
+```
+
+Selesai! Webhook Anda siap di `/api/webhook`.
+
+<Aside type="tip">
+Adapter App Router menangani verifikasi (GET) dan pemrosesan webhook (POST) secara otomatis.
+</Aside>
+
+### Handler Pesan
+
+Buat file handler yang terorganisir agar struktur kode lebih rapi:
+
+```typescript
+// lib/messageHandlers/index.ts
+export * from './text';
+export * from './image';
+export * from './interactive';
+```
+
+```typescript
+// lib/messageHandlers/text.ts
+import type { WhatsApp, TextProcessedMessage } from 'meta-cloud-api';
+
+export async function handleTextMessage(
+    whatsapp: WhatsApp,
+    { message }: TextProcessedMessage
+) {
+    const text = message.text?.body.toLowerCase();
+
+    // Mark as read
+    await whatsapp.messages.markAsRead({ messageId: message.id });
+
+    // Command handling
+    if (text === 'menu') {
+        await whatsapp.messages.interactive({
+            to: message.from,
+            body: {
+                type: 'button',
+                body: { text: 'Choose an option:' },
+                action: {
+                    buttons: [
+                        { type: 'reply', reply: { id: 'help', title: 'Help' } },
+                        { type: 'reply', reply: { id: 'about', title: 'About' } },
+                    ],
+                },
+            },
+        });
+        return;
+    }
+
+    // Echo
+    await whatsapp.messages.text({
+        to: message.from,
+        body: `You said: ${text}`,
+    });
+}
+```
+
+```typescript
+// lib/messageHandlers/image.ts
+import type { WhatsApp, ImageProcessedMessage } from 'meta-cloud-api';
+
+export async function handleImageMessage(
+    whatsapp: WhatsApp,
+    { message }: ImageProcessedMessage
+) {
+    const { id, mime_type, caption } = message.image!;
+
+    console.log(`Received image: ${id} (${mime_type})`);
+
+    await whatsapp.messages.text({
+        to: message.from,
+        body: caption ? `Nice image! "${caption}"` : 'Thanks for the image!',
+    });
+}
+```
+
+Impor dan daftarkan handler di route Anda:
+
+```typescript
+// app/api/webhook/route.ts
+import { nextjsAppWebhookHandler } from 'meta-cloud-api';
+import { handleTextMessage, handleImageMessage } from '@/lib/messageHandlers';
+
+const whatsapp = nextjsAppWebhookHandler({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
+    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+});
+
+// Register handlers
+whatsapp.processor.onText(handleTextMessage);
+whatsapp.processor.onImage(handleImageMessage);
+
+export const { GET, POST } = whatsapp.webhook;
+```
+
+### Contoh Lengkap App Router
+
+```typescript
+// app/api/webhook/route.ts
+import { nextjsAppWebhookHandler } from 'meta-cloud-api';
+import {
+    handleTextMessage,
+    handleImageMessage,
+    handleDocumentMessage,
+    handleContactMessage,
+    handleLocationMessage,
+    handleInteractiveMessage,
+} from '@/lib/messageHandlers';
+
+const whatsapp = nextjsAppWebhookHandler({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
+    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+});
+
+// Register message handlers
+whatsapp.processor.onText(handleTextMessage);
+whatsapp.processor.onImage(handleImageMessage);
+whatsapp.processor.onDocument(handleDocumentMessage);
+whatsapp.processor.onContacts(handleContactMessage);
+whatsapp.processor.onLocation(handleLocationMessage);
+whatsapp.processor.onInteractive(handleInteractiveMessage);
+
+// Register status handler
+whatsapp.processor.onStatus(async (client, { status }) => {
+    console.log(`Message ${status.id}: ${status.status}`);
+});
+
+// Register webhook field handlers
+whatsapp.processor.onAccountUpdate(async (client, { value: update }) => {
+    console.log('Account updated:', update);
+});
+
+export const { GET, POST } = whatsapp.webhook;
+```
+
+## Integrasi Pages Router
+
+### Setup
+
+Buat API route webhook di `pages/api/webhook.ts`:
+
+```typescript
+// pages/api/webhook.ts
+import { nextjsPagesWebhookHandler } from 'meta-cloud-api';
+
+// Disable body parser for webhook processing
+export const config = {
+    api: {
+        bodyParser: false,
+    },
+};
+
+// Create webhook handler
+const whatsapp = nextjsPagesWebhookHandler({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
+    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+});
+
+// Register message handlers
+whatsapp.processor.onText(async (client, { message }) => {
+    console.log('Received:', message.text.body);
+
+    await client.messages.text({
+        to: message.from,
+        body: `Echo: ${message.text.body}`,
+    });
+});
+
+// Export the webhook handler
+export default whatsapp.webhook;
+```
+
+<Aside type="caution">
+Penting: Set `bodyParser: false` di config agar SDK bisa menangani raw body request.
+</Aside>
+
+### Contoh Lengkap Pages Router
+
+```typescript
+// pages/api/webhook.ts
+import { nextjsPagesWebhookHandler } from 'meta-cloud-api';
+import {
+    handleTextMessage,
+    handleImageMessage,
+    handleInteractiveMessage,
+} from '@/lib/messageHandlers';
+
+export const config = {
+    api: {
+        bodyParser: false,
+    },
+};
+
+const whatsapp = nextjsPagesWebhookHandler({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
+    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+});
+
+// Register handlers
+whatsapp.processor.onText(handleTextMessage);
+whatsapp.processor.onImage(handleImageMessage);
+whatsapp.processor.onInteractive(handleInteractiveMessage);
+
+whatsapp.processor.onStatus(async (client, { status }) => {
+    console.log(`Status: ${status.id} - ${status.status}`);
+});
+
+export default whatsapp.webhook;
+```
+
+## Contoh Handler
+
+### Pesan Interaktif
+
+Tangani respons tombol dan list:
+
+```typescript
+// lib/messageHandlers/interactive.ts
+import type { WhatsApp, InteractiveProcessedMessage } from 'meta-cloud-api';
+
+export async function handleInteractiveMessage(
+    whatsapp: WhatsApp,
+    { message }: InteractiveProcessedMessage
+) {
+    const { interactive } = message;
+
+    if (!interactive) return;
+
+    if (interactive.type === 'button_reply') {
+        const { id, title } = interactive.button_reply;
+
+        switch (id) {
+            case 'help':
+                await whatsapp.messages.text({
+                    to: message.from,
+                    body: 'Send "menu" to see available commands.',
+                });
+                break;
+
+            case 'about':
+                await whatsapp.messages.text({
+                    to: message.from,
+                    body: 'WhatsApp Bot powered by meta-cloud-api',
+                });
+                break;
+
+            default:
+                await whatsapp.messages.text({
+                    to: message.from,
+                    body: `You clicked: ${title}`,
+                });
+        }
+    }
+
+    if (interactive.type === 'list_reply') {
+        const { id, title } = interactive.list_reply;
+
+        await whatsapp.messages.text({
+            to: message.from,
+            body: `You selected: ${title}`,
+        });
+    }
+
+    if (interactive.type === 'nfm_reply') {
+        // Handle Flow response
+        const flowData = JSON.parse(interactive.nfm_reply.response_json);
+        console.log('Flow response:', flowData);
+
+        await whatsapp.messages.text({
+            to: message.from,
+            body: 'Thanks for completing the flow!',
+        });
+    }
+}
+```
+
+### Pesan Lokasi
+
+```typescript
+// lib/messageHandlers/location.ts
+import type { WhatsApp, LocationProcessedMessage } from 'meta-cloud-api';
+
+export async function handleLocationMessage(
+    whatsapp: WhatsApp,
+    { message }: LocationProcessedMessage
+) {
+    const { latitude, longitude, name, address } = message.location!;
+
+    console.log(`Location received: ${latitude}, ${longitude}`);
+
+    await whatsapp.messages.text({
+        to: message.from,
+        body: `Thanks for sharing your location${name ? `: ${name}` : ''}!`,
+    });
+}
+```
+
+### Pesan Dokumen
+
+```typescript
+// lib/messageHandlers/document.ts
+import type { WhatsApp, DocumentProcessedMessage } from 'meta-cloud-api';
+
+export async function handleDocumentMessage(
+    whatsapp: WhatsApp,
+    { message }: DocumentProcessedMessage
+) {
+    const { id, filename, mime_type } = message.document!;
+
+    console.log(`Document: ${filename} (${mime_type})`);
+
+    // Download document
+    const mediaUrl = await whatsapp.media.getMediaById(id);
+
+    await whatsapp.messages.text({
+        to: message.from,
+        body: `Received: ${filename}`,
+    });
+}
+```
+
+### Pesan Kontak
+
+```typescript
+// lib/messageHandlers/contact.ts
+import type { WhatsApp, ContactsProcessedMessage } from 'meta-cloud-api';
+
+export async function handleContactMessage(
+    whatsapp: WhatsApp,
+    { message }: ContactsProcessedMessage
+) {
+    const contacts = message.contacts;
+
+    for (const contact of contacts) {
+        console.log(`Contact: ${contact.name.formatted_name}`);
+    }
+
+    await whatsapp.messages.text({
+        to: message.from,
+        body: `Received ${contacts.length} contact${contacts.length > 1 ? 's' : ''}!`,
+    });
+}
+```
+
+## Tipe TypeScript
+
+Semua handler memiliki tipe lengkap:
+
+```typescript
+import type { WhatsApp, TextMessage, ImageMessage, InteractiveMessage, ProcessedMessage } from 'meta-cloud-api';
+
+// Generic message handler
+type MessageHandler = (
+    whatsapp: WhatsApp,
+    processed: ProcessedMessage
+) => Promise<void>;
+
+// Type-safe text handler
+type TextMessageHandler = (
+    whatsapp: WhatsApp,
+    message: TextMessage
+) => Promise<void>;
+
+// Type-safe image handler
+type ImageMessageHandler = (
+    whatsapp: WhatsApp,
+    message: ImageMessage
+) => Promise<void>;
+```
+
+## Environment Variable
+
+Buat file `.env.local`:
+
+```bash
+# .env.local
+WHATSAPP_ACCESS_TOKEN=your_access_token
+WHATSAPP_PHONE_NUMBER_ID=123456789
+WHATSAPP_BUSINESS_ACCOUNT_ID=987654321
+WEBHOOK_VERIFICATION_TOKEN=your_secure_token
+```
+
+<Aside type="caution">
+Jangan pernah commit `.env.local` ke version control. Tambahkan ke `.gitignore`.
+</Aside>
+
+## Pengujian Lokal
+
+### Menggunakan ngrok
+
+```bash
+# Terminal 1: Start Next.js dev server
+npm run dev
+# Running on http://localhost:3000
+
+# Terminal 2: Start ngrok
+ngrok http 3000
+# Forwarding https://abc123.ngrok.io -> http://localhost:3000
+```
+
+Gunakan URL ngrok di Meta Developer Portal:
+```
+https://abc123.ngrok.io/api/webhook
+```
+
+### Menguji Verifikasi
+
+```bash
+# Test GET request (verification)
+curl "http://localhost:3000/api/webhook?hub.mode=subscribe&hub.verify_token=YOUR_TOKEN&hub.challenge=test123"
+# Should return: test123
+```
+
+## Praktik Terbaik
+
+### Penanganan Error
+
+Bungkus handler dengan blok try-catch:
+
+```typescript
+whatsapp.processor.onText(async (client, { message }) => {
+    try {
+        await processMessage(message);
+    } catch (error) {
+        console.error('Error processing message:', error);
+
+        // Notify user of error
+        await client.messages.text({
+            to: message.from,
+            body: 'Sorry, something went wrong. Please try again.',
+        });
+    }
+});
+```
+
+### Pemrosesan di Background
+
+Untuk operasi yang lama, proses secara asinkron:
+
+```typescript
+whatsapp.processor.onText(async (client, { message }) => {
+    // Acknowledge immediately
+    setImmediate(async () => {
+        await performLongOperation(message);
+    });
+});
+```
+
+### Logging
+
+Gunakan praktik terbaik logging Next.js:
+
+```typescript
+whatsapp.processor.onText(async (client, { message }) => {
+    console.log({
+        timestamp: new Date().toISOString(),
+        type: 'text_message',
+        from: message.from,
+        text: message.text.body,
+    });
+});
+```
+
+### Rate Limiting
+
+Terapkan rate limiting untuk endpoint webhook:
+
+```typescript
+// lib/rateLimit.ts
+import { LRUCache } from 'lru-cache';
+
+const tokenCache = new LRUCache<string, number>({
+    max: 500,
+    ttl: 60000, // 1 minute
+});
+
+export function rateLimit(identifier: string, limit: number = 10): boolean {
+    const count = tokenCache.get(identifier) || 0;
+
+    if (count >= limit) {
+        return false;
+    }
+
+    tokenCache.set(identifier, count + 1);
+    return true;
+}
+```
+
+## Deployment
+
+### Vercel
+
+Webhook Next.js berjalan mulus di Vercel:
+
+1. Push kode ke GitHub
+2. Impor proyek di Vercel
+3. Tambahkan environment variable di dashboard Vercel
+4. Deploy
+5. Gunakan URL Vercel di Meta Developer Portal:
+   ```
+   https://your-app.vercel.app/api/webhook
+   ```
+
+### Platform Lain
+
+Berjalan di hosting Node.js apa pun:
+
+- **Netlify** - Gunakan Netlify Functions
+- **Railway** - Deployment Next.js langsung
+- **DigitalOcean** - App Platform
+- **AWS** - Amplify atau EC2
+- **Self-hosted** - Docker atau PM2
+
+### Environment Variable di Produksi
+
+Set di dashboard platform hosting Anda:
+
+```
+WHATSAPP_ACCESS_TOKEN=your_production_token
+WHATSAPP_PHONE_NUMBER_ID=123456789
+WHATSAPP_BUSINESS_ACCOUNT_ID=987654321
+WEBHOOK_VERIFICATION_TOKEN=your_production_secret
+```
+
+## Caching Singleton
+
+Adapter App Router maupun Pages Router memakai caching singleton per `phoneNumberId`. Ini sangat penting di Next.js, karena API route bisa dievaluasi ulang saat HMR di mode development — tanpa caching, handler akan terdaftar berkali-kali.
+
+```typescript
+// Safe to call multiple times — returns the same instance
+const whatsapp = nextjsAppWebhookHandler({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
+    // ...
+});
+```
+
+### Menghancurkan Instance
+
+Gunakan `destroy()` untuk membersihkan cache dan menghapus semua handler (berguna dalam test):
+
+```typescript
+const whatsapp = nextjsAppWebhookHandler({ accessToken /* , ... */ });
+whatsapp.processor.onText(async (client, { message: msg }) => { /* ... */ });
+
+// Clean up
+whatsapp.destroy();
+// Next call creates a fresh instance
+```
+
+## Perbandingan: App Router vs Pages Router
+
+<Tabs>
+<TabItem label="App Router">
+
+**Kelebihan:**
+- Arsitektur Next.js modern
+- Sintaks export yang bersih (`export const { GET, POST }`)
+- Dukungan TypeScript lebih baik
+- Performa lebih baik
+
+**Kekurangan:**
+- Memerlukan Next.js 13+
+- Lebih baru, dokumentasinya lebih sedikit
+
+**Paling cocok untuk:** Proyek baru, aplikasi modern
+
+</TabItem>
+<TabItem label="Pages Router">
+
+**Kelebihan:**
+- API yang stabil dan matang
+- Dokumentasi lebih banyak
+- Berjalan di versi Next.js lama
+
+**Kekurangan:**
+- Arsitektur lama
+- Memerlukan config `bodyParser: false`
+
+**Paling cocok untuk:** Proyek yang sudah ada, aplikasi legacy
+
+</TabItem>
+</Tabs>
+
+## Pemecahan Masalah
+
+### Webhook Tidak Menerima Pesan
+
+1. Periksa ngrok sedang berjalan (development)
+2. Verifikasi URL webhook di Meta Developer Portal
+3. Pastikan memakai HTTPS (bukan HTTP)
+4. Periksa log Next.js untuk mencari error
+5. Verifikasi bahwa langganan webhook aktif
+
+### Error TypeScript
+
+```bash
+# Ensure types are installed
+npm install --save-dev @types/node
+
+# Check tsconfig.json
+{
+  "compilerOptions": {
+    "moduleResolution": "bundler",
+    "target": "ES2017"
+  }
+}
+```
+
+### Masalah Body Parser (Pages Router)
+
+Pastikan Anda sudah menonaktifkan body parser:
+
+```typescript
+export const config = {
+    api: {
+        bodyParser: false, // Required!
+    },
+};
+```
+
+## Sumber Terkait
+
+- [API Routes Next.js](https://nextjs.org/docs/pages/building-your-application/routing/api-routes)
+- [Next.js App Router](https://nextjs.org/docs/app/building-your-application/routing/route-handlers)
+- [Deployment Vercel](https://vercel.com/docs)

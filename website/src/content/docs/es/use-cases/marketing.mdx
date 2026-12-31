@@ -1,0 +1,270 @@
+---
+title: Campañas de marketing por WhatsApp
+description: "Envía campañas de marketing por WhatsApp desde Node.js: crea la plantilla, envíala a tus suscriptores, gestiona las bajas y mide la entrega."
+---
+
+## Qué vas a crear
+
+Un sistema de campañas de marketing que envía mensajes promocionales segmentados a clientes que dieron su consentimiento, gestiona las preferencias de alta y baja (opt-in/opt-out), mide las métricas de entrega y respeta las políticas de mensajería de WhatsApp. El sistema usa mensajes de plantilla para las campañas salientes y procesamiento de webhooks para medir la interacción.
+
+## Arquitectura
+
+El flujo de datos funciona así:
+
+1. Creas plantillas de marketing y las envías a Meta para su aprobación mediante la Templates API.
+2. Una vez aprobadas, tu sistema de campañas selecciona el público objetivo de tu lista de suscriptores.
+3. Se envían mensajes de plantilla con parámetros personalizados a cada cliente que dio su consentimiento.
+4. Los eventos de estado del webhook registran los estados sent, delivered, read y failed de cada mensaje.
+5. Los clientes pueden darse de baja respondiendo con una palabra clave, que procesa tu handler de webhook.
+6. Las analíticas de la campaña se recopilan de los webhooks de confirmación de entrega y lectura.
+
+## Implementación paso a paso
+
+### 1. Inicializa el SDK
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+import { ComponentTypesEnum, LanguagesEnum, ParametersTypesEnum } from 'meta-cloud-api/enums';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID!,
+});
+```
+
+### 2. Crea una plantilla de marketing
+
+Antes de enviar campañas, crea una plantilla y envíala para su aprobación.
+
+```typescript
+import { CategoryEnum, LanguagesEnum } from 'meta-cloud-api';
+
+async function createCampaignTemplate() {
+    const result = await client.templates.createTemplate({
+        name: 'seasonal_promo',
+        category: CategoryEnum.Marketing,
+        language: LanguagesEnum.English_US,
+        components: [
+            {
+                type: 'HEADER',
+                format: 'IMAGE',
+            },
+            {
+                type: 'BODY',
+                text: 'Hi {{1}}, our {{2}} sale is live! Get up to {{3}} off your favorite items. Shop now before it ends on {{4}}.',
+            },
+            {
+                type: 'FOOTER',
+                text: 'Reply STOP to unsubscribe',
+            },
+            {
+                type: 'BUTTONS',
+                buttons: [
+                    { type: 'URL', text: 'Shop Now', url: 'https://shop.example.com/sale?ref={{1}}' },
+                ],
+            },
+        ],
+    });
+
+    console.log('Template created:', result.id);
+    return result;
+}
+```
+
+### 3. Define los tipos de campaña y suscriptor
+
+```typescript
+interface Subscriber {
+    phone: string;
+    name: string;
+    optedIn: boolean;
+    language: string;
+}
+
+interface Campaign {
+    id: string;
+    templateName: string;
+    parameters: {
+        saleName: string;
+        discount: string;
+        endDate: string;
+    };
+    imageUrl: string;
+    subscribers: Subscriber[];
+}
+```
+
+### 4. Envía los mensajes de la campaña
+
+Envía mensajes de plantilla personalizados a todos los suscriptores que dieron su consentimiento, con un límite de frecuencia.
+
+```typescript
+interface CampaignResult {
+    sent: number;
+    failed: number;
+    skipped: number;
+    errors: Array<{ phone: string; error: string }>;
+}
+
+async function sendCampaign(campaign: Campaign): Promise<CampaignResult> {
+    const result: CampaignResult = { sent: 0, failed: 0, skipped: 0, errors: [] };
+
+    const activeSubscribers = campaign.subscribers.filter(s => s.optedIn);
+    result.skipped = campaign.subscribers.length - activeSubscribers.length;
+
+    for (const subscriber of activeSubscribers) {
+        try {
+            await client.messages.template({
+                to: subscriber.phone,
+                body: {
+                    name: campaign.templateName,
+                    language: { policy: 'deterministic', code: LanguagesEnum.English_US },
+                    components: [
+                        {
+                            type: ComponentTypesEnum.Header,
+                            parameters: [
+                                { type: ParametersTypesEnum.Image, image: { link: campaign.imageUrl } },
+                            ],
+                        },
+                        {
+                            type: ComponentTypesEnum.Body,
+                            parameters: [
+                                { type: ParametersTypesEnum.Text, text: subscriber.name },
+                                { type: ParametersTypesEnum.Text, text: campaign.parameters.saleName },
+                                { type: ParametersTypesEnum.Text, text: campaign.parameters.discount },
+                                { type: ParametersTypesEnum.Text, text: campaign.parameters.endDate },
+                            ],
+                        },
+                    ],
+                },
+            });
+            result.sent++;
+        } catch (error) {
+            result.failed++;
+            result.errors.push({ phone: subscriber.phone, error: String(error) });
+        }
+
+        // Rate limit: pause between messages to avoid throttling
+        await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    return result;
+}
+```
+
+### 5. Gestiona las bajas mediante webhooks
+
+Procesa los mensajes entrantes para gestionar las preferencias de suscripción.
+
+```typescript
+import express from 'express';
+
+const app = express();
+app.use(express.json());
+
+const OPT_OUT_KEYWORDS = ['stop', 'unsubscribe', 'opt out', 'cancel'];
+const OPT_IN_KEYWORDS = ['start', 'subscribe', 'opt in'];
+
+app.post('/webhook', async (req, res) => {
+    res.sendStatus(200);
+
+    const entry = req.body.entry?.[0];
+    const change = entry?.changes?.[0]?.value;
+    const message = change?.messages?.[0];
+    const status = change?.statuses?.[0];
+
+    // Handle opt-in/opt-out messages
+    if (message?.type === 'text') {
+        const text = message.text.body.toLowerCase().trim();
+        const from = message.from;
+
+        if (OPT_OUT_KEYWORDS.includes(text)) {
+            await unsubscribeUser(from);
+            await client.messages.text({
+                to: from,
+                body: 'You have been unsubscribed from marketing messages. Reply START to re-subscribe anytime.',
+            });
+        } else if (OPT_IN_KEYWORDS.includes(text)) {
+            await subscribeUser(from);
+            await client.messages.text({
+                to: from,
+                body: 'Welcome back! You are now subscribed to our updates and promotions.',
+            });
+        }
+    }
+
+    // Track delivery metrics
+    if (status) {
+        await trackDeliveryStatus(status.id, status.status, status.recipient_id);
+    }
+});
+```
+
+### 6. Mide las métricas de entrega de la campaña
+
+Recopila analíticas a partir de los webhooks de estado.
+
+```typescript
+interface DeliveryMetrics {
+    messageId: string;
+    recipient: string;
+    status: 'sent' | 'delivered' | 'read' | 'failed';
+    timestamp: Date;
+}
+
+const metrics: DeliveryMetrics[] = [];
+
+async function trackDeliveryStatus(messageId: string, status: string, recipient: string) {
+    metrics.push({
+        messageId,
+        recipient,
+        status: status as DeliveryMetrics['status'],
+        timestamp: new Date(),
+    });
+}
+
+function getCampaignReport(): { sent: number; delivered: number; read: number; failed: number } {
+    return {
+        sent: metrics.filter(m => m.status === 'sent').length,
+        delivered: metrics.filter(m => m.status === 'delivered').length,
+        read: metrics.filter(m => m.status === 'read').length,
+        failed: metrics.filter(m => m.status === 'failed').length,
+    };
+}
+
+// Placeholder functions for subscriber management
+async function unsubscribeUser(phone: string) {
+    // Update your database: set opted_in = false for this phone number
+    console.log(`Unsubscribed: ${phone}`);
+}
+
+async function subscribeUser(phone: string) {
+    // Update your database: set opted_in = true for this phone number
+    console.log(`Subscribed: ${phone}`);
+}
+
+app.listen(3000, () => console.log('Marketing service running on port 3000'));
+```
+
+## Ejemplo de código completo
+
+El sistema anterior ofrece un flujo completo de campañas de marketing:
+
+1. **Creación de plantillas** con imagen de encabezado, cuerpo personalizado, pie y botón de llamada a la acción
+2. **Envío segmentado** solo a suscriptores que dieron su consentimiento, con límite de frecuencia
+3. **Gestión de opt-in/opt-out** mediante detección de palabras clave en los mensajes del webhook
+4. **Seguimiento de entrega** con webhooks de estado para los estados sent, delivered, read y failed
+5. **Reportes de campaña** con métricas de entrega agregadas
+
+Métodos clave del SDK que se usan:
+
+- `client.templates.createTemplate()` para crear plantillas de marketing
+- `client.messages.template()` para enviar mensajes de campaña personalizados
+- `client.messages.text()` para las respuestas de confirmación de alta o baja
+
+## Próximos pasos
+
+- [Templates API](/es/api/templates/) -- crea, administra y monitorea el estado de aprobación de las plantillas
+- [Messages API](/es/api/messages/) -- referencia completa de los parámetros de los mensajes de plantilla
+- [Resumen de webhooks](/es/webhooks/overview/) -- entiende los eventos de estado para el seguimiento de entregas

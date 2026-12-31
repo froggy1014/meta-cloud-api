@@ -1,0 +1,221 @@
+---
+title: Access Token WhatsApp Cloud API
+description: Dapatkan access token WhatsApp Cloud API, ID nomor telepon, dan WABA ID, lalu teruskan ke klien meta-cloud-api dengan aman.
+---
+
+Semua request ke WhatsApp Cloud API memerlukan autentikasi dengan access token. Panduan ini membahas cara mengonfigurasi kredensial, mengelola token dengan aman, dan menangani rotasi token.
+
+## Kredensial yang Diperlukan
+
+Untuk memakai SDK, Anda memerlukan tiga informasi dari dashboard [Meta for Developers](https://developers.facebook.com/):
+
+| Kredensial | Deskripsi | Lokasi |
+|---|---|---|
+| **Access Token** | Bearer token untuk autentikasi API | App Dashboard > WhatsApp > API Setup |
+| **Phone Number ID** | ID numerik nomor telepon WhatsApp bisnis Anda | App Dashboard > WhatsApp > API Setup |
+| **Business Account ID** | ID WhatsApp Business Account (WABA) Anda | App Dashboard > WhatsApp > API Setup |
+
+## Konfigurasi Dasar
+
+Berikan kredensial langsung saat membuat klien:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID!),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID!,
+});
+```
+
+## Environment Variable
+
+SDK otomatis membaca environment variable jika argumen constructor tidak diberikan. Set nilai berikut di file `.env` Anda:
+
+```bash
+# .env
+CLOUD_API_ACCESS_TOKEN=EAABx...your-token
+WA_PHONE_NUMBER_ID=123456789012345
+WA_BUSINESS_ACCOUNT_ID=987654321098765
+```
+
+Lalu buat instance tanpa argumen:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+// Reads from environment variables automatically
+const client = new WhatsApp();
+```
+
+### Opsi Konfigurasi Lengkap
+
+SDK mendukung environment variable tambahan untuk kebutuhan lanjutan:
+
+```bash
+# Required
+CLOUD_API_ACCESS_TOKEN=EAABx...
+WA_PHONE_NUMBER_ID=123456789012345
+WA_BUSINESS_ACCOUNT_ID=987654321098765
+
+# Optional
+CLOUD_API_VERSION=v21.0              # API version (default: latest stable)
+WA_LISTENER_PORT=3000                 # Webhook listener port
+WEBHOOK_ENDPOINT=/webhook             # Webhook endpoint path
+WEBHOOK_VERIFICATION_TOKEN=my-secret  # Webhook verification token
+REQUEST_TIMEOUT=10000                 # Request timeout in ms
+DEBUG=true                            # Enable verbose logging
+```
+
+## Jenis Token
+
+Meta menyediakan dua jenis access token:
+
+### Token Sementara
+
+Dibuat dari App Dashboard. Token ini berguna untuk development dan testing, tetapi **kedaluwarsa setelah 24 jam**.
+
+```typescript
+const client = new WhatsApp({
+    accessToken: 'EAABx...temporary-token',
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+```
+
+### Token System User
+
+Untuk produksi, buat **System User** di Meta Business Suite lalu buat token permanen. Token ini tidak kedaluwarsa dan cocok untuk komunikasi server-to-server.
+
+1. Buka [Meta Business Suite](https://business.facebook.com/settings/system-users)
+2. Buat System User dengan role **Admin**
+3. Klik **Generate New Token**
+4. Pilih aplikasi Anda dan berikan izin `whatsapp_business_messaging` dan `whatsapp_business_management`
+5. Salin token dan simpan dengan aman
+
+## Rotasi Token
+
+SDK mendukung pembaruan token saat runtime, yang penting untuk merotasi token tanpa me-restart aplikasi:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+
+// Later, rotate the token without creating a new client
+client.updateAccessToken('new-access-token');
+```
+
+### Refresh Token Otomatis
+
+Untuk token sementara, Anda bisa menerapkan refresh otomatis dengan endpoint OAuth Meta:
+
+```typescript
+async function refreshAccessToken(
+    appId: string,
+    appSecret: string,
+    existingToken: string,
+): Promise<string> {
+    const response = await fetch(
+        `https://graph.facebook.com/oauth/access_token` +
+        `?grant_type=fb_exchange_token` +
+        `&client_id=${appId}` +
+        `&client_secret=${appSecret}` +
+        `&fb_exchange_token=${existingToken}`
+    );
+
+    const data = await response.json();
+    return data.access_token;
+}
+
+// Refresh on a schedule
+setInterval(async () => {
+    const newToken = await refreshAccessToken(
+        process.env.APP_ID!,
+        process.env.APP_SECRET!,
+        currentToken,
+    );
+    client.updateAccessToken(newToken);
+    currentToken = newToken;
+}, 60 * 60 * 1000); // Every hour
+```
+
+## Penyiapan Multi-Tenant
+
+Jika aplikasi Anda mengelola beberapa WhatsApp Business Account, Anda bisa membuat instance klien terpisah atau mengganti kredensial saat runtime:
+
+```typescript
+// Option 1: Separate clients per tenant
+const clients = new Map<string, WhatsApp>();
+
+function getClient(tenantId: string, token: string, phoneNumberId: number) {
+    if (!clients.has(tenantId)) {
+        clients.set(tenantId, new WhatsApp({
+            accessToken: token,
+            phoneNumberId,
+            businessAcctId: tenantId,
+        }));
+    }
+    return clients.get(tenantId)!;
+}
+
+// Option 2: Switch sender on a single client
+client.updateAccessToken(tenantToken);
+client.updateSenderNumberId(tenantPhoneNumberId);
+```
+
+## Praktik Keamanan Terbaik
+
+1. **Jangan pernah commit token ke source control.** Gunakan file `.env` (ditambahkan ke `.gitignore`) atau secrets manager.
+
+2. **Gunakan token System User di produksi.** Token sementara akan kedaluwarsa dan menyebabkan gangguan layanan.
+
+3. **Batasi izin token.** Berikan hanya `whatsapp_business_messaging` dan `whatsapp_business_management` -- tidak lebih.
+
+4. **Rotasi token secara berkala.** Token permanen pun sebaiknya dirotasi sebagai bagian dari kebijakan keamanan Anda.
+
+5. **Gunakan token khusus per environment.** Token terpisah untuk development, staging, dan produksi.
+
+6. **Simpan token di secrets manager.** Di produksi, gunakan AWS Secrets Manager, GCP Secret Manager, HashiCorp Vault, atau layanan sejenis, bukan environment variable biasa.
+
+```typescript
+// Example: Loading token from AWS Secrets Manager
+import { SecretsManagerClient, GetSecretValueCommand } from '@aws-sdk/client-secrets-manager';
+
+const secretsClient = new SecretsManagerClient({ region: 'us-east-1' });
+
+async function getAccessToken(): Promise<string> {
+    const command = new GetSecretValueCommand({
+        SecretId: 'whatsapp/access-token',
+    });
+    const response = await secretsClient.send(command);
+    return response.SecretString!;
+}
+
+const token = await getAccessToken();
+const client = new WhatsApp({
+    accessToken: token,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+```
+
+## Verifikasi Webhook
+
+Selain autentikasi API, endpoint webhook memerlukan verify token terpisah untuk mengonfirmasi kepemilikan:
+
+```typescript
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN,
+});
+```
+
+Token ini dipakai saat handshake subscription webhook. Meta mengirim request `GET` dengan parameter `hub.verify_token`, dan server Anda harus membalas dengan nilai `hub.challenge` hanya jika token cocok. Lihat [halaman verifikasi webhook](/id/webhooks/verification/) untuk detail penyiapan lengkap.

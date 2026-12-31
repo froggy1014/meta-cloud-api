@@ -1,0 +1,270 @@
+---
+title: WhatsApp Marketing Campaigns
+description: "Node.js से WhatsApp marketing campaigns भेजें: टेम्पलेट बनाएँ, subscribers को भेजें, opt-outs संभालें और delivery track करें।"
+---
+
+## आप क्या बनाएँगे
+
+एक marketing campaign system, जो opt-in कर चुके customers को targeted promotional messages भेजता है, opt-in/opt-out preferences manage करता है, delivery metrics track करता है और WhatsApp की messaging policies का पालन करता है। यह system बाहर जाने वाले campaigns के लिए template messages और engagement tracking के लिए webhook processing इस्तेमाल करता है।
+
+## Architecture
+
+data flow ऐसे चलता है:
+
+1. आप Templates API से marketing templates बनाकर Meta की approval के लिए submit करते हैं।
+2. approval मिलने पर आपका campaign system subscriber list से target audience चुनता है।
+3. opt-in कर चुके हर customer को personalized parameters के साथ template messages भेजे जाते हैं।
+4. webhook status events हर message की sent, delivered, read और failed states track करते हैं।
+5. customers किसी keyword से जवाब देकर opt out कर सकते हैं, जिसे आपका webhook handler process करता है।
+6. delivery और read receipt webhooks से campaign analytics इकट्ठा की जाती हैं।
+
+## Step-by-Step Implementation
+
+### 1. SDK Initialize करें
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+import { ComponentTypesEnum, LanguagesEnum, ParametersTypesEnum } from 'meta-cloud-api/enums';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID!,
+});
+```
+
+### 2. Marketing Template बनाएँ
+
+campaigns भेजने से पहले एक टेम्पलेट बनाएँ और approval के लिए submit करें।
+
+```typescript
+import { CategoryEnum, LanguagesEnum } from 'meta-cloud-api';
+
+async function createCampaignTemplate() {
+    const result = await client.templates.createTemplate({
+        name: 'seasonal_promo',
+        category: CategoryEnum.Marketing,
+        language: LanguagesEnum.English_US,
+        components: [
+            {
+                type: 'HEADER',
+                format: 'IMAGE',
+            },
+            {
+                type: 'BODY',
+                text: 'Hi {{1}}, our {{2}} sale is live! Get up to {{3}} off your favorite items. Shop now before it ends on {{4}}.',
+            },
+            {
+                type: 'FOOTER',
+                text: 'Reply STOP to unsubscribe',
+            },
+            {
+                type: 'BUTTONS',
+                buttons: [
+                    { type: 'URL', text: 'Shop Now', url: 'https://shop.example.com/sale?ref={{1}}' },
+                ],
+            },
+        ],
+    });
+
+    console.log('Template created:', result.id);
+    return result;
+}
+```
+
+### 3. Campaign और Subscriber Types Define करें
+
+```typescript
+interface Subscriber {
+    phone: string;
+    name: string;
+    optedIn: boolean;
+    language: string;
+}
+
+interface Campaign {
+    id: string;
+    templateName: string;
+    parameters: {
+        saleName: string;
+        discount: string;
+        endDate: string;
+    };
+    imageUrl: string;
+    subscribers: Subscriber[];
+}
+```
+
+### 4. Campaign Messages भेजें
+
+opt-in कर चुके सभी subscribers को rate limiting के साथ personalized template messages भेजें।
+
+```typescript
+interface CampaignResult {
+    sent: number;
+    failed: number;
+    skipped: number;
+    errors: Array<{ phone: string; error: string }>;
+}
+
+async function sendCampaign(campaign: Campaign): Promise<CampaignResult> {
+    const result: CampaignResult = { sent: 0, failed: 0, skipped: 0, errors: [] };
+
+    const activeSubscribers = campaign.subscribers.filter(s => s.optedIn);
+    result.skipped = campaign.subscribers.length - activeSubscribers.length;
+
+    for (const subscriber of activeSubscribers) {
+        try {
+            await client.messages.template({
+                to: subscriber.phone,
+                body: {
+                    name: campaign.templateName,
+                    language: { policy: 'deterministic', code: LanguagesEnum.English_US },
+                    components: [
+                        {
+                            type: ComponentTypesEnum.Header,
+                            parameters: [
+                                { type: ParametersTypesEnum.Image, image: { link: campaign.imageUrl } },
+                            ],
+                        },
+                        {
+                            type: ComponentTypesEnum.Body,
+                            parameters: [
+                                { type: ParametersTypesEnum.Text, text: subscriber.name },
+                                { type: ParametersTypesEnum.Text, text: campaign.parameters.saleName },
+                                { type: ParametersTypesEnum.Text, text: campaign.parameters.discount },
+                                { type: ParametersTypesEnum.Text, text: campaign.parameters.endDate },
+                            ],
+                        },
+                    ],
+                },
+            });
+            result.sent++;
+        } catch (error) {
+            result.failed++;
+            result.errors.push({ phone: subscriber.phone, error: String(error) });
+        }
+
+        // Rate limit: pause between messages to avoid throttling
+        await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    return result;
+}
+```
+
+### 5. Webhooks से Opt-Out Handle करें
+
+subscription preferences manage करने के लिए आने वाले messages process करें।
+
+```typescript
+import express from 'express';
+
+const app = express();
+app.use(express.json());
+
+const OPT_OUT_KEYWORDS = ['stop', 'unsubscribe', 'opt out', 'cancel'];
+const OPT_IN_KEYWORDS = ['start', 'subscribe', 'opt in'];
+
+app.post('/webhook', async (req, res) => {
+    res.sendStatus(200);
+
+    const entry = req.body.entry?.[0];
+    const change = entry?.changes?.[0]?.value;
+    const message = change?.messages?.[0];
+    const status = change?.statuses?.[0];
+
+    // Handle opt-in/opt-out messages
+    if (message?.type === 'text') {
+        const text = message.text.body.toLowerCase().trim();
+        const from = message.from;
+
+        if (OPT_OUT_KEYWORDS.includes(text)) {
+            await unsubscribeUser(from);
+            await client.messages.text({
+                to: from,
+                body: 'You have been unsubscribed from marketing messages. Reply START to re-subscribe anytime.',
+            });
+        } else if (OPT_IN_KEYWORDS.includes(text)) {
+            await subscribeUser(from);
+            await client.messages.text({
+                to: from,
+                body: 'Welcome back! You are now subscribed to our updates and promotions.',
+            });
+        }
+    }
+
+    // Track delivery metrics
+    if (status) {
+        await trackDeliveryStatus(status.id, status.status, status.recipient_id);
+    }
+});
+```
+
+### 6. Campaign Delivery Metrics Track करें
+
+status webhooks से analytics इकट्ठा करें।
+
+```typescript
+interface DeliveryMetrics {
+    messageId: string;
+    recipient: string;
+    status: 'sent' | 'delivered' | 'read' | 'failed';
+    timestamp: Date;
+}
+
+const metrics: DeliveryMetrics[] = [];
+
+async function trackDeliveryStatus(messageId: string, status: string, recipient: string) {
+    metrics.push({
+        messageId,
+        recipient,
+        status: status as DeliveryMetrics['status'],
+        timestamp: new Date(),
+    });
+}
+
+function getCampaignReport(): { sent: number; delivered: number; read: number; failed: number } {
+    return {
+        sent: metrics.filter(m => m.status === 'sent').length,
+        delivered: metrics.filter(m => m.status === 'delivered').length,
+        read: metrics.filter(m => m.status === 'read').length,
+        failed: metrics.filter(m => m.status === 'failed').length,
+    };
+}
+
+// Placeholder functions for subscriber management
+async function unsubscribeUser(phone: string) {
+    // Update your database: set opted_in = false for this phone number
+    console.log(`Unsubscribed: ${phone}`);
+}
+
+async function subscribeUser(phone: string) {
+    // Update your database: set opted_in = true for this phone number
+    console.log(`Subscribed: ${phone}`);
+}
+
+app.listen(3000, () => console.log('Marketing service running on port 3000'));
+```
+
+## पूरा Code उदाहरण
+
+ऊपर वाला system marketing campaign का पूरा workflow देता है:
+
+1. **Template creation** header image, personalized body, footer और CTA button के साथ
+2. **Targeted sending** सिर्फ़ opt-in कर चुके subscribers को, rate limiting के साथ
+3. **Opt-in/opt-out management** webhook messages में keyword पहचानकर
+4. **Delivery tracking** status webhooks से sent, delivered, read और failed states के लिए
+5. **Campaign reporting** delivery metrics के कुल आँकड़ों के साथ
+
+इस्तेमाल हुए मुख्य SDK methods:
+
+- marketing templates बनाने के लिए `client.templates.createTemplate()`
+- personalized campaign messages भेजने के लिए `client.messages.template()`
+- opt-in/opt-out confirmation replies के लिए `client.messages.text()`
+
+## अगले कदम
+
+- [Templates API](/hi/api/templates/) -- templates बनाएँ, manage करें और उनका approval status देखें
+- [Messages API](/hi/api/messages/) -- template message parameters का पूरा reference
+- [Webhook का परिचय](/hi/webhooks/overview/) -- delivery tracking के लिए status events समझें

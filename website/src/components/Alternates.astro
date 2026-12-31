@@ -1,0 +1,19 @@
+---
+// Starlight links every page to every language, also where it only shows the English text with a notice. This keeps the
+// links to real translations, and points those filled-in pages at the English original so they do not count as copies.
+import { isTranslated, splitPath, translatedLangs } from '../lib/locales.mjs';
+
+const { locale, slug } = splitPath(Astro.url.pathname);
+const langs = translatedLangs(slug);
+const original = new URL(slug ? `/${slug}/` : '/', Astro.site).href;
+
+const html = (await Astro.slots.render('default'))
+    .replace(/<link rel="alternate" hreflang="([^"]+)"[^>]*>/g, (tag: string, lang: string) =>
+        langs.length > 1 && langs.includes(lang) ? tag : '',
+    )
+    .replace(/<link rel="canonical"[^>]*>/, (tag: string) =>
+        isTranslated(locale, slug) ? tag : `<link rel="canonical" href="${original}">`,
+    );
+---
+
+<Fragment set:html={html} />

@@ -4,15 +4,19 @@ import type { Props } from '@astrojs/starlight/props';
 import Analytics from '@vercel/analytics/astro';
 import SpeedInsights from '@vercel/speed-insights/astro';
 import { firstPublished } from '../lib/last-modified.mjs';
+import { isTranslated, splitPath } from '../lib/locales.mjs';
+import Alternates from './Alternates.astro';
 
 const gaId = import.meta.env.PUBLIC_GA_ID;
 
-const { entry, lastUpdated } = Astro.props;
+const { entry, entryMeta, lastUpdated } = Astro.props;
 const { title, description } = entry.data;
 const site = 'https://meta-cloud-api.site';
 const repo = 'https://github.com/froggy1014/meta-cloud-api';
-const url = new URL(Astro.url.pathname, site).href;
-const slug = Astro.url.pathname.replace(/^\/|\/$/g, '');
+const { locale, slug } = splitPath(Astro.url.pathname);
+// A page without a translation shows the English text, so it is described as the English page.
+const path = locale && isTranslated(locale, slug) ? `${locale}/${slug}` : slug;
+const url = new URL(path && `${path}/`, `${site}/`).href;
 
 // Google reads these types, except the software and the builder: it shows apps only with ratings, and there are none.
 const author = {
@@ -64,7 +68,7 @@ const sections: Record<string, string> = {
     types: 'Type Reference',
 };
 const section = sections[slug.split('/')[0]];
-const markdown = section && `/${slug}.md`;
+const markdown = section && `/${path}.md`;
 
 const film = {
     '@type': 'VideoObject',
@@ -113,7 +117,7 @@ if (section) {
             url,
             mainEntityOfPage: url,
             image: [`${site}/og-image-1200x630.png`, `${site}/og-image-square.png`],
-            inLanguage: 'en',
+            inLanguage: entryMeta.lang,
             ...(published && { datePublished: published }),
             ...(lastUpdated && { dateModified: lastUpdated.toISOString() }),
             author,
@@ -126,7 +130,7 @@ if (section) {
 }
 ---
 
-<StarlightHead {...Astro.props} />
+<Alternates><StarlightHead {...Astro.props} /></Alternates>
 <Analytics />
 <SpeedInsights />
 

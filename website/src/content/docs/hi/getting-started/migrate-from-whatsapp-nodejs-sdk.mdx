@@ -1,0 +1,455 @@
+---
+title: WhatsApp-Nodejs-SDK से Migrate करें
+description: Meta के archived `whatsapp` npm package से meta-cloud-api पर आएँ, config, messages, webhooks और errors की आमने-सामने mapping के साथ
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+Meta का official Node.js SDK ([`WhatsApp/WhatsApp-Nodejs-SDK`](https://github.com/WhatsApp/WhatsApp-Nodejs-SDK), npm पर `whatsapp` के नाम से published) 2023 से archived है। दोनों SDK उसी official Cloud API को call करते हैं, इसलिए migration ज़्यादातर सीधा-सादा काम है: वही environment variables, `wa.messages.*` method के वही नाम, और payload objects में वही field names। यह page archived SDK के हर public API को meta-cloud-api के उसके बराबर वाले से map करता है।
+
+<Aside type="tip">
+इस page का हर `typescript` block CI में meta-cloud-api के source के साथ type-check होता है, इसलिए यहाँ दिखाए गए signatures असली हैं।
+</Aside>
+
+## एक नज़र में
+
+| Archived `whatsapp` SDK | meta-cloud-api |
+| --- | --- |
+| `npm install whatsapp` | `npm install meta-cloud-api` |
+| `import WhatsApp from 'whatsapp'` | `import WhatsApp from 'meta-cloud-api'` |
+| `new WhatsApp(senderNumberId?)` | `new WhatsApp({ accessToken, phoneNumberId, ... })` या `new WhatsApp()` (सिर्फ़ env) |
+| Production के बाहर `.env` खुद load करता है (`dotenv` से) | `process.env` पढ़ता है पर `.env` load नहीं करता; `node --env-file=.env` या `import 'dotenv/config'` इस्तेमाल करें |
+| `CLOUD_API_VERSION` ज़रूरी | वैकल्पिक, default `v23.0` |
+| `wa.messages.text(body, recipient, replyMessageId?)` | `wa.messages.text({ body, to, replyMessageId? })` |
+| `recipient: number` | `to: string` (international format, सिर्फ़ digits) |
+| Raw HTTP response object पर resolve होता है | Parsed JSON (`MessagesResponse`) पर resolve होता है |
+| 4xx/5xx पर reject नहीं करता; आपको `statusCode()` जाँचना पड़ता है | Typed errors throw करता है (`WhatsAppApiError` और उसकी subclasses) |
+| `wa.messages.status({ status: 'read', message_id })` | `wa.messages.markAsRead({ messageId })` |
+| `wa.phoneNumbers.requestCode(...)` / `verifyCode(...)` | `wa.phoneNumbers.requestVerificationCode(...)` / `verifyCode(...)` |
+| `wa.twoStepVerification.setPin(123456)` | `wa.twoStepVerification.setTwoStepVerificationCode('123456')` |
+| `wa.webhooks.start(callback)` (built-in HTTP server) | Framework adapters: Express, Next.js, या किसी भी `fetch` जैसे runtime के लिए `WebhookProcessor` |
+| Media, टेम्पलेट या Flows के कोई API नहीं | `wa.media`, `wa.templates`, `wa.flows` और 15+ और modules |
+
+## 1. Install
+
+```bash
+npm uninstall whatsapp
+npm install meta-cloud-api
+```
+
+meta-cloud-api की कोई runtime dependency नहीं है और इसे Node.js 20.12+ (या Bun, Deno, Cloudflare Workers, Vercel Edge) चाहिए। Archived SDK Node.js 16 के लिए बना था।
+
+## 2. Configuration और environment variables
+
+meta-cloud-api environment variables के वही नाम पढ़ता है जो archived SDK पढ़ता था, इसलिए आपकी मौजूदा `.env` चलती रहती है:
+
+| Variable | Archived SDK | meta-cloud-api | Constructor option |
+| --- | --- | --- | --- |
+| `CLOUD_API_ACCESS_TOKEN` | ज़रूरी | ज़रूरी (env या option) | `accessToken` |
+| `WA_PHONE_NUMBER_ID` | ज़रूरी (या constructor arg) | किसी number से भेजी जाने वाली हर चीज़ के लिए चाहिए | `phoneNumberId` |
+| `CLOUD_API_VERSION` | ज़रूरी | वैकल्पिक, default `v23.0` | `apiVersion` |
+| `WA_BUSINESS_ACCOUNT_ID` | वैकल्पिक | WABA-level APIs (templates, flows) के लिए चाहिए | `businessAcctId` |
+| `M4D_APP_ID` | वैकल्पिक | वैकल्पिक | `appId` |
+| `M4D_APP_SECRET` | Webhook signatures verify करने के लिए | Webhook signatures verify करने के लिए | `appSecret` |
+| `WEBHOOK_VERIFICATION_TOKEN` | Webhook subscribe check | Webhook subscribe check | `webhookVerificationToken` |
+| `REQUEST_TIMEOUT` | Default 20000 ms | Default 20000 ms | `requestTimeout` |
+| `DEBUG` | `true` से logging चालू होती है | `true` से logging चालू होती है | `debug` |
+| `WEBHOOK_ENDPOINT`, `LISTENER_PORT` | Built-in server का path और port | पढ़े जाते हैं पर इस्तेमाल नहीं होते: handler को आप अपने route पर mount करते हैं | `webhookEndpoint`, `listenerPort` |
+| `MAX_RETRIES_AFTER_WAIT` | Default 30 | पढ़ा जाता है पर इस्तेमाल नहीं होता | `maxRetriesAfterWait` |
+| `WA_BASE_URL` | Graph API host को override करता है | Support नहीं है | — |
+| — | — | Flow endpoint की private key | `privatePem` / `FLOW_API_PRIVATE_PEM` |
+| — | — | Throttling पर retry | `retry: { maxAttempts, backoff, initialDelayMs }` |
+
+<Tabs syncKey="sdk">
+<TabItem label="whatsapp (archived)">
+
+```js
+import WhatsApp from 'whatsapp';
+
+// Reads CLOUD_API_ACCESS_TOKEN, CLOUD_API_VERSION, ... from .env (loaded by the SDK).
+// The argument overrides WA_PHONE_NUMBER_ID.
+const wa = new WhatsApp(123456789012345);
+```
+
+</TabItem>
+<TabItem label="meta-cloud-api">
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+// Option 1: same env vars, no arguments (load .env yourself, e.g. node --env-file=.env)
+const fromEnv = new WhatsApp();
+
+// Option 2: explicit config (required on Cloudflare Workers, where there is no process.env)
+const wa = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+    retry: { maxAttempts: 3, backoff: 'exponential' },
+});
+```
+
+</TabItem>
+</Tabs>
+
+Runtime setters के नाम वही हैं: `wa.updateAccessToken(token)`, `wa.updateSenderNumberId(id)` और `wa.updateTimeout(ms)` दोनों में मौजूद हैं। ये `true` के बजाय `void` लौटाते हैं।
+
+## 3. मैसेज भेजना
+
+हर send method, positional arguments के बजाय एक ही object लेता है। जो payload आप पहले argument में देते थे वह `body` में जाता है, पाने वाला `to` में (अब string), और `replyMessageId` एक named field बन जाता है।
+
+<Tabs syncKey="sdk">
+<TabItem label="whatsapp (archived)">
+
+```js
+const res = await wa.messages.text({ body: 'Hello world' }, 15551234567);
+const json = await res.responseBodyToJSON();
+console.log(json.messages[0].id);
+
+// Reply to a message
+await wa.messages.text({ body: 'Got it' }, 15551234567, 'wamid.HBgL...');
+```
+
+</TabItem>
+<TabItem label="meta-cloud-api">
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const wa = new WhatsApp();
+
+const res = await wa.messages.text({ to: '15551234567', body: 'Hello world' });
+console.log(res.messages[0]?.id);
+
+// Reply to a message
+await wa.messages.text({ to: '15551234567', body: 'Got it', replyMessageId: 'wamid.HBgL...' });
+
+// `body` also accepts the old TextObject shape
+await wa.messages.text({ to: '15551234567', body: { body: 'https://example.com', preview_url: false } });
+```
+
+</TabItem>
+</Tabs>
+
+<Aside>
+`text()` default रूप से `preview_url` चालू रखता है। Archived SDK की तरह link preview न दिखाने के लिए `previewUrl: false` pass करें।
+</Aside>
+
+बाकी message types भी इसी pattern पर चलते हैं। Media, location, contact और interactive के payload objects में Cloud API के field names ही रहते हैं, इसलिए जो object आप पहले से बनाते हैं उसे बिना बदले `body` में दे सकते हैं:
+
+| Archived SDK | meta-cloud-api |
+| --- | --- |
+| `messages.image(body, recipient, replyId?)` | `messages.image({ body, to, replyMessageId? })` |
+| `messages.video(...)`, `audio(...)`, `document(...)`, `sticker(...)` | `messages.video({ ... })`, `audio`, `document`, `sticker` |
+| `messages.location(body, recipient)` | `messages.location({ body, to })` |
+| `messages.contacts([contact], recipient)` | `messages.contacts({ body: [contact], to })` |
+| `messages.interactive(body, recipient)` | `messages.interactive({ body, to })`, या कोई typed helper जैसे `interactiveReplyButtons`, `interactiveList`, `interactiveCtaUrl`, `interactiveFlow` |
+| `messages.template(body, recipient)` | `messages.template({ body, to })` |
+| `messages.status({ status: 'read', message_id })` | `messages.markAsRead({ messageId })` |
+| — | `messages.reaction(...)`, `showTypingIndicator(...)`, `interactiveCarousel(...)`, और भी |
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const wa = new WhatsApp();
+const to = '15551234567';
+
+await wa.messages.image({ to, body: { link: 'https://example.com/cat.png', caption: 'A cat' } });
+await wa.messages.document({ to, body: { id: 'MEDIA_ID', filename: 'invoice.pdf' } });
+await wa.messages.location({ to, body: { latitude: 37.48, longitude: 127.04, name: 'Office' } });
+
+await wa.messages.interactiveReplyButtons({
+    to,
+    body: {
+        type: 'button',
+        body: { text: 'Did this answer your question?' },
+        action: {
+            buttons: [
+                { type: 'reply', reply: { id: 'yes', title: 'Yes' } },
+                { type: 'reply', reply: { id: 'no', title: 'No' } },
+            ],
+        },
+    },
+});
+
+await wa.messages.markAsRead({ messageId: 'wamid.HBgL...' });
+```
+
+## 4. टेम्पलेट
+
+टेम्पलेट भेजने में वही `MessageTemplateObject` (`name`, `language`, `components`) `body` में चला जाता है:
+
+<Tabs syncKey="sdk">
+<TabItem label="whatsapp (archived)">
+
+```js
+await wa.messages.template(
+    { name: 'hello_world', language: { policy: 'deterministic', code: 'en_US' } },
+    15551234567,
+);
+```
+
+</TabItem>
+<TabItem label="meta-cloud-api">
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const wa = new WhatsApp();
+
+await wa.messages.template({
+    to: '15551234567',
+    body: { name: 'hello_world', language: { policy: 'deterministic', code: 'en_US' } },
+});
+```
+
+</TabItem>
+</Tabs>
+
+Archived SDK सिर्फ़ टेम्पलेट भेज सकता था। meta-cloud-api उन्हें manage भी करता है (`businessAcctId` / `WA_BUSINESS_ACCOUNT_ID` set करें):
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const wa = new WhatsApp();
+
+const { data } = await wa.templates.getTemplates({ limit: 20 });
+console.log(data.map((t) => `${t.name}: ${t.status}`));
+
+await wa.templates.deleteTemplate({ name: 'old_promo' });
+```
+
+`createTemplate` और component types के लिए [Templates](/hi/api/templates/) देखें।
+
+## 5. Media
+
+Archived SDK में कोई media API नहीं था: अपनी files भेजने के लिए आपको खुद `POST /{phone-number-id}/media` call करना पड़ता था। meta-cloud-api में upload, lookup, download और delete शामिल हैं। `uploadMedia` एक standard `File` लेता है, इसलिए यह Node.js और edge runtimes पर एक जैसा काम करता है।
+
+```typescript
+import { readFile } from 'node:fs/promises';
+import WhatsApp from 'meta-cloud-api';
+
+const wa = new WhatsApp();
+
+const file = new File([await readFile('./invoice.pdf')], 'invoice.pdf', { type: 'application/pdf' });
+const { id } = await wa.media.uploadMedia(file);
+await wa.messages.document({ to: '15551234567', body: { id, filename: 'invoice.pdf' } });
+
+// Incoming media: resolve the ID from the webhook, then download it
+const info = await wa.media.getMediaById('INCOMING_MEDIA_ID');
+const blob = await wa.media.downloadMedia(info.url);
+console.log(info.mime_type, blob.size);
+```
+
+## 6. Webhooks
+
+सबसे बड़ा बदलाव यही है। Archived SDK `LISTENER_PORT` पर अपना `http` server start करता था और raw request के हिस्सों के साथ एक callback call करता था; `body.entry[0].changes[0]...` आप खुद parse करते थे और response भी आपको ही end करना पड़ता था। meta-cloud-api आपको एक handler देता है जिसे आप अपने मौजूदा server पर mount करते हैं, और यह हर event को एक typed handler तक पहुँचाता है। Meta को `200` का जवाब यह खुद देता है।
+
+<Tabs syncKey="sdk">
+<TabItem label="whatsapp (archived)">
+
+```js
+import WhatsApp from 'whatsapp';
+
+const wa = new WhatsApp();
+
+wa.webhooks.start((statusCode, headers, body, resp, err) => {
+    if (err) return console.error(err);
+
+    const message = body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
+    if (message?.type === 'text') {
+        wa.messages.text({ body: `Echo: ${message.text.body}` }, Number(message.from));
+    }
+
+    if (resp) {
+        resp.writeHead(200, { 'Content-Type': 'text/plain' });
+        resp.end();
+    }
+});
+```
+
+</TabItem>
+<TabItem label="meta-cloud-api (Express)">
+
+```typescript
+import express from 'express';
+import { expressWebhookHandler } from 'meta-cloud-api';
+
+const app = express();
+// Keep the raw body: the signature is computed over the exact bytes Meta sent
+app.use(
+    express.json({
+        verify: (req, _res, buf) => {
+            (req as unknown as { rawBody: string }).rawBody = buf.toString();
+        },
+    }),
+);
+
+const webhook = expressWebhookHandler({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+    appSecret: process.env.M4D_APP_SECRET!,
+    verifyWebhookSignature: true,
+});
+
+webhook.processor.onText(async (wa, { message }) => {
+    await wa.messages.text({ to: message.from, body: `Echo: ${message.text.body}` });
+});
+
+webhook.processor.onStatus((_wa, { status }) => {
+    console.log(`${status.id} is now ${status.status}`);
+});
+
+app.get('/webhook', webhook.GET);
+app.post('/webhook', webhook.POST);
+app.listen(3000);
+```
+
+</TabItem>
+<TabItem label="meta-cloud-api (fetch / edge)">
+
+```typescript
+import { fetchWebhookHandler } from 'meta-cloud-api';
+
+const whatsapp = fetchWebhookHandler({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+    appSecret: process.env.M4D_APP_SECRET!,
+    verifyWebhookSignature: true,
+});
+
+whatsapp.processor.onText(async (wa, { message }) => {
+    await wa.messages.text({ to: message.from, body: `Echo: ${message.text.body}` });
+});
+
+// Works with Bun.serve, Deno.serve, SvelteKit, Astro, or any (Request) => Response server
+export const handle = whatsapp.webhook;
+```
+
+</TabItem>
+</Tabs>
+
+<Aside type="caution" title="सिग्नेचर verification फिर से चालू करें">
+Archived SDK हमेशा `X-Hub-Signature-256` को `M4D_APP_SECRET` से जाँचता था। meta-cloud-api में backward compatibility के लिए यह जाँच opt-in है। `appSecret` और `verifyWebhookSignature: true` set करें, ताकि migration के बाद भी नकली POSTs reject होते रहें।
+</Aside>
+
+पुराने callback arguments इस तरह map होते हैं:
+
+| Archived `start(cb)` callback | meta-cloud-api |
+| --- | --- |
+| `statusCode` (200/401/500) | आपकी तरफ़ से Meta को लौटाया जाता है; गलत सिग्नेचर पर `401`, गलत verify token पर `403` |
+| `headers` | `context.headers` (handler का तीसरा argument, एक `Headers` object) |
+| `body` (raw `WebhookObject`) | हर handler के लिए typed `processed` object (`processed.message`, `processed.status`, ...); पूरा payload `onRaw()` से |
+| `resp` (आपको इसे end करना होता है) | आपके लिए handle हो जाता है |
+| `err` | गलत signatures और verify tokens आपके handlers तक कभी नहीं पहुँचते |
+| `wa.webhooks.stop(cb)` | अपना server खुद बंद करें; `webhook.destroy()` registered handlers को हटाता है |
+
+हर message type के लिए typed handlers हैं (`onText`, `onImage`, `onInteractive`, `onButton`, `onLocation`, ...) और account-level webhook fields के लिए भी (`onMessageTemplateStatusUpdate`, `onAccountUpdate`, `onCalls`, `onFlows`, ...)। देखें [Webhooks](/hi/webhooks/overview/), और अगर आप वहाँ डिप्लॉय करते हैं तो [Next.js App Router](/hi/guides/nextjs-app/)।
+
+## 7. Phone numbers और two-step verification
+
+<Tabs syncKey="sdk">
+<TabItem label="whatsapp (archived)">
+
+```js
+await wa.phoneNumbers.requestCode({ code_method: 'SMS', language: 'en_US' });
+await wa.phoneNumbers.verifyCode({ code: '123456' });
+await wa.twoStepVerification.setPin(123456);
+```
+
+</TabItem>
+<TabItem label="meta-cloud-api">
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const wa = new WhatsApp();
+
+await wa.phoneNumbers.requestVerificationCode({ code_method: 'SMS', language: 'en_US' });
+await wa.phoneNumbers.verifyCode({ code: '123456' });
+await wa.twoStepVerification.setTwoStepVerificationCode('123456');
+
+// New: register the number with the Cloud API, read its settings
+await wa.registration.register('123456');
+const phone = await wa.phoneNumbers.getPhoneNumberById();
+console.log(phone.display_phone_number, phone.quality_rating);
+```
+
+</TabItem>
+</Tabs>
+
+## 8. Error handling
+
+Archived SDK हर HTTP response पर अपना promise resolve करता था, `400` और `401` पर भी; reject सिर्फ़ network errors पर करता था। Graph API error पता करने के लिए आपको `res.statusCode()` जाँचना और body parse करनी पड़ती थी। meta-cloud-api error throw करता है, और error class बताती है कि गड़बड़ क्या हुई:
+
+<Tabs syncKey="sdk">
+<TabItem label="whatsapp (archived)">
+
+```js
+const res = await wa.messages.text({ body: 'Hi' }, 15551234567);
+if (res.statusCode() !== 200) {
+    const { error } = await res.responseBodyToJSON();
+    console.error(error.code, error.message);
+}
+```
+
+</TabItem>
+<TabItem label="meta-cloud-api">
+
+```typescript
+import WhatsApp, {
+    WhatsAppApiError,
+    WhatsAppNetworkError,
+    WhatsAppThrottlingError,
+    WhatsAppValidationError,
+} from 'meta-cloud-api';
+
+const wa = new WhatsApp();
+
+try {
+    await wa.messages.text({ to: '15551234567', body: 'Hi' });
+} catch (error) {
+    if (error instanceof WhatsAppThrottlingError) {
+        // Rate limited (codes 4, 130429, ...). Retried for you when `retry` is configured.
+    } else if (error instanceof WhatsAppApiError) {
+        console.error(error.statusCode, error.error.code, error.error.message, error.error.fbtrace_id);
+    } else if (error instanceof WhatsAppValidationError) {
+        // Rejected before any request was sent, e.g. a malformed phone number
+    } else if (error instanceof WhatsAppNetworkError) {
+        console.error('Network failure', error.cause);
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+`WhatsAppApiError` की authorization, throttling, integrity, send-message, Flow, block-user, calling और group errors के लिए subclasses हैं। Code ranges के लिए [Error Handling](/hi/core-concepts/error-handling/) देखें।
+
+## Archived SDK के मुकाबले नया क्या है
+
+- **हर request और response के types।** Archived SDK request bodies को type करता था और एक untyped HTTP response लौटाता था। meta-cloud-api parsed, typed responses लौटाता है, हर webhook payload को type करता है, और `meta-cloud-api/types` व `meta-cloud-api/enums` entry points देता है।
+- **20+ API modules।** Media, टेम्पलेट, Flows, business profile, registration, WABA, QR codes, calling, groups, payments (India), marketing messages, block users, encryption और भी बहुत कुछ, मौजूदा Cloud API version के साथ कदम मिलाते हुए।
+- **Framework adapters।** `expressWebhookHandler`, `nextjsAppWebhookHandler` और `nextjsPagesWebhookHandler` single-process वाले built-in server की जगह लेते हैं, इसलिए webhooks उसी app के अंदर चलते हैं जिसे आप पहले से डिप्लॉय करते हैं।
+- **Edge runtimes।** कोई runtime dependency नहीं और कोई static `node:*` import नहीं: वही package Node.js, Bun, Deno, Cloudflare Workers और Vercel Edge पर चलता है। देखें [Edge और दूसरे Runtimes](/hi/guides/runtimes/)।
+- **WhatsApp Flows, endpoint encryption समेत।** `wa.flows` से Flows बनाएँ और publish करें, और `processor.onFlow(...)` से Flow data endpoint चलाएँ; request decryption और response encryption आपके लिए handle होते हैं (सीधे ज़रूरत हो तो `decryptFlowRequestAsync` / `encryptFlowResponseAsync`)। देखें [Flows](/hi/api/flows/)।
+- **Throttling पर retries** `retry` option से, और status code जाँचने की जगह typed error classes।
+- **एक scaffolder।** `npm create whatsapp-app@latest` mock mode वाला चलता हुआ bot generate करता है, जिसके लिए Meta account नहीं चाहिए। देखें [create-whatsapp-app](/hi/getting-started/create-whatsapp-app/)।
+
+## Migration checklist
+
+- [ ] `whatsapp` dependency की जगह `meta-cloud-api` लगाएँ और imports update करें।
+- [ ] `.env` खुद load करें (`node --env-file=.env` या `import 'dotenv/config'`); SDK अब यह काम नहीं करता।
+- [ ] पक्का करें कि `WA_PHONE_NUMBER_ID` (या `phoneNumberId`) set है। Startup पर सिर्फ़ access token जाँचा जाता है।
+- [ ] चाहें तो SDK का default इस्तेमाल करने के लिए `CLOUD_API_VERSION` हटा दें, या उसे pin करके रखें।
+- [ ] `wa.messages.*(body, recipient, replyId)` calls को `wa.messages.*({ body, to, replyMessageId })` के रूप में दोबारा लिखें, जिसमें `to` string हो।
+- [ ] जहाँ आप link preview न होने पर निर्भर थे, वहाँ `text()` को `previewUrl: false` pass करें।
+- [ ] `messages.status({ status: 'read', ... })` की जगह `messages.markAsRead({ messageId })` लगाएँ।
+- [ ] Message IDs `responseBodyToJSON()` के बजाय लौटे हुए object से पढ़ें (`res.messages[0].id`)।
+- [ ] `statusCode()` वाली जाँच की जगह `WhatsAppApiError` पर `try/catch` लगाएँ।
+- [ ] `wa.webhooks.start()` की जगह अपने route पर mount किया हुआ adapter लगाएँ, और `LISTENER_PORT` / `WEBHOOK_ENDPOINT` वाली handling हटाएँ।
+- [ ] `appSecret` और `verifyWebhookSignature: true` set करें, और raw request body को handler के लिए उपलब्ध रखें।
+- [ ] `phoneNumbers.requestCode` का नाम बदलकर `requestVerificationCode` करें, और `twoStepVerification.setPin(number)` का `setTwoStepVerificationCode(string)`।
+- [ ] Media, टेम्पलेट या Flows के लिए हाथ से लिखे वे Graph API calls हटा दें जो अब SDK cover करता है।

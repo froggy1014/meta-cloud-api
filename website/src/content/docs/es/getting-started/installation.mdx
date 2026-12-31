@@ -1,0 +1,153 @@
+---
+title: Instala el SDK de WhatsApp para Node.js
+description: Instala meta-cloud-api con npm, pnpm o yarn, configura TypeScript y encuentra tu access token de WhatsApp y el ID de tu número de teléfono.
+---
+
+Esta guía te ayuda a instalar y configurar meta-cloud-api en tu proyecto.
+
+## Requisitos del sistema
+
+Antes de instalar, asegúrate de que tu sistema cumpla estos requisitos:
+
+- **Node.js**: >= 20.12.0
+- **Gestor de paquetes**: npm, yarn o pnpm
+- **TypeScript**: >= 5.0.0 (recomendado)
+
+## Instala el paquete
+
+Elige tu gestor de paquetes preferido:
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+<Tabs>
+  <TabItem label="pnpm">
+    ```bash
+    pnpm add meta-cloud-api
+    ```
+  </TabItem>
+  <TabItem label="npm">
+    ```bash
+    npm install meta-cloud-api
+    ```
+  </TabItem>
+  <TabItem label="yarn">
+    ```bash
+    yarn add meta-cloud-api
+    ```
+  </TabItem>
+</Tabs>
+
+## Configuración de TypeScript
+
+Si usas TypeScript, asegúrate de que tu `tsconfig.json` incluya:
+
+```json
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "ES2020",
+        "moduleResolution": "node",
+        "esModuleInterop": true,
+        "strict": true
+    }
+}
+```
+
+## Variables de entorno
+
+Crea un archivo `.env` en la raíz de tu proyecto:
+
+```bash
+# Required
+CLOUD_API_ACCESS_TOKEN=your_access_token
+WA_PHONE_NUMBER_ID=your_phone_number_id
+
+# Optional
+WA_BUSINESS_ACCOUNT_ID=your_business_account_id
+WEBHOOK_VERIFICATION_TOKEN=your_webhook_token
+```
+
+### Obtén tus credenciales
+
+Para obtener estas credenciales:
+
+1. **Access token**:
+   - Ve a [Meta Developer Portal](https://developers.facebook.com/)
+   - Crea una app nueva o selecciona una existente
+   - Ve a WhatsApp > API Setup
+   - Copia tu access token temporal o permanente
+
+2. **ID del número de teléfono**:
+   - En la página WhatsApp API Setup
+   - Busca tu número de teléfono en "Phone numbers"
+   - Copia el Phone Number ID
+
+3. **ID de la cuenta de empresa** (opcional):
+   - En Meta Business Suite
+   - Ve a Business Settings
+   - Copia el ID de tu cuenta de WhatsApp Business
+
+4. **Token de verificación del webhook** (para webhooks):
+   - Crea una cadena aleatoria y segura
+   - Úsala al configurar los webhooks en Meta Developer Portal
+
+## Verifica la instalación
+
+Crea un archivo de prueba para verificar la instalación:
+
+```typescript
+// test.ts
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+
+console.log('✓ meta-cloud-api installed successfully!');
+```
+
+Ejecuta la prueba:
+
+```bash
+tsx test.ts
+# or
+node --loader ts-node/esm test.ts
+```
+
+Si ves el mensaje de éxito, ya puedes empezar a usar meta-cloud-api.
+
+## Solución de problemas
+
+### Error de módulo no encontrado
+
+Si aparece el error "Cannot find module 'meta-cloud-api'":
+
+1. Asegúrate de que el paquete esté instalado: `pnpm list meta-cloud-api`
+2. Borra node_modules y vuelve a instalar: `rm -rf node_modules && pnpm install`
+3. Comprueba que tu sentencia import coincida exactamente con el nombre del paquete
+
+### Errores de TypeScript
+
+Si tienes errores de TypeScript:
+
+1. Asegúrate de usar TypeScript >= 5.0.0
+2. Activa `esModuleInterop` en tsconfig.json
+3. Comprueba que `moduleResolution` esté definido como "node"
+
+### Problemas con las variables de entorno
+
+Si las variables de entorno no se cargan:
+
+1. Instala dotenv: `pnpm add dotenv`
+2. Cárgalo en el punto de entrada de la app: `import 'dotenv/config';`
+3. Verifica que el archivo .env esté en la ubicación correcta
+
+## Soporte
+
+¿Necesitas ayuda? Consulta:
+
+- [GitHub Issues](https://github.com/froggy1014/meta-cloud-api/issues)
+- [Repositorio de ejemplos](https://github.com/froggy1014/meta-cloud-api/tree/main/examples)
+- [Documentación de WhatsApp de Meta](https://developers.facebook.com/docs/whatsapp)

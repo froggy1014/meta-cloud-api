@@ -12,6 +12,14 @@ import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
 import config from 'virtual:starlight/user-config';
 import type { Props } from '@astrojs/starlight/props';
 
+// The API and builder pages are in English only, but the API pages keep the menus in the reader's language.
+const { locale } = Astro.props;
+const base = locale ? `/${locale}` : '';
+const docsLabel =
+    { es: 'Documentación', 'pt-br': 'Documentação', id: 'Dokumentasi', hi: 'दस्तावेज़' }[locale ?? ''] ?? 'Docs';
+
+const isBuilder = Astro.url.pathname.startsWith('/builder');
+
 const shouldRenderSearch = config.pagefind || config.components.Search !== '@astrojs/starlight/components/Search.astro';
 ---
 
@@ -23,8 +31,8 @@ const shouldRenderSearch = config.pagefind || config.components.Search !== '@ast
 		{shouldRenderSearch && <Search {...Astro.props} />}
 	</div>
 	<nav class="links" aria-label="Site">
-		<a href="/getting-started/introduction/">Docs</a>
-		<a href="/api/messages/" class="wide">API</a>
+		<a href={`${base}/getting-started/introduction/`}>{docsLabel}</a>
+		<a href={`${base}/api/messages/`} class="wide">API</a>
 		<a href="/builder/" class="wide">Builder</a>
 		<a href="https://playground.meta-cloud-api.site" class="wide">Playground</a>
 	</nav>
@@ -33,7 +41,7 @@ const shouldRenderSearch = config.pagefind || config.components.Search !== '@ast
 			<SocialIcons {...Astro.props} />
 		</div>
 		<ThemeSelect {...Astro.props} />
-		<LanguageSelect {...Astro.props} />
+		{!isBuilder && <LanguageSelect {...Astro.props} />}
 	</div>
 </div>
 

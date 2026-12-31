@@ -1,0 +1,241 @@
+---
+title: Bot de atendimento ao cliente no WhatsApp
+description: "Crie um bot de atendimento no WhatsApp com Node.js e TypeScript: menu de botões, listas de FAQ e transferência para um atendente humano."
+---
+
+## O que você vai criar
+
+Um bot de atendimento ao cliente baseado em menus, que responde automaticamente às dúvidas comuns e encaminha os casos complexos para atendentes humanos. O bot usa mensagens interativas (botões e listas) para guiar os clientes, responde FAQs na hora e transfere a conversa quando necessário.
+
+## Arquitetura
+
+O fluxo de dados funciona assim:
+
+1. Um cliente envia uma mensagem ao seu número do WhatsApp Business.
+2. O WhatsApp entrega um evento de webhook ao seu servidor.
+3. Seu servidor interpreta a mensagem recebida com o processador de webhooks do SDK.
+4. Com base no conteúdo da mensagem ou na escolha em um botão ou lista, o bot decide a resposta adequada.
+5. O bot responde com mensagens interativas ou respostas de FAQ, ou encaminha para um atendente humano.
+6. Os webhooks de status acompanham as confirmações de entrega e leitura para monitorar a qualidade.
+
+## Implementação passo a passo
+
+### 1. Inicialize o SDK
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+import { ComponentTypesEnum, LanguagesEnum, ParametersTypesEnum } from 'meta-cloud-api/enums';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID!,
+});
+```
+
+### 2. Envie um menu de boas-vindas
+
+Quando um cliente enviar a primeira mensagem, cumprimente-o com um menu de botões interativos.
+
+```typescript
+async function sendWelcomeMenu(to: string) {
+    await client.messages.interactive({
+        to,
+        body: {
+            type: 'button',
+            body: {
+                text: 'Welcome to Acme Support! How can we help you today?',
+            },
+            action: {
+                buttons: [
+                    {
+                        type: 'reply',
+                        reply: { id: 'faq', title: 'FAQs' },
+                    },
+                    {
+                        type: 'reply',
+                        reply: { id: 'order_status', title: 'Order Status' },
+                    },
+                    {
+                        type: 'reply',
+                        reply: { id: 'talk_to_agent', title: 'Talk to Agent' },
+                    },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 3. Exiba os tópicos de FAQ em uma lista
+
+Quando o cliente escolher "FAQs", mostre uma lista detalhada de tópicos de ajuda.
+
+```typescript
+async function sendFAQList(to: string) {
+    await client.messages.interactive({
+        to,
+        body: {
+            type: 'list',
+            body: {
+                text: 'Browse our frequently asked questions below.',
+            },
+            action: {
+                button: 'View Topics',
+                sections: [
+                    {
+                        title: 'Account',
+                        rows: [
+                            { id: 'faq_reset_password', title: 'Reset Password', description: 'How to reset your account password' },
+                            { id: 'faq_update_email', title: 'Update Email', description: 'Change your email address' },
+                        ],
+                    },
+                    {
+                        title: 'Orders',
+                        rows: [
+                            { id: 'faq_return_policy', title: 'Return Policy', description: '30-day return and refund policy' },
+                            { id: 'faq_shipping_times', title: 'Shipping Times', description: 'Estimated delivery windows' },
+                        ],
+                    },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 4. Responda às escolhas de FAQ
+
+Dê respostas instantâneas quando o cliente escolher um tópico.
+
+```typescript
+const FAQ_ANSWERS: Record<string, string> = {
+    faq_reset_password: 'To reset your password, visit https://acme.com/reset and enter your email. You will receive a reset link within 5 minutes.',
+    faq_update_email: 'Go to Settings > Account > Email in your dashboard. Verify the new address via the confirmation email we send.',
+    faq_return_policy: 'We accept returns within 30 days of delivery. Items must be unused and in original packaging. Visit https://acme.com/returns to start.',
+    faq_shipping_times: 'Standard shipping: 5-7 business days. Express: 2-3 business days. Same-day available in select cities.',
+};
+
+async function handleFAQSelection(to: string, selectionId: string) {
+    const answer = FAQ_ANSWERS[selectionId];
+    if (answer) {
+        await client.messages.text({ to, body: answer });
+        await sendFollowUp(to);
+    }
+}
+
+async function sendFollowUp(to: string) {
+    await client.messages.interactive({
+        to,
+        body: {
+            type: 'button',
+            body: { text: 'Was this helpful?' },
+            action: {
+                buttons: [
+                    { type: 'reply', reply: { id: 'helpful_yes', title: 'Yes, thanks!' } },
+                    { type: 'reply', reply: { id: 'helpful_no', title: 'No, need more help' } },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 5. Encaminhe para um atendente humano
+
+Quando as respostas automáticas não bastarem, transfira a conversa.
+
+```typescript
+async function escalateToAgent(to: string) {
+    await client.messages.text({
+        to,
+        body: 'Connecting you with a support agent. Please allow a few minutes for them to join the conversation.',
+    });
+
+    // Send a template to notify the support team
+    await client.messages.template({
+        to: process.env.SUPPORT_TEAM_NUMBER!,
+        body: {
+            name: 'agent_escalation',
+            language: { policy: 'deterministic', code: LanguagesEnum.English_US },
+            components: [
+                {
+                    type: ComponentTypesEnum.Body,
+                    parameters: [
+                        { type: ParametersTypesEnum.Text, text: to },
+                    ],
+                },
+            ],
+        },
+    });
+}
+```
+
+### 6. Processe os webhooks recebidos
+
+Junte tudo tratando os eventos de webhook no seu servidor.
+
+```typescript
+import express from 'express';
+
+const app = express();
+app.use(express.json());
+
+app.post('/webhook', async (req, res) => {
+    res.sendStatus(200);
+
+    const entry = req.body.entry?.[0];
+    const change = entry?.changes?.[0]?.value;
+    const message = change?.messages?.[0];
+    if (!message) return;
+
+    const from = message.from;
+
+    if (message.type === 'text') {
+        await sendWelcomeMenu(from);
+    } else if (message.type === 'interactive') {
+        const id = message.interactive.button_reply?.id
+            || message.interactive.list_reply?.id;
+
+        switch (id) {
+            case 'faq':
+                await sendFAQList(from);
+                break;
+            case 'order_status':
+                await client.messages.text({ to: from, body: 'Please reply with your order number (e.g., ORD-12345).' });
+                break;
+            case 'talk_to_agent':
+            case 'helpful_no':
+                await escalateToAgent(from);
+                break;
+            case 'helpful_yes':
+                await client.messages.text({ to: from, body: 'Glad we could help! Message us anytime.' });
+                break;
+            default:
+                if (id?.startsWith('faq_')) {
+                    await handleFAQSelection(from, id);
+                }
+                break;
+        }
+    }
+});
+
+app.listen(3000, () => console.log('Support bot running on port 3000'));
+```
+
+## Exemplo de código completo
+
+Reúna os trechos acima em um único arquivo. O fluxo completo cobre: menu de boas-vindas, navegação pelas FAQs em listas interativas, respostas instantâneas com perguntas de acompanhamento e encaminhamento para um atendente humano com mensagens de modelo.
+
+Os principais métodos do SDK usados são:
+
+- `client.messages.text()` para respostas em texto simples
+- `client.messages.interactive()` com `type: 'button'` para menus de resposta rápida
+- `client.messages.interactive()` com `type: 'list'` para os tópicos de FAQ navegáveis
+- `client.messages.template()` para notificações estruturadas de encaminhamento ao atendente
+
+## Próximos passos
+
+- [Messages API](/pt-br/api/messages/) -- referência completa de todos os tipos de mensagem
+- [Visão geral de webhooks](/pt-br/webhooks/overview/) -- conheça os tipos de evento de webhook e a estrutura do payload
+- [Templates API](/pt-br/api/templates/) -- crie e gerencie mensagens de modelo para os fluxos de encaminhamento

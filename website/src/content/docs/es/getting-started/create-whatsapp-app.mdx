@@ -1,0 +1,132 @@
+---
+title: "create-whatsapp-app: plantilla de bot de WhatsApp"
+description: Genera un bot de WhatsApp Cloud API en 30 segundos con npm create whatsapp-app y ejecútalo en local en modo mock, sin cuenta de Meta.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+`create-whatsapp-app` genera una app de Next.js conectada a meta-cloud-api. Funciona de inmediato en **modo mock**, sin cuenta de Meta, token ni número de teléfono.
+
+```bash
+npm create whatsapp-app@latest my-bot
+cd my-bot
+npm run dev
+```
+
+Abre [http://localhost:3000](http://localhost:3000) y escribe como si fueras el cliente.
+
+![Modo mock: el cliente escribe en el navegador y el bot responde con confirmaciones de lectura](/create-whatsapp-app-mock.png)
+
+## Cómo funciona el modo mock
+
+El recuadro punteado **CUSTOMER** no llama a tu bot directamente. Construye el JSON exacto que Meta envía por POST a un webhook:
+
+```json
+{
+  "object": "whatsapp_business_account",
+  "entry": [{ "changes": [{ "field": "messages", "value": { "messages": [{ "type": "text", "text": { "body": "hi" } }] } }] }]
+}
+```
+
+Ese JSON pasa por `nextjsAppWebhookHandler` y el procesador de webhooks del SDK, el mismo camino que sigue el tráfico de producción. Se dispara `processor.onText` y tu código en `lib/bot.ts` responde. Lo único que cambia es el transporte de salida: `sendText()` guarda la respuesta en lugar de llamar a Meta y luego simula las confirmaciones de entrega y de lectura.
+
+El código que escribes en modo mock es el código que despliegas.
+
+## Pasar a producción
+
+<Steps>
+
+1. Crea una app de Meta con el producto WhatsApp. Copia el access token, el ID del número de teléfono y el ID de la cuenta de WhatsApp Business en `.env.local`. Consulta [Configuración](/es/getting-started/configuration/).
+
+2. Expón tu servidor de desarrollo:
+
+   ```bash
+   cloudflared tunnel --url http://localhost:3000
+   # or: ngrok http 3000
+   ```
+
+3. En el App Dashboard, ve a **WhatsApp → Configuration → Webhook**:
+   - Callback URL: `https://<your-tunnel>/api/webhook`
+   - Verify token: `WEBHOOK_VERIFICATION_TOKEN` de `.env.local`. La CLI generó uno aleatorio.
+   - Suscríbete al campo `messages`.
+
+4. Define `APP_SECRET` en `.env.local`; los POST de webhooks reales se rechazan hasta que lo configures. El panel, el endpoint de envío y el stream de conversaciones requieren iniciar sesión: usuario `admin`, con la `DASHBOARD_PASSWORD` generada en `.env.local`. Mantén esta contraseña en privado y usa HTTPS.
+
+5. Reinicia `npm run dev`. La insignia se pone verde. Envía un mensaje a tu número de empresa desde tu teléfono.
+
+</Steps>
+
+<Aside type="tip">
+¿Quieres ver primero una versión completamente conectada? El [playground](https://playground.meta-cloud-api.site) funciona con un número real. Escanea el QR y saluda.
+</Aside>
+
+## Plantillas de proyecto
+
+| Plantilla | |
+|---|---|
+| `basic` (predeterminada) | Bot basado en reglas en `lib/bot.ts`. Empieza aquí para aprender el SDK |
+| `ai-agent` | Agente con Claude construido sobre el [`@anthropic-ai/sdk`](https://platform.claude.com/docs) oficial |
+
+Si ejecutas el comando sin `--template`, la CLI te pregunta cuál quieres.
+
+### Agente de IA
+
+```bash
+npm create whatsapp-app@latest my-agent -- --template ai-agent
+cd my-agent
+npm run dev
+```
+
+Cada texto entrante se envía a Claude junto con un historial corto por usuario, y la respuesta se devuelve con `wa.messages.text`. Las fotos, notas de voz, stickers y otros mensajes que no son texto reciben una respuesta amable de "solo texto".
+
+| Variable | Valor predeterminado | |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | vacío | API key de Claude. Vacío: el agente responde con un `Echo: …` determinista, así que el modo mock no necesita secretos |
+| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | Cualquier ID de modelo de Claude |
+
+La plantilla agrega estos archivos sobre la estructura básica:
+
+| Archivo | Propósito |
+|---|---|
+| `lib/prompt.ts` | **Prompt de sistema.** El único lugar donde se cambian la personalidad y las reglas del agente |
+| `lib/agent.ts` | Lógica de respuesta: solicitud a Claude, eco de respaldo, manejo de rechazos y de longitud |
+| `lib/claude.ts` | Cliente de `@anthropic-ai/sdk` y modelo tomado de las variables de entorno |
+| `lib/history.ts` | Historial en memoria por usuario (últimos 10 intercambios). Reemplázalo por una base de datos en producción |
+| `test/agent.test.ts` | Pruebas unitarias de Vitest con un cliente de Claude simulado: `npm test` |
+
+<Aside type="caution">
+El historial vive en la memoria del proceso: se pierde al reiniciar y no se comparte entre instancias. Cambia `lib/history.ts` por Redis o una base de datos antes de escalar horizontalmente.
+</Aside>
+
+## Qué se genera
+
+| Archivo | Propósito |
+|---|---|
+| `lib/bot.ts` | **Tu bot.** Se llama con cada mensaje de texto entrante |
+| `lib/whatsapp.ts` | Cliente del SDK, cambio entre mock y real, `sendText()` |
+| `lib/webhook.ts` | `nextjsAppWebhookHandler` con `onText` y `onStatus` |
+| `lib/store.ts` | Almacén de chats en memoria y feed de cambios. Cámbialo por una base de datos en producción |
+| `app/api/webhook/route.ts` | Webhook de Meta: verificación GET, eventos POST, comprobación de firma |
+| `app/api/simulate/route.ts` | Solo en modo mock: mensajes del cliente como payloads de webhook reales |
+| `app/api/send/route.ts` | Responder como la empresa desde el panel |
+| `app/api/events/route.ts` | Server-Sent Events para la interfaz en vivo |
+
+## Opciones
+
+```bash
+npx create-whatsapp-app [dir] [--template basic|ai-agent] [--pm npm|pnpm|yarn|bun] [--no-install] [--yes]
+```
+
+| Opción | Valor predeterminado | |
+|---|---|---|
+| `dir` | se pregunta, o `my-whatsapp-app` | Debe estar vacío o no existir |
+| `--template` | se pregunta, o `basic` | `basic` o `ai-agent` |
+| `--pm` | el gestor de paquetes que ejecuta el comando | Se usa para la instalación y en los comandos que se muestran |
+| `--no-install` | instalación activada | Omite la instalación de dependencias |
+| `--yes`, `-y` | | No pregunta nada |
+
+## Siguientes pasos
+
+- Más tipos de mensajes: [Messages API](/es/api/messages/)
+- Más eventos de webhook: [Descripción general de webhooks](/es/webhooks/overview/)
+- Despliegue: [Guía de despliegue](/es/guides/deployment/)

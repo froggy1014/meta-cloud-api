@@ -1,0 +1,132 @@
+---
+title: "create-whatsapp-app: Starter Bot WhatsApp"
+description: Buat bot WhatsApp Cloud API dalam 30 detik dengan npm create whatsapp-app, dan jalankan secara lokal dalam mode mock tanpa akun Meta.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+`create-whatsapp-app` menghasilkan aplikasi Next.js yang sudah terhubung dengan meta-cloud-api. Aplikasi langsung berjalan dalam **mode mock**, tanpa akun Meta, token, maupun nomor telepon.
+
+```bash
+npm create whatsapp-app@latest my-bot
+cd my-bot
+npm run dev
+```
+
+Buka [http://localhost:3000](http://localhost:3000) lalu ketik sebagai pelanggan.
+
+![Mode mock: pelanggan mengetik di browser dan bot membalas disertai tanda telah dibaca](/create-whatsapp-app-mock.png)
+
+## Cara kerja mode mock
+
+Kotak **CUSTOMER** bergaris putus-putus tidak memanggil bot Anda secara langsung. Kotak itu menyusun JSON yang persis sama dengan yang di-POST Meta ke webhook:
+
+```json
+{
+  "object": "whatsapp_business_account",
+  "entry": [{ "changes": [{ "field": "messages", "value": { "messages": [{ "type": "text", "text": { "body": "hi" } }] } }] }]
+}
+```
+
+JSON tersebut melewati `nextjsAppWebhookHandler` dan webhook processor milik SDK, jalur yang sama dengan trafik produksi. `processor.onText` terpicu dan kode Anda di `lib/bot.ts` membalas. Satu-satunya yang diganti adalah transport keluar: `sendText()` menyimpan balasan alih-alih memanggil Meta, lalu menyimulasikan tanda terkirim dan dibaca.
+
+Kode yang Anda tulis dalam mode mock adalah kode yang Anda deploy.
+
+## Menuju produksi
+
+<Steps>
+
+1. Buat aplikasi Meta dengan produk WhatsApp. Salin access token, ID nomor telepon, dan ID WhatsApp Business Account ke `.env.local`. Lihat [Konfigurasi](/id/getting-started/configuration/).
+
+2. Ekspos server development Anda:
+
+   ```bash
+   cloudflared tunnel --url http://localhost:3000
+   # or: ngrok http 3000
+   ```
+
+3. Di App Dashboard, buka **WhatsApp → Configuration → Webhook**:
+   - Callback URL: `https://<your-tunnel>/api/webhook`
+   - Verify token: `WEBHOOK_VERIFICATION_TOKEN` dari `.env.local`. CLI sudah membuat token acak.
+   - Subscribe ke field `messages`.
+
+4. Set `APP_SECRET` di `.env.local`; POST webhook live akan ditolak sampai nilai ini dikonfigurasi. Dashboard, endpoint kirim, dan stream percakapan memerlukan login: username `admin`, dengan `DASHBOARD_PASSWORD` yang dibuat otomatis di `.env.local`. Rahasiakan password ini dan gunakan HTTPS.
+
+5. Jalankan ulang `npm run dev`. Badge berubah menjadi hijau. Kirim pesan ke nomor bisnis Anda dari ponsel.
+
+</Steps>
+
+<Aside type="tip">
+Ingin melihat versi yang sudah lengkap terlebih dahulu? [Playground](https://playground.meta-cloud-api.site) berjalan di nomor sungguhan. Pindai QR dan sapa bot-nya.
+</Aside>
+
+## Template
+
+| Template | |
+|---|---|
+| `basic` (default) | Bot berbasis aturan di `lib/bot.ts`. Mulai dari sini untuk mempelajari SDK |
+| `ai-agent` | Agen bertenaga Claude yang dibangun di atas [`@anthropic-ai/sdk`](https://platform.claude.com/docs) resmi |
+
+Jika dijalankan tanpa `--template`, CLI akan menanyakan template yang Anda inginkan.
+
+### Agen AI
+
+```bash
+npm create whatsapp-app@latest my-agent -- --template ai-agent
+cd my-agent
+npm run dev
+```
+
+Setiap teks masuk diteruskan ke Claude bersama riwayat singkat per pengguna, dan jawabannya dikirim balik dengan `wa.messages.text`. Foto, pesan suara, stiker, dan pesan non-teks lainnya mendapat balasan sopan "hanya teks".
+
+| Variabel | Default | |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | kosong | API key Claude. Jika kosong: agen membalas dengan `Echo: …` yang deterministik, sehingga mode mock tidak memerlukan secret |
+| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | ID model Claude apa pun |
+
+Template ini menambahkan file berikut di atas struktur basic:
+
+| File | Fungsi |
+|---|---|
+| `lib/prompt.ts` | **System prompt.** Satu-satunya tempat untuk mengubah kepribadian dan aturan agen |
+| `lib/agent.ts` | Logika balasan: request ke Claude, fallback echo, penanganan penolakan dan panjang jawaban |
+| `lib/claude.ts` | Klien `@anthropic-ai/sdk` dan model dari env |
+| `lib/history.ts` | Riwayat per pengguna di memori (10 percakapan terakhir). Ganti dengan database untuk produksi |
+| `test/agent.test.ts` | Unit test Vitest dengan klien Claude mock: `npm test` |
+
+<Aside type="caution">
+Riwayat tersimpan di memori proses: hilang saat restart dan tidak dibagikan antar-instance. Ganti `lib/history.ts` dengan Redis atau database sebelum melakukan scale out.
+</Aside>
+
+## Apa saja yang dihasilkan
+
+| File | Fungsi |
+|---|---|
+| `lib/bot.ts` | **Bot Anda.** Dipanggil untuk setiap pesan teks masuk |
+| `lib/whatsapp.ts` | Klien SDK, pengalih mock/live, `sendText()` |
+| `lib/webhook.ts` | `nextjsAppWebhookHandler` dengan `onText` dan `onStatus` |
+| `lib/store.ts` | Penyimpanan chat di memori dan change feed. Ganti dengan database di produksi |
+| `app/api/webhook/route.ts` | Webhook Meta: verifikasi GET, event POST, pemeriksaan tanda tangan |
+| `app/api/simulate/route.ts` | Khusus mode mock: pesan pelanggan sebagai payload webhook sungguhan |
+| `app/api/send/route.ts` | Balas dari dashboard sebagai bisnis |
+| `app/api/events/route.ts` | Server-Sent Events untuk UI live |
+
+## Opsi
+
+```bash
+npx create-whatsapp-app [dir] [--template basic|ai-agent] [--pm npm|pnpm|yarn|bun] [--no-install] [--yes]
+```
+
+| Opsi | Default | |
+|---|---|---|
+| `dir` | ditanyakan, atau `my-whatsapp-app` | Harus kosong atau belum ada |
+| `--template` | ditanyakan, atau `basic` | `basic` atau `ai-agent` |
+| `--pm` | package manager yang menjalankan perintah | Dipakai untuk instalasi dan pada perintah yang dicetak |
+| `--no-install` | instalasi aktif | Lewati instalasi dependensi |
+| `--yes`, `-y` | | Jangan pernah bertanya |
+
+## Langkah berikutnya
+
+- Jenis pesan lainnya: [Messages API](/id/api/messages/)
+- Event webhook lainnya: [Ringkasan webhook](/id/webhooks/overview/)
+- Deployment: [Panduan deployment](/id/guides/deployment/)

@@ -1,0 +1,210 @@
+---
+title: SDK Architecture
+description: "meta-cloud-api कैसे बना है: एक WhatsApp client, जो WhatsApp Cloud API के हर हिस्से के लिए एक typed module को जोड़ता है।"
+---
+
+meta-cloud-api SDK **composite architecture** इस्तेमाल करता है, जिसमें एक अकेली `WhatsApp` class 17 domain-specific API modules को जोड़ती है, और हर module एक shared HTTP client और configuration पर चलता है।
+
+## High-Level Overview
+
+```
+WhatsApp (main class)
+  |
+  |-- config (WabaConfigType)
+  |-- requester (Requester - shared HTTP client)
+  |
+  |-- messages (MessageApi)
+  |-- media (MediaApi)
+  |-- templates (TemplateApi)
+  |-- flows (FlowApi)
+  |-- phoneNumbers (PhoneNumberApi)
+  |-- businessProfile (BusinessProfileApi)
+  |-- registration (RegistrationApi)
+  |-- twoStepVerification (TwoStepVerificationApi)
+  |-- encryption (EncryptionApi)
+  |-- qrCode (QrCodeApi)
+  |-- waba (WabaApi)
+  |-- blockUsers (BlockUsersApi)
+  |-- calling (CallingApi)
+  |-- groups (GroupsApi)
+  |-- marketingMessages (MarketingMessagesApi)
+  |-- commerce (CommerceApi)
+  |-- payments (PaymentsApi)
+```
+
+## Composite Pattern
+
+सैकड़ों methods वाली एक भारी-भरकम class देने के बजाय, SDK काम को specialized API modules में बाँटता है। `WhatsApp` class एक facade की तरह काम करती है, जो इन्हें instantiate करके आपस में जोड़ती है:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+
+// Each property is a fully initialized API module
+await client.messages.text({ to: '15551234567', body: 'Hello!' });
+await client.media.uploadMedia(new Blob([imageBytes], { type: 'image/jpeg' }));
+await client.templates.getTemplates();
+await client.businessProfile.getBusinessProfile(['about', 'description']);
+```
+
+अंदर, constructor एक shared `Requester` instance बनाता है और उसे resolved configuration के साथ हर API module को देता है:
+
+```typescript
+// Simplified view of the WhatsApp constructor
+class WhatsApp {
+    messages: MessageApi;
+    media: MediaApi;
+    // ... 15 more modules
+    private config: WabaConfigType;
+    private requester: Requester;
+
+    constructor(config?: WhatsAppConfig) {
+        this.config = importConfig(config);
+
+        // Single HTTP client shared across all modules
+        this.requester = new Requester(
+            this.config[WabaConfigEnum.APIVersion],
+            this.config[WabaConfigEnum.PhoneNumberId],
+            this.config[WabaConfigEnum.AccessToken],
+            this.config[WabaConfigEnum.BusinessAcctId],
+            getUserAgent(),
+        );
+
+        // Each module receives config + requester
+        this.messages = new MessageApi(this.config, this.requester);
+        this.media = new MediaApi(this.config, this.requester);
+        // ...
+    }
+}
+```
+
+## BaseAPI - बुनियाद
+
+हर API module `BaseAPI` को extend करता है, जो HTTP requests करने के लिए protected methods देती है:
+
+```typescript
+export class BaseAPI {
+    protected config: WabaConfigType;
+    protected client: RequesterClass;
+
+    constructor(config: WabaConfigType, client: RequesterClass) {
+        this.config = config;
+        this.client = client;
+    }
+
+    // JSON request (most API calls)
+    protected sendJson<T>(method, endpoint, timeout, body?): Promise<T>;
+
+    // Multipart form data (file uploads)
+    protected sendFormData<T>(method, endpoint, timeout, body?): Promise<T>;
+
+    // URL-encoded form (registration endpoints)
+    protected sendUrlEncodedForm<T>(method, endpoint, timeout, body?): Promise<T>;
+}
+```
+
+फिर हर API module इसी बुनियाद पर बनता है। उदाहरण के लिए, एक सरल किया हुआ `MessageApi` ऐसा दिखेगा:
+
+```typescript
+// Inside the SDK (src/api/messages/MessageApi.ts)
+// BaseAPI is internal to the SDK; its shape is:
+declare class BaseAPI {
+    protected config: Record<string, any>;
+    protected sendJson<T>(...args: unknown[]): Promise<T>;
+}
+import { HttpMethodsEnum, WabaConfigEnum } from '../../types/enums';
+
+class MessageApi extends BaseAPI {
+    async text(params: { to: string; body: string }) {
+        return this.sendJson(
+            HttpMethodsEnum.Post,
+            `/${this.config[WabaConfigEnum.PhoneNumberId]}/messages`,
+            this.config[WabaConfigEnum.RequestTimeout],
+            {
+                messaging_product: 'whatsapp',
+                to: params.to,
+                type: 'text',
+                text: { body: params.body },
+            },
+        );
+    }
+}
+```
+
+## Request Flow
+
+जब आप कोई SDK method call करते हैं, तो request इन layers से होकर गुज़रती है:
+
+1. **आपका code** `client.messages.text({ to, body })` call करता है
+2. **MessageApi** request payload बनाता है और `this.sendJson()` call करता है
+3. **BaseAPI** काम `this.client.getJson()` को सौंपता है
+4. **Requester** authentication headers और base URL (`https://graph.facebook.com/{version}`) जोड़ता है, और HTTP request भेजता है
+5. **Response** typed होकर आपके code को लौटता है
+
+## Configuration Resolution
+
+SDK configuration को कई sources से, इस priority क्रम में resolve करता है:
+
+1. **Constructor arguments** -- वे values जो सीधे `new WhatsApp({ ... })` को दी जाती हैं
+2. **Environment variables** -- `CLOUD_API_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID`, `WA_BUSINESS_ACCOUNT_ID` वगैरह
+3. **Defaults** -- API version, timeouts और दूसरे समझदारी भरे defaults
+
+```typescript
+// Config is fully resolved at construction time
+const client = new WhatsApp({
+    accessToken: 'your-token',
+    phoneNumberId: 123456789,
+    businessAcctId: 'your-waba-id',
+    apiVersion: 'v21.0',        // optional, has default
+    requestTimeout: 20000,       // optional, defaults to 10000ms
+    debug: true,                 // optional, enables verbose logging
+});
+```
+
+## Runtime Updates
+
+`WhatsApp` class ऐसे methods देती है जिनसे आप नया instance बनाए बिना runtime पर configuration update कर सकते हैं। यह token rotation और multi-tenant setups में काम आता है:
+
+```typescript
+// Rotate an expired access token
+client.updateAccessToken('new-token');
+
+// Switch the sender phone number
+client.updateSenderNumberId(987654321);
+
+// Adjust request timeout
+client.updateTimeout(30000);
+```
+
+ये methods internal config और shared `Requester`, दोनों को update करते हैं, इसलिए सभी API modules तुरंत नई values इस्तेमाल करने लगते हैं।
+
+## Package Exports
+
+Tree-shaking और type-only imports के लिए SDK कई entry points देता है:
+
+```typescript
+// Main SDK - the WhatsApp class
+import WhatsApp from 'meta-cloud-api';
+
+// Type definitions only (zero runtime cost)
+import type { MessageRequestBody } from 'meta-cloud-api/types';
+
+// Enums only
+import { MessageTypesEnum } from 'meta-cloud-api/enums';
+
+// Utilities (encryption helpers, etc.)
+import { generateEncryption } from 'meta-cloud-api/utils';
+```
+
+## इस Design के फ़ायदे
+
+- **Configuration एक ही जगह** -- एक constructor call सभी 20 modules को जोड़ देती है
+- **Shared HTTP client** -- हर request में एक जैसा authentication, timeouts और user-agent
+- **आसानी से खोजा जा सकने वाला API** -- `client.` का autocomplete हर उपलब्ध module दिखाता है
+- **Type safety** -- हर module पूरे TypeScript support के साथ अपने request/response types define करता है
+- **Testability** -- modules एक common interface share करते हैं, इसलिए उन्हें अलग-अलग mock किया जा सकता है

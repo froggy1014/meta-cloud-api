@@ -1,0 +1,421 @@
+---
+title: Verifikasi Webhook WhatsApp
+description: Cara Meta memverifikasi URL webhook WhatsApp dengan hub.challenge dan verify token, cara menjawabnya di Node.js, dan cara mengatasi kegagalan.
+sidebar:
+    label: Verifikasi Webhook
+    order: 2
+---
+
+import { Aside, Code, Tabs, TabItem } from '@astrojs/starlight/components';
+
+Saat Anda menyiapkan endpoint webhook di Meta Developer Portal, WhatsApp perlu memverifikasi bahwa Anda memiliki dan mengendalikan endpoint tersebut. Panduan ini menjelaskan cara kerja verifikasi webhook dan cara mengimplementasikannya.
+
+## Alur Verifikasi
+
+```mermaid
+sequenceDiagram
+    participant Meta as Meta Developer Portal
+    participant Your Server
+
+    Note over Meta,Your Server: Initial Setup
+    Meta->>Your Server: GET /webhook?hub.mode=subscribe&<br/>hub.verify_token=YOUR_TOKEN&<br/>hub.challenge=RANDOM_STRING
+
+    alt Token matches
+        Your Server->>Meta: 200 OK<br/>Body: RANDOM_STRING
+        Note over Meta: ✅ Verification successful
+    else Token doesn't match
+        Your Server->>Meta: 403 Forbidden
+        Note over Meta: ❌ Verification failed
+    end
+```
+
+## Cara Kerjanya
+
+Saat Anda mengonfigurasi webhook di Meta Developer Portal:
+
+1. Anda memberikan:
+   - **Callback URL**: Endpoint webhook Anda (misalnya `https://example.com/webhook`)
+   - **Verify Token**: String rahasia pilihan Anda (misalnya `my-secret-token-123`)
+
+2. WhatsApp mengirim request GET ke endpoint Anda:
+   ```
+   GET /webhook?hub.mode=subscribe&hub.verify_token=my-secret-token-123&hub.challenge=1234567890
+   ```
+
+3. Server Anda harus:
+   - Memeriksa bahwa `hub.mode` sama dengan `subscribe`
+   - Memeriksa bahwa `hub.verify_token` cocok dengan token rahasia Anda
+   - Mengembalikan nilai `hub.challenge` sebagai teks biasa dengan status 200
+
+4. Jika verifikasi berhasil, WhatsApp menyimpan konfigurasi webhook Anda
+
+<Aside type="caution">
+Jangan pernah meng-hardcode verification token. Selalu gunakan environment variable.
+</Aside>
+
+## Implementasi
+
+`WebhookProcessor` menangani verifikasi secara otomatis. Semua adapter framework (Express, Next.js, Hono, Fastify) sudah mendukung verifikasi.
+
+### Menggunakan Adapter Framework
+
+<Tabs>
+<TabItem label="Express">
+
+```typescript
+import express from 'express';
+import { expressWebhookHandler } from 'meta-cloud-api';
+
+const app = express();
+
+const whatsapp = expressWebhookHandler({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
+    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+});
+
+// GET request automatically handled
+app.get('/webhook', whatsapp.GET);
+
+// POST requests for actual webhooks
+app.post('/webhook', express.json(), whatsapp.POST);
+
+app.listen(3000);
+```
+
+</TabItem>
+<TabItem label="Next.js App Router">
+
+```typescript
+// app/api/webhook/route.ts
+import { nextjsAppWebhookHandler } from 'meta-cloud-api';
+
+const whatsapp = nextjsAppWebhookHandler({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
+    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+});
+
+// Export GET and POST handlers
+export const { GET, POST } = whatsapp.webhook;
+```
+
+</TabItem>
+<TabItem label="Next.js Pages Router">
+
+```typescript
+// pages/api/webhook.ts
+import { nextjsPagesWebhookHandler } from 'meta-cloud-api';
+
+export const config = {
+    api: {
+        bodyParser: false, // Important for webhook processing
+    },
+};
+
+const whatsapp = nextjsPagesWebhookHandler({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
+    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+});
+
+// Handles both GET (verification) and POST (webhooks)
+export default whatsapp.webhook;
+```
+
+</TabItem>
+<TabItem label="Hono">
+
+```typescript
+import { Hono } from 'hono';
+import { honoWebhookHandler } from 'meta-cloud-api';
+
+const whatsapp = honoWebhookHandler({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+});
+
+const app = new Hono();
+app.get('/webhook', whatsapp.GET);
+app.post('/webhook', whatsapp.POST);
+```
+
+</TabItem>
+<TabItem label="Fastify">
+
+```typescript
+import Fastify from 'fastify';
+import { fastifyWebhookHandler } from 'meta-cloud-api';
+
+const whatsapp = fastifyWebhookHandler({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+});
+
+const app = Fastify();
+app.get('/webhook', whatsapp.GET);
+app.post('/webhook', whatsapp.POST);
+```
+
+</TabItem>
+</Tabs>
+
+### Implementasi Manual
+
+Jika Anda membuat adapter kustom, gunakan `WebhookProcessor` secara langsung:
+
+```typescript
+import { WebhookProcessor } from 'meta-cloud-api';
+
+const processor = new WebhookProcessor({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
+    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+});
+
+// Handle GET request
+app.get('/webhook', async (req, res) => {
+    const mode = req.query['hub.mode'];
+    const token = req.query['hub.verify_token'];
+    const challenge = req.query['hub.challenge'];
+
+    const result = await processor.processVerification(
+        mode as string,
+        token as string,
+        challenge as string
+    );
+
+    res.status(result.status)
+       .set(result.headers)
+       .send(result.body);
+});
+```
+
+## Setup di Meta Developer Portal
+
+### Langkah 1: Konfigurasi Webhook
+
+1. Buka [Meta Developer Portal](https://developers.facebook.com/apps)
+2. Pilih WhatsApp Business App Anda
+3. Masuk ke **WhatsApp > Configuration**
+4. Di bagian **Webhook**, klik **Edit**
+5. Masukkan **Callback URL** Anda (harus HTTPS):
+   ```
+   https://your-domain.com/webhook
+   ```
+6. Masukkan **Verify Token** Anda (harus cocok dengan environment variable Anda):
+   ```
+   my-secret-token-123
+   ```
+7. Klik **Verify and Save**
+
+### Langkah 2: Subscribe ke Field Webhook
+
+Setelah verifikasi berhasil, subscribe ke field webhook yang Anda butuhkan:
+
+- ✅ **messages** - Pesan masuk dari pengguna
+- ✅ **message_status** - Update status pengiriman pesan
+- ⚪ **account_alerts** - Notifikasi akun
+- ⚪ **account_update** - Perubahan akun
+- ⚪ **account_review_update** - Perubahan status review
+- ⚪ **business_capability_update** - Perubahan kapabilitas
+- ⚪ **flows** - Event WhatsApp Flows
+- ⚪ **message_template_status_update** - Status template
+- ⚪ **phone_number_name_update** - Perubahan nama nomor telepon
+- ⚪ **phone_number_quality_update** - Perubahan rating kualitas
+
+<Aside type="tip">
+Minimal, subscribe ke **messages** untuk menerima pesan masuk. Tambahkan yang lain sesuai kebutuhan aplikasi Anda.
+</Aside>
+
+## Menguji Verifikasi
+
+### Pengujian Lokal dengan ngrok
+
+Selama pengembangan, gunakan ngrok untuk mengekspos server lokal Anda:
+
+```bash
+# Terminal 1: Start your server
+npm run dev
+# Server running on http://localhost:3000
+
+# Terminal 2: Start ngrok
+ngrok http 3000
+# Forwarding https://abc123.ngrok.io -> http://localhost:3000
+```
+
+Gunakan URL HTTPS ngrok di Meta Developer Portal:
+```
+https://abc123.ngrok.io/webhook
+```
+
+### Test Verifikasi Manual
+
+Uji endpoint verifikasi Anda secara manual:
+
+```bash
+curl "https://your-domain.com/webhook?hub.mode=subscribe&hub.verify_token=my-secret-token-123&hub.challenge=test123"
+# Should return: test123
+```
+
+### Masalah Umum
+
+#### 403 Forbidden
+
+**Masalah**: Verification token tidak cocok
+
+**Solusi**:
+```typescript
+// Make sure this matches what you entered in Meta Developer Portal
+webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+```
+
+Periksa file `.env` Anda:
+```bash
+WEBHOOK_VERIFICATION_TOKEN=my-secret-token-123
+```
+
+#### Connection Timeout
+
+**Masalah**: Server tidak merespons atau URL tidak bisa diakses
+
+**Solusi**:
+- Pastikan server Anda berjalan
+- Periksa apakah aturan firewall mengizinkan trafik HTTPS masuk
+- Verifikasi sertifikat SSL valid (gunakan Let's Encrypt)
+- Untuk ngrok, pastikan tunnel aktif
+
+#### URL Not Found (404)
+
+**Masalah**: Route webhook belum dikonfigurasi
+
+**Solusi**: Pastikan Anda sudah menyiapkan handler GET di path yang benar:
+
+```typescript
+// Express
+app.get('/webhook', whatsapp.GET);
+
+// Next.js App Router: app/api/webhook/route.ts
+export const { GET, POST } = whatsapp.webhook;
+
+// Next.js Pages Router: pages/api/webhook.ts
+export default whatsapp.webhook;
+```
+
+## Pertimbangan Keamanan
+
+### Gunakan Verification Token yang Kuat
+
+Buat token acak yang aman:
+
+```bash
+# Generate a secure random token
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Simpan di file `.env` Anda:
+```bash
+WEBHOOK_VERIFICATION_TOKEN=a1b2c3d4e5f6...
+```
+
+<Aside type="caution">
+Jangan pernah commit file `.env` ke version control. Tambahkan ke `.gitignore`.
+</Aside>
+
+### Hanya HTTPS
+
+WhatsApp mewajibkan HTTPS untuk webhook produksi. Saat pengembangan:
+
+- Gunakan ngrok untuk pengujian lokal
+- Gunakan sertifikat SSL yang benar di produksi (Let's Encrypt, Cloudflare, dll.)
+
+### Verifikasi Tanda Tangan
+
+Verify token hanya melindungi handshake GET yang terjadi satu kali. Setiap POST dari Meta membawa header `X-Hub-Signature-256`: HMAC-SHA256 dari raw body dengan **App Secret** Anda sebagai key. Tanpa memeriksanya, siapa pun yang menemukan URL webhook Anda bisa mengirim pesan palsu dan memicu balasan, yang menimbulkan biaya pada nomor asli.
+
+Aktifkan dengan dua field config:
+
+```typescript
+const Whatsapp = nextjsAppWebhookHandler({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+    appSecret: process.env.APP_SECRET!, // App Dashboard → App settings → Basic
+    verifyWebhookSignature: true,
+});
+```
+
+Dengan `verifyWebhookSignature: true`:
+
+| Request | Respons | Handler dijalankan |
+|---|---|---|
+| Tanda tangan valid | 200 | ya |
+| Tanda tangan tidak ada atau tidak valid | 401 | tidak |
+| `appSecret` belum dikonfigurasi | 500 (fails closed) | tidak |
+
+Secara default fitur ini nonaktif agar aplikasi yang sudah ada tetap berjalan. Aktifkan di produksi.
+
+<Aside type="caution" title="Express: simpan raw body">
+Tanda tangan mencakup byte yang dikirim Meta persis apa adanya. `express.json()` mem-parsing lalu membuangnya, dan JSON yang diserialisasi ulang tidak akan cocok. Simpan raw body:
+
+```typescript
+app.use(express.json({ verify: (req, _res, buf) => { (req as any).rawBody = buf.toString(); } }));
+```
+
+Di Fastify, set `request.rawBody` di content-type parser JSON atau dengan `fastify-raw-body` (lihat [panduan Fastify](/id/guides/fastify/)). Adapter Next.js dan Hono membaca raw body sendiri dan tidak memerlukan tambahan apa pun.
+</Aside>
+
+Untuk memeriksa tanda tangan sendiri, misalnya di adapter kustom, gunakan helper yang diekspor:
+
+```typescript
+import { verifyWebhookSignature } from 'meta-cloud-api';
+
+const ok = await verifyWebhookSignature(rawBody, request.headers.get('x-hub-signature-256'), process.env.APP_SECRET!);
+```
+
+Helper ini memakai Web Crypto, sehingga berjalan di semua runtime, bersifat constant-time, dan resolve ke `false` alih-alih melempar error saat header-nya salah format. `isValidWebhookSignature` yang sinkron masih diekspor untuk kode Node.js.
+
+Request endpoint Flow diverifikasi dengan cara yang sama menggunakan `appSecret`. Jika `appSecret` tidak diisi, verifikasi memakai verification token sebagai fallback demi kompatibilitas mundur, tetapi Meta menandatangani dengan App Secret, jadi isilah.
+
+## Environment Variable
+
+Environment variable yang wajib untuk verifikasi webhook:
+
+```bash
+# .env
+WHATSAPP_ACCESS_TOKEN=your_access_token
+WHATSAPP_PHONE_NUMBER_ID=123456789
+WHATSAPP_BUSINESS_ACCOUNT_ID=987654321
+WEBHOOK_VERIFICATION_TOKEN=your_secure_random_token
+APP_SECRET=your_meta_app_secret   # enables verifyWebhookSignature
+```
+
+## Pemecahan Masalah
+
+### POST Mengembalikan 401 Invalid signature
+
+Dengan `verifyWebhookSignature: true`, periksa dengan urutan ini:
+
+1. `appSecret` adalah secret dari **app yang sama** dengan pemilik langganan webhook.
+2. Body yang sampai ke SDK adalah raw body. Di Express, tambahkan hook `verify` seperti di atas. Proxy yang menulis ulang JSON juga merusaknya.
+3. Header-nya adalah `X-Hub-Signature-256`, bukan `X-Hub-Signature` SHA-1 yang lama.
+
+### Verifikasi Terus Gagal
+
+1. Periksa log server untuk request masuk
+2. Pastikan verify token sama persis (case-sensitive)
+3. Pastikan handler GET merespons dengan teks biasa, bukan JSON
+4. Uji dengan curl untuk mengisolasi masalah
+5. Periksa web interface ngrok (http://localhost:4040) untuk melihat request
+
+### Butuh Bantuan?
+
+- [Dokumentasi Meta Webhooks](https://developers.facebook.com/docs/graph-api/webhooks/getting-started)
+- [Webhook WhatsApp Business Platform](https://developers.facebook.com/docs/whatsapp/webhooks)
+- [GitHub Issues](https://github.com/froggy1014/meta-cloud-api/issues)

@@ -1,0 +1,268 @@
+---
+title: Prueba un bot de WhatsApp sin una cuenta de Meta
+description: Prueba bots de WhatsApp sin cuenta de Meta, con factories de webhooks, solicitudes firmadas, Flows cifrados y una Graph API en memoria.
+sidebar:
+    label: Guía de pruebas
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+`meta-cloud-api/testing` te permite probar un bot de extremo a extremo sin una app de Meta, sin número de teléfono y sin acceso a la red. Viene con el SDK (no hay que instalar nada extra) y te da:
+
+| Helper | Qué hace |
+| --- | --- |
+| `createTextMessageWebhook()` y similares | Construyen el JSON de webhook exacto que publica Meta, tipado con los tipos de webhook del propio SDK |
+| `createSignedWebhookRequest()` | Envuelve un payload en un `Request` con un `X-Hub-Signature-256` válido |
+| `createFlowRequest()` / `decryptFlowResponse()` | Cifran una solicitud al endpoint de Flow como lo hace Meta y leen la respuesta cifrada |
+| `createMockCloudApi()` | Una Graph API en memoria: registra cada solicitud que envía el SDK y responde con respuestas realistas o errores de Meta |
+
+Todo usa solo APIs web (`fetch`, `Request`, Web Crypto), así que los helpers funcionan en Node.js, Bun, Deno y Cloudflare Workers, con Vitest, Jest, `node:test` o `bun test`.
+
+## Una prueba completa de un bot
+
+Supón que tu bot responde a cada mensaje de texto. Esta prueba le entrega un webhook firmado y verifica lo que el bot envió de vuelta, sin mocks propios (el bot está incluido en el ejemplo; en un proyecto viviría en su propio módulo):
+
+```typescript
+// src/bot.test.ts
+import { WebhookProcessor } from 'meta-cloud-api';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import {
+    createMockCloudApi,
+    createSignedWebhookRequest,
+    createTextMessageWebhook,
+    type MockCloudApi,
+} from 'meta-cloud-api/testing';
+
+// The bot under test (normally imported from src/bot.ts)
+function createBot(config: { accessToken: string; phoneNumberId: number; appSecret: string }) {
+    const processor = new WebhookProcessor({ ...config, verifyWebhookSignature: true });
+
+    processor.onText(async (whatsapp, { message }) => {
+        await whatsapp.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
+    });
+
+    return processor;
+}
+
+const APP_SECRET = 'test-app-secret';
+let api: MockCloudApi;
+
+beforeEach(() => {
+    api = createMockCloudApi().install(); // routes the SDK's fetch calls to the mock
+});
+
+afterEach(() => {
+    api.restore(); // puts the real fetch back
+});
+
+it('echoes text messages', async () => {
+    const bot = createBot({ accessToken: 'test-token', phoneNumberId: 1234567890, appSecret: APP_SECRET });
+
+    const request = await createSignedWebhookRequest(
+        createTextMessageWebhook({ from: '15551234567', text: 'hello' }),
+        { appSecret: APP_SECRET },
+    );
+    const response = await bot.processWebhook(request);
+
+    expect(response.status).toBe(200);
+    expect(api.sentMessages()).toEqual([
+        expect.objectContaining({ to: '15551234567', type: 'text', text: expect.objectContaining({ body: 'You said: hello' }) }),
+    ]);
+});
+```
+
+<Aside type="tip">
+`WebhookProcessor` captura los errores que lanzan tus handlers para que Meta no reintente el webhook. Haz tus aserciones sobre lo que hizo el handler (mensajes enviados, estado escrito) y no solo sobre la respuesta del webhook.
+</Aside>
+
+## Factories de payloads de webhook
+
+Cada factory devuelve un payload tipado con los tipos de webhook del SDK (`WebhookPayload`, `TextMessage`, `StatusWebhook`, ...), así que un error al escribir un campo es un error de compilación y el resultado se puede pasar a cualquier parte donde el SDK espere un `WebhookPayload`.
+
+| Factory | Se despacha a | Opciones obligatorias |
+| --- | --- | --- |
+| `createTextMessageWebhook` | `onText` | `from`, `text` |
+| `createImageMessageWebhook` | `onImage` | `from` (`mediaId`, `mimeType`, `caption`, `sha256`, `url` opcionales) |
+| `createButtonReplyWebhook` | `onInteractive` (`button_reply`) | `from`, `buttonId`, `title` |
+| `createListReplyWebhook` | `onInteractive` (`list_reply`) | `from`, `rowId`, `title` |
+| `createReactionWebhook` | `onReaction` | `from`, `messageId` (omite `emoji` para quitar una reacción) |
+| `createLocationWebhook` | `onLocation` | `from`, `latitude`, `longitude` |
+| `createStatusWebhook` | `onStatus` | `status` (`sent`, `delivered`, `read`, `failed`), `recipientId` |
+| `createMessageWebhook` | según `message.type` | cualquier objeto de mensaje (video, documento, pedido, ...) |
+| `createWebhookPayload` | el handler del campo | un nombre de campo y su valor |
+
+Todas las factories de mensajes también aceptan `profileName`, `id` (de forma predeterminada, un `wamid.` aleatorio), `timestamp` (un `Date` o segundos Unix; de forma predeterminada, ahora) y los datos del lado del negocio: `phoneNumberId`, `displayPhoneNumber` y `wabaId`. Los valores predeterminados se exportan como `TEST_PHONE_NUMBER_ID`, `TEST_DISPLAY_PHONE_NUMBER` y `TEST_WABA_ID`.
+
+```typescript
+import {
+    createButtonReplyWebhook,
+    createStatusWebhook,
+    createWebhookPayload,
+} from 'meta-cloud-api/testing';
+
+// The customer tapped "Yes" on the buttons you sent in wamid.question
+createButtonReplyWebhook({ from: '15551234567', buttonId: 'yes', title: 'Yes', contextMessageId: 'wamid.question' });
+
+// Your message failed (error 131026 is filled in unless you pass `errors`)
+createStatusWebhook({ status: 'failed', recipientId: '15551234567', messageId: 'wamid.sent' });
+
+// Any other webhook field, value typed by the field name
+createWebhookPayload('account_update', { event: 'VERIFIED_ACCOUNT' });
+createWebhookPayload('message_template_status_update', {
+    event: 'APPROVED',
+    message_template_id: 1234,
+    message_template_name: 'order_update',
+    message_template_language: 'en_US',
+    reason: 'NONE',
+});
+```
+
+Recupera el mensaje con todos sus tipos:
+
+```typescript
+import { createTextMessageWebhook } from 'meta-cloud-api/testing';
+
+const payload = createTextMessageWebhook({ from: '15551234567', text: 'hi' });
+const message = payload.entry[0]?.changes[0]?.value.messages[0]; // TextMessage | undefined
+```
+
+## Solicitudes de webhook firmadas
+
+`createSignedWebhookRequest(payload, { appSecret, url?, headers? })` devuelve un `Request` web firmado con HMAC-SHA256 sobre el cuerpo exacto, tal como firma Meta. Úsalo con `verifyWebhookSignature: true` para que tus pruebas cubran la configuración de producción. Pasa una cadena para firmar un cuerpo byte por byte, y `headers` para sobrescribir los valores predeterminados (por ejemplo, para probar una firma incorrecta).
+
+La misma solicitud sirve para los adaptadores de frameworks:
+
+```typescript
+import { nextjsAppWebhookHandler } from 'meta-cloud-api';
+import { createSignedWebhookRequest, createTextMessageWebhook } from 'meta-cloud-api/testing';
+
+const webhook = nextjsAppWebhookHandler({ accessToken: 'test-token', phoneNumberId: 1, appSecret: 'secret', verifyWebhookSignature: true });
+webhook.processor.onText(async () => {
+    /* ... */
+});
+
+const response = await webhook.POST(
+    await createSignedWebhookRequest(createTextMessageWebhook({ from: '15551234567', text: 'hi' }), { appSecret: 'secret' }),
+);
+```
+
+Para Express, envía el mismo cuerpo y el header `x-hub-signature-256` con `supertest` (léelos con `await request.text()` y `request.headers.get('x-hub-signature-256')`).
+
+## WhatsApp Flows
+
+`createFlowRequest(body, { publicKey, appSecret?, url? })` cifra una solicitud al endpoint de Flow como lo hace Meta (AES-128-GCM para los datos, RSA-OAEP SHA-256 con tu clave pública para la clave AES) y la firma. El resultado incluye el `request` y las claves necesarias para leer la respuesta. `generateFlowKeyPair()` crea un par de claves desechable con Web Crypto; las claves de `generateEncryption()` también sirven.
+
+```typescript
+import { FlowTypeEnum, WebhookProcessor } from 'meta-cloud-api';
+import { createFlowRequest, generateFlowKeyPair } from 'meta-cloud-api/testing';
+import { expect, it } from 'vitest';
+
+it('answers the START screen', async () => {
+    const keys = await generateFlowKeyPair();
+    const processor = new WebhookProcessor({
+        accessToken: 'test-token',
+        phoneNumberId: 1,
+        appSecret: 'secret',
+        privatePem: keys.privatePem,
+    });
+    processor.onFlow(FlowTypeEnum.Change, (_wa, request) => ({
+        screen: 'CONFIRM',
+        data: { name: request.data?.name },
+    }));
+
+    // action defaults to 'data_exchange', version to '3.0'
+    const flow = await createFlowRequest(
+        { screen: 'START', data: { name: 'Ada' } },
+        { publicKey: keys.publicPem, appSecret: 'secret' },
+    );
+    const response = await processor.processFlow(flow.request);
+
+    expect(await flow.decryptResponse(response)).toEqual({ screen: 'CONFIRM', data: { name: 'Ada' } });
+});
+```
+
+`{ action: 'ping' }` prueba el health check. `decryptFlowResponse(response, keys)` es la forma independiente de `flow.decryptResponse`; acepta una cadena, el resultado de `processFlow()` o un `Response` de fetch, y analiza tal cual las respuestas en JSON plano (confirmaciones de error).
+
+## Graph API simulada
+
+`createMockCloudApi(options?)` devuelve un `MockCloudApi`. `install()` reemplaza `globalThis.fetch` (el SDK envía todas las solicitudes a través de él), `restore()` vuelve a poner el anterior, y `mock.fetch` está disponible para código que reciba una función fetch. Las solicitudes a otros hosts pasan al fetch real.
+
+### Respuestas predeterminadas
+
+| Solicitud | Respuesta |
+| --- | --- |
+| `POST /{PHONE_NUMBER_ID}/messages` | `{ messaging_product, contacts: [{ input, wa_id }], messages: [{ id: 'wamid.…' }] }` (`{ success: true }` para confirmaciones de lectura e indicadores de escritura) |
+| `POST /{PHONE_NUMBER_ID}/media` | `{ id }`; el archivo se guarda en `mock.media` |
+| `GET /{MEDIA_ID}` | Información del archivo con una `url` lookaside, `mime_type`, `sha256` y `file_size` del archivo subido |
+| `GET` de la `url` del archivo | Los bytes subidos |
+| `DELETE /{MEDIA_ID}` | `{ success: true }` |
+| `GET /{WABA_ID}/message_templates` | `options.templates` (predeterminado: un `hello_world` aprobado), filtrado por `name`, `status`, `language`, `category`, `limit` |
+| `POST /{WABA_ID}/message_templates` | `{ id, status: 'PENDING', category }` |
+| Cualquier otra cosa | Un error de Meta (código 100) que indica la ruta que hay que agregar, por lo que el SDK lanza una excepción. Pasa `{ unhandled: 'success' }` para responder `{ success: true }` en su lugar |
+
+### Inspección de solicitudes
+
+```typescript
+import { createMockCloudApi } from 'meta-cloud-api/testing';
+
+const api = createMockCloudApi().install();
+
+api.requests; // every Graph API request: method, path (no API version), apiVersion, query, headers, bodyType, body
+api.sentMessages(); // parsed message payloads, read receipts left out
+api.sentMessages('interactive'); // filtered by type
+api.lastSentMessage();
+api.requestsTo('POST', '/:phoneNumberId/media'); // multipart bodies keep their File
+api.reset(); // forget requests, media and custom routes
+```
+
+### Rutas personalizadas
+
+`mock.on(method, path, handler, { times? })` responde las solicitudes que coincidan. Las rutas se comparan sin la versión de la API; `:name` captura un segmento y `*` coincide con uno cualquiera; también funciona una RegExp con grupos con nombre. Gana la ruta más reciente. El handler devuelve un `Response`, cualquier valor JSON (estado 200) o `undefined` para pasar a la siguiente ruta y, finalmente, a la predeterminada. `on()` devuelve una función que elimina la ruta.
+
+```typescript
+import { createMockCloudApi } from 'meta-cloud-api/testing';
+
+const api = createMockCloudApi().install();
+
+api.on('GET', '/:phoneNumberId', ({ params }) => ({
+    id: params.phoneNumberId,
+    display_phone_number: '+1 555 010 0000',
+    verified_name: 'Test Shop',
+    quality_rating: 'GREEN',
+}));
+
+// Fail only the first send
+api.on('POST', '/:phoneNumberId/messages', () => new Response('upstream down', { status: 503 }), { times: 1 });
+```
+
+### Errores
+
+`mock.fail(method, path, error, { status?, times? })` responde con el formato de error de Meta, así que el SDK lanza la misma subclase de `WhatsAppError` que lanzaría en producción. El estado es, de forma predeterminada, 401 para códigos de autenticación, 429 para límites de frecuencia y 400 en los demás casos. `createMetaErrorResponse(error, status?)` construye el `Response` para usarlo dentro de tus propios handlers.
+
+```typescript
+import { WhatsApp, WhatsAppAuthorizationError, WhatsAppSendMessageError } from 'meta-cloud-api';
+import { createMockCloudApi } from 'meta-cloud-api/testing';
+import { expect } from 'vitest';
+
+const api = createMockCloudApi().install();
+const wa = new WhatsApp({ accessToken: 'test-token', phoneNumberId: 1, retry: { maxAttempts: 1 } });
+
+api.fail('POST', '/:phoneNumberId/messages', { code: 190, message: 'Invalid OAuth access token' });
+await expect(wa.messages.text({ to: '15551234567', body: 'hi' })).rejects.toBeInstanceOf(WhatsAppAuthorizationError);
+
+api.reset();
+api.fail('POST', '/:phoneNumberId/messages', { code: 131026, message: 'Message undeliverable' });
+await expect(wa.messages.text({ to: '15551234567', body: 'hi' })).rejects.toBeInstanceOf(WhatsAppSendMessageError);
+```
+
+<Aside type="caution">
+El SDK reintenta los errores de límite de frecuencia (`WhatsAppThrottlingError`) con backoff, tres intentos de forma predeterminada. Pasa `retry: { maxAttempts: 1 }` al cliente en las pruebas que fuercen errores de throttling, o usa temporizadores falsos.
+</Aside>
+
+## Consejos
+
+- El SDK busca `globalThis.fetch` en cada solicitud, así que los clientes creados antes de `install()` también se interceptan.
+- Para interceptar un solo cliente, omite `install()` y pasa `fetch: api.fetch` a `new WhatsApp({ ... })`.
+- Ejecuta en serie, dentro de un mismo archivo, las pruebas que instalan el mock (es lo predeterminado en Vitest); todo el worker comparte `globalThis.fetch`.
+- En Jest, el mismo código funciona en el entorno `node` predeterminado con Node.js 20+, que ofrece `fetch`, `Request` y Web Crypto de forma global.
+- Para las pruebas unitarias de helpers puros (`extractMessageText`, `getInteractiveReply`, `isTextMessage`, ...), pásales `payload.entry[0]?.changes[0]?.value.messages[0]` de una factory.

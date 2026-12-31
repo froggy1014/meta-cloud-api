@@ -1,0 +1,51 @@
+---
+title: "WhatsApp TypeScript SDK: परिचय"
+description: meta-cloud-api Meta के WhatsApp Cloud API के लिए open-source TypeScript SDK है। देखें इसमें क्या है, क्या चाहिए, और पहला मैसेज।
+---
+
+**meta-cloud-api** official WhatsApp Cloud API के लिए एक open-source TypeScript SDK है। यह मैसेज भेजता है, टेम्पलेट, Flows, calls और phone numbers manage करता है, और webhooks को typed messages में बदलता है, बिना किसी runtime dependency के। यह MIT license के तहत है और Meta से जुड़ा नहीं है।
+
+## meta-cloud-api क्यों?
+
+- **Type-safe** — हर endpoint के types के साथ पूरा TypeScript strict mode
+- **व्यापक** — 22 modules, messages और टेम्पलेट से लेकर Flows, calling और payments तक
+- **Modular** — Tree-shakeable imports, सिर्फ़ वही इस्तेमाल करें जो चाहिए
+- **Framework-ready** — Next.js, Express.js, Hono और Fastify के लिए webhook adapters, और [किसी भी दूसरे framework के लिए एक handler](/hi/guides/any-framework/)
+
+## एक छोटा Example
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+
+// Send a text message
+await client.messages.text({ to: '15551234567', body: 'Hello!' });
+
+// Send a template message
+await client.messages.template({
+    to: '15551234567',
+    body: {
+        name: 'hello_world',
+        language: { code: 'en_US' },
+    },
+});
+```
+
+## पहले से क्या चाहिए
+
+- Node.js 20.12 या बाद का version, या [Bun, Deno, Cloudflare Workers या Vercel Edge](/hi/guides/runtimes/)
+- एक [Meta WhatsApp Business Account](https://business.facebook.com/)
+- Cloud API access token, phone number ID और WABA ID
+
+## आगे के Steps
+
+- [Installation](/hi/getting-started/installation/) — SDK को अपने प्रोजेक्ट में जोड़ें
+- [Quick Start](/hi/getting-started/quick-start/) — अपना पहला मैसेज भेजें
+- [Architecture](/hi/core-concepts/architecture/) — समझें कि SDK कैसे काम करता है
+- [WhatsApp SDKs की तुलना](/hi/getting-started/why-meta-cloud-api/) — सारे विकल्प आमने-सामने देखें
+- [FAQ](/hi/getting-started/faq/) — लागत, limits और library चुनना

@@ -1,0 +1,69 @@
+---
+title: Comparação de SDKs Node.js para WhatsApp
+description: Compare meta-cloud-api com o SDK Node.js arquivado da Meta, @great-detail/whatsapp, Kapso, whatsapp-api-js, whatsapp-web.js e Baileys.
+---
+
+Se você precisa de um SDK Node.js ou TypeScript para a WhatsApp Cloud API oficial, escolha um que ainda tenha manutenção. O pacote `whatsapp` da própria Meta está arquivado desde junho de 2023. meta-cloud-api, @great-detail/whatsapp, @kapso/whatsapp-cloud-api e whatsapp-api-js são clientes mantidos para a mesma API, e as tabelas abaixo mostram o que cada um cobre.
+
+## Comparação
+
+| | meta-cloud-api | SDK oficial | Bibliotecas do WhatsApp Web (whatsapp-web.js, Baileys) |
+|---|---|---|---|
+| Base da API | Cloud API oficial | Cloud API oficial | Engenharia reversa do WhatsApp Web |
+| Risco de banimento da conta | Nenhum | Nenhum | Sim — viola os Termos de Serviço do WhatsApp |
+| Manutenção | Ativa (acompanha o OpenAPI v23) | **Arquivado desde 2023** | Varia |
+| TypeScript | Strict, tipos completos de requisição/resposta | Parcial | Varia |
+| Cobertura da API | 22 módulos (Messages, Flows, Calling, Payments e outros) | Focado em mensagens | Recursos de conta pessoal |
+| Adaptadores de webhook | Express.js, Next.js, Hono e Fastify integrados (NestJS via Express), e `fetchWebhookHandler` para qualquer framework com um `Request` web | Manual | Sistema de eventos próprio |
+
+## Outros SDKs mantidos
+
+Outros clientes TypeScript mantidos para a mesma API oficial:
+
+| | meta-cloud-api | [@great-detail/whatsapp](https://www.npmjs.com/package/@great-detail/whatsapp) | [@kapso/whatsapp-cloud-api](https://www.npmjs.com/package/@kapso/whatsapp-cloud-api) | [whatsapp-api-js](https://www.npmjs.com/package/whatsapp-api-js) |
+|---|---|---|---|---|
+| Mensagens, mídia, webhooks assinados | Sim | Sim | Sim | Sim |
+| Gerenciamento de modelos | Sim | Sim | Sim | Não |
+| Flows: criação, publicação, endpoint criptografado | Sim | Não | Sim | Não |
+| Calling | Sim | Não | Sim | Sim |
+| Grupos, códigos QR, usuários bloqueados | Sim | Não | Não | Sim |
+| Marketing Messages API | Sim | Não | Não | Não |
+| Pagamentos na Índia, configurações de comércio | Sim | Não | Não | Não |
+| Controle de thread, agenda de contatos | Sim | Não | Não | Não |
+| Desduplicação de webhooks | Sim | Não | Não | Não |
+| Caixa de entrada e números de telefone hospedados | Não | Não | Com uma conta Kapso | Não |
+| Adaptadores de framework e runtime | 4, mais qualquer um que receba um `Request` | Por sua conta | Por sua conta | 11 alvos |
+| Dependências de runtime | Nenhuma | ky, openapi-fetch | zod | Nenhuma |
+| Node.js mínimo | 20.12 | 22 | 20.19 | 22.13 |
+
+Dados lidos dos pacotes npm publicados em 31 de dezembro de 2026 (3.17.1, 9.2.0, 0.4.0 e 6.4.1). "Não" significa que o pacote não tem um método para isso. @great-detail/whatsapp também exporta um cliente experimental gerado a partir do arquivo OpenAPI da Meta, que não é contado aqui. Encontrou um erro? [Abra uma issue](https://github.com/froggy1014/meta-cloud-api/issues).
+
+## O SDK oficial foi arquivado — o que aconteceu?
+
+A Meta publicou um [`WhatsApp-Nodejs-SDK`](https://github.com/WhatsApp/WhatsApp-Nodejs-SDK) oficial para a Cloud API e depois deixou de mantê-lo — o repositório está arquivado desde junho de 2023, sem atualizações para novas versões da API, sem correções de bugs, sem suporte ao OpenAPI v23.
+
+O meta-cloud-api é construído sobre a mesma Cloud API oficial, acompanha a especificação OpenAPI atual e publica versões regularmente. Ele não é afiliado à Meta — é uma alternativa mantida e com tipagem segura para equipes que não querem depender de uma infraestrutura sem manutenção.
+
+## Cloud API vs. bibliotecas do WhatsApp Web
+
+Bibliotecas como whatsapp-web.js e Baileys automatizam uma conta pessoal do WhatsApp por engenharia reversa do protocolo do WhatsApp Web. Elas não são construídas sobre a Cloud API oficial, o que significa que a Meta pode quebrá-las a qualquer momento, e usá-las pode violar os Termos de Serviço do WhatsApp e expor a conta a banimento. A Cloud API oficial — base do meta-cloud-api — não tem nenhum desses riscos, mas foi feita para mensagens de empresas para clientes (números registrados em uma WABA, modelos aprovados, janela de atendimento de 24 horas), não para automatizar uma conta pessoal.
+
+Se você está criando um produto ou uma integração para empresas, a Cloud API oficial é o único caminho sem risco de banimento. O meta-cloud-api existe para tornar esse caminho tão fácil de usar quanto essas bibliotecas parecem ser.
+
+## Migração do SDK oficial
+
+O formato básico de envio de mensagens é parecido. Uma migração mínima:
+
+```typescript
+// Official SDK (archived, package name "whatsapp")
+import WhatsApp from 'whatsapp';
+const wa = new WhatsApp(senderPhoneNumber);
+await wa.messages.text({ body: 'Hello!' }, recipientNumber);
+
+// meta-cloud-api
+import WhatsApp from 'meta-cloud-api';
+const wa = new WhatsApp({ accessToken, phoneNumberId });
+await wa.messages.text({ to: recipientNumber, body: 'Hello!' });
+```
+
+O [guia de migração](/pt-br/getting-started/migrate-from-whatsapp-nodejs-sdk/) cobre o restante lado a lado: variáveis de ambiente, todos os tipos de mensagem, modelos, mídia, o listener de webhook, números de telefone e tratamento de erros, além de uma checklist. Veja o [Início rápido](/pt-br/getting-started/quick-start/) para começar do zero, ou a [Referência da API](/pt-br/api/messages/) para todos os endpoints.

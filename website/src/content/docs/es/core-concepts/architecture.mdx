@@ -1,0 +1,210 @@
+---
+title: Arquitectura del SDK
+description: "Cómo está construido meta-cloud-api: un cliente WhatsApp que compone un módulo tipado para cada área de la WhatsApp Cloud API."
+---
+
+El SDK meta-cloud-api usa una **arquitectura compuesta** en la que una sola clase `WhatsApp` compone 17 módulos de API específicos de cada dominio, todos respaldados por un cliente HTTP y una configuración compartidos.
+
+## Vista general
+
+```
+WhatsApp (main class)
+  |
+  |-- config (WabaConfigType)
+  |-- requester (Requester - shared HTTP client)
+  |
+  |-- messages (MessageApi)
+  |-- media (MediaApi)
+  |-- templates (TemplateApi)
+  |-- flows (FlowApi)
+  |-- phoneNumbers (PhoneNumberApi)
+  |-- businessProfile (BusinessProfileApi)
+  |-- registration (RegistrationApi)
+  |-- twoStepVerification (TwoStepVerificationApi)
+  |-- encryption (EncryptionApi)
+  |-- qrCode (QrCodeApi)
+  |-- waba (WabaApi)
+  |-- blockUsers (BlockUsersApi)
+  |-- calling (CallingApi)
+  |-- groups (GroupsApi)
+  |-- marketingMessages (MarketingMessagesApi)
+  |-- commerce (CommerceApi)
+  |-- payments (PaymentsApi)
+```
+
+## El patrón Composite
+
+En lugar de exponer una única clase monolítica con cientos de métodos, el SDK delega la funcionalidad en módulos de API especializados. La clase `WhatsApp` actúa como una fachada que los instancia y los conecta:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+
+// Each property is a fully initialized API module
+await client.messages.text({ to: '15551234567', body: 'Hello!' });
+await client.media.uploadMedia(new Blob([imageBytes], { type: 'image/jpeg' }));
+await client.templates.getTemplates();
+await client.businessProfile.getBusinessProfile(['about', 'description']);
+```
+
+Internamente, el constructor crea una instancia compartida de `Requester` y la pasa, junto con la configuración resuelta, a cada módulo de API:
+
+```typescript
+// Simplified view of the WhatsApp constructor
+class WhatsApp {
+    messages: MessageApi;
+    media: MediaApi;
+    // ... 15 more modules
+    private config: WabaConfigType;
+    private requester: Requester;
+
+    constructor(config?: WhatsAppConfig) {
+        this.config = importConfig(config);
+
+        // Single HTTP client shared across all modules
+        this.requester = new Requester(
+            this.config[WabaConfigEnum.APIVersion],
+            this.config[WabaConfigEnum.PhoneNumberId],
+            this.config[WabaConfigEnum.AccessToken],
+            this.config[WabaConfigEnum.BusinessAcctId],
+            getUserAgent(),
+        );
+
+        // Each module receives config + requester
+        this.messages = new MessageApi(this.config, this.requester);
+        this.media = new MediaApi(this.config, this.requester);
+        // ...
+    }
+}
+```
+
+## BaseAPI: la base
+
+Cada módulo de API extiende `BaseAPI`, que ofrece métodos protegidos para hacer solicitudes HTTP:
+
+```typescript
+export class BaseAPI {
+    protected config: WabaConfigType;
+    protected client: RequesterClass;
+
+    constructor(config: WabaConfigType, client: RequesterClass) {
+        this.config = config;
+        this.client = client;
+    }
+
+    // JSON request (most API calls)
+    protected sendJson<T>(method, endpoint, timeout, body?): Promise<T>;
+
+    // Multipart form data (file uploads)
+    protected sendFormData<T>(method, endpoint, timeout, body?): Promise<T>;
+
+    // URL-encoded form (registration endpoints)
+    protected sendUrlEncodedForm<T>(method, endpoint, timeout, body?): Promise<T>;
+}
+```
+
+Cada módulo de API se construye sobre esta base. Por ejemplo, un `MessageApi` simplificado se vería así:
+
+```typescript
+// Inside the SDK (src/api/messages/MessageApi.ts)
+// BaseAPI is internal to the SDK; its shape is:
+declare class BaseAPI {
+    protected config: Record<string, any>;
+    protected sendJson<T>(...args: unknown[]): Promise<T>;
+}
+import { HttpMethodsEnum, WabaConfigEnum } from '../../types/enums';
+
+class MessageApi extends BaseAPI {
+    async text(params: { to: string; body: string }) {
+        return this.sendJson(
+            HttpMethodsEnum.Post,
+            `/${this.config[WabaConfigEnum.PhoneNumberId]}/messages`,
+            this.config[WabaConfigEnum.RequestTimeout],
+            {
+                messaging_product: 'whatsapp',
+                to: params.to,
+                type: 'text',
+                text: { body: params.body },
+            },
+        );
+    }
+}
+```
+
+## Flujo de una solicitud
+
+Cuando llamas a un método del SDK, la solicitud pasa por estas capas:
+
+1. **Tu código** llama a `client.messages.text({ to, body })`
+2. **MessageApi** construye el payload de la solicitud y llama a `this.sendJson()`
+3. **BaseAPI** delega en `this.client.getJson()`
+4. **Requester** agrega los headers de autenticación y la URL base (`https://graph.facebook.com/{version}`), y envía la solicitud HTTP
+5. La **respuesta** se tipa y se devuelve a tu código
+
+## Resolución de la configuración
+
+El SDK resuelve la configuración desde varias fuentes, en este orden de prioridad:
+
+1. **Argumentos del constructor**: valores pasados directamente a `new WhatsApp({ ... })`
+2. **Variables de entorno**: `CLOUD_API_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID`, `WA_BUSINESS_ACCOUNT_ID`, etc.
+3. **Valores predeterminados**: versión de la API, timeouts y otros valores razonables
+
+```typescript
+// Config is fully resolved at construction time
+const client = new WhatsApp({
+    accessToken: 'your-token',
+    phoneNumberId: 123456789,
+    businessAcctId: 'your-waba-id',
+    apiVersion: 'v21.0',        // optional, has default
+    requestTimeout: 20000,       // optional, defaults to 10000ms
+    debug: true,                 // optional, enables verbose logging
+});
+```
+
+## Actualizaciones en tiempo de ejecución
+
+La clase `WhatsApp` expone métodos para actualizar la configuración en tiempo de ejecución sin crear una instancia nueva. Es útil para la rotación de tokens y para escenarios multi-tenant:
+
+```typescript
+// Rotate an expired access token
+client.updateAccessToken('new-token');
+
+// Switch the sender phone number
+client.updateSenderNumberId(987654321);
+
+// Adjust request timeout
+client.updateTimeout(30000);
+```
+
+Estos métodos actualizan tanto la configuración interna como el `Requester` compartido, así que todos los módulos de API usan los nuevos valores de inmediato.
+
+## Exports del paquete
+
+El SDK ofrece varios puntos de entrada para admitir tree-shaking e imports solo de tipos:
+
+```typescript
+// Main SDK - the WhatsApp class
+import WhatsApp from 'meta-cloud-api';
+
+// Type definitions only (zero runtime cost)
+import type { MessageRequestBody } from 'meta-cloud-api/types';
+
+// Enums only
+import { MessageTypesEnum } from 'meta-cloud-api/enums';
+
+// Utilities (encryption helpers, etc.)
+import { generateEncryption } from 'meta-cloud-api/utils';
+```
+
+## Ventajas del diseño
+
+- **Un único punto de configuración**: una sola llamada al constructor conecta los 20 módulos
+- **Cliente HTTP compartido**: autenticación, timeouts y user-agent consistentes en todas las solicitudes
+- **API fácil de descubrir**: el autocompletado de `client.` muestra todos los módulos disponibles
+- **Seguridad de tipos**: cada módulo define sus propios tipos de solicitud y respuesta, con soporte completo de TypeScript
+- **Facilidad de pruebas**: los módulos se pueden simular (mock) de forma independiente porque comparten una interfaz común

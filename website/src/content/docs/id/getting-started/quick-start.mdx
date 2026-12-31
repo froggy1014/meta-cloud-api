@@ -1,0 +1,273 @@
+---
+title: Mulai Cepat WhatsApp Cloud API Node.js
+description: Kirim pesan WhatsApp pertama dari Node.js dalam kurang dari 5 menit, lalu coba pesan media, interaktif, dan template dengan pemanggilan bertipe.
+---
+
+Panduan ini membantu Anda mengirim pesan WhatsApp pertama dengan meta-cloud-api dalam kurang dari 5 menit.
+
+:::tip[Memulai proyek baru?]
+`npm create whatsapp-app@latest my-bot` membuat aplikasi siap jalan tanpa akun Meta. Lihat [create-whatsapp-app](/id/getting-started/create-whatsapp-app/).
+:::
+
+## Prasyarat
+
+Sebelum mulai, pastikan Anda sudah:
+
+- ✓ Memasang meta-cloud-api ([Panduan Instalasi](/id/getting-started/installation/))
+- ✓ Menyiapkan environment variable berisi kredensial Anda
+- ✓ Memiliki nomor telepon test untuk menerima pesan
+
+## Langkah 1: Inisialisasi Klien
+
+Buat file baru `index.ts` dan inisialisasi klien WhatsApp:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+```
+
+## Langkah 2: Kirim Pesan Teks
+
+Kirim pesan teks pertama Anda:
+
+```typescript
+async function sendMessage() {
+    try {
+        const response = await client.messages.text({
+            to: '15551234567', // Replace with your phone number
+            body: 'Hello from meta-cloud-api! 👋',
+        });
+
+        console.log('Message sent successfully!');
+        console.log('Message ID:', response.messages[0].id);
+    } catch (error) {
+        console.error('Failed to send message:', error);
+    }
+}
+
+sendMessage();
+```
+
+:::tip[Format Nomor Telepon]
+Gunakan format internasional tanpa + atau spasi: `15551234567` (AS), `821012345678` (Korea), `447123456789` (Inggris)
+:::
+
+## Langkah 3: Jalankan Kode Anda
+
+Eksekusi skrip Anda:
+
+```bash
+tsx index.ts
+# or
+node --loader ts-node/esm index.ts
+```
+
+Anda akan melihat:
+```
+Message sent successfully!
+Message ID: wamid.ABC123...
+```
+
+🎉 Selamat! Anda sudah mengirim pesan WhatsApp pertama!
+
+## Selanjutnya Apa?
+
+Setelah mengirim pesan teks dasar, jelajahi fitur lainnya:
+
+### Kirim Pesan Media
+
+```typescript
+// Send an image
+await client.messages.image({
+    to: '15551234567',
+    body: {
+        link: 'https://example.com/image.jpg',
+        caption: 'Check out this image!',
+    },
+});
+
+// Send a document
+await client.messages.document({
+    to: '15551234567',
+    body: {
+        link: 'https://example.com/document.pdf',
+        filename: 'invoice.pdf',
+        caption: 'Your invoice',
+    },
+});
+```
+
+### Kirim Pesan Interaktif
+
+```typescript
+// Button message
+await client.messages.interactive({
+    to: '15551234567',
+    body: {
+        type: 'button',
+        body: {
+            text: 'Choose an option:',
+        },
+        action: {
+            buttons: [
+                {
+                    type: 'reply',
+                    reply: {
+                        id: 'option_1',
+                        title: 'Option 1',
+                    },
+                },
+                {
+                    type: 'reply',
+                    reply: {
+                        id: 'option_2',
+                        title: 'Option 2',
+                    },
+                },
+            ],
+        },
+    },
+});
+```
+
+### Kirim Pesan Template
+
+```typescript
+// Template with parameters
+await client.messages.template({
+    to: '15551234567',
+    body: {
+        name: 'hello_world',
+        language: {
+            policy: 'deterministic',
+            code: 'en_US',
+        },
+    },
+});
+```
+
+## Pola Umum
+
+### Penanganan Error
+
+Selalu bungkus pemanggilan API dengan try-catch:
+
+```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
+try {
+    await client.messages.text({
+        to: '15551234567',
+        body: 'Hello!',
+    });
+} catch (error) {
+    if (error instanceof WhatsAppApiError) {
+        // API error response
+        console.error('API Error:', error.error);
+    } else {
+        // Network or other error
+        console.error('Error:', error.message);
+    }
+}
+```
+
+### Konfigurasi Environment
+
+Gunakan konfigurasi khusus per environment:
+
+```typescript
+import 'dotenv/config';
+
+const isDev = process.env.NODE_ENV === 'development';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+    debug: isDev,
+});
+```
+
+### Praktik Terbaik Async/Await
+
+```typescript
+// ✅ Good: Proper async handling
+async function sendWelcomeMessage(phoneNumber: string) {
+    const response = await client.messages.text({
+        to: phoneNumber,
+        body: 'Welcome!',
+    });
+    return response.messages[0].id;
+}
+
+// ❌ Bad: Missing await
+function sendWelcomeMessage(phoneNumber: string) {
+    const response = client.messages.text({ // Missing await!
+        to: phoneNumber,
+        body: 'Welcome!',
+    });
+    // @ts-expect-error `response` is still a Promise here
+    return response.messages[0].id; // Will fail!
+}
+```
+
+## Contoh Lengkap
+
+Berikut contoh lengkap yang bisa langsung jalan:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+import 'dotenv/config';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+});
+
+async function main() {
+    try {
+        // Send text message
+        const textResponse = await client.messages.text({
+            to: '15551234567',
+            body: 'Hello! This is a test message.',
+        });
+        console.log('Text sent:', textResponse.messages[0].id);
+
+        // Send button message
+        const buttonResponse = await client.messages.interactive({
+            to: '15551234567',
+            body: {
+                type: 'button',
+                body: { text: 'Choose an action:' },
+                action: {
+                    buttons: [
+                        {
+                            type: 'reply',
+                            reply: { id: 'help', title: 'Get Help' },
+                        },
+                        {
+                            type: 'reply',
+                            reply: { id: 'status', title: 'Check Status' },
+                        },
+                    ],
+                },
+            },
+        });
+        console.log('Button message sent:', buttonResponse.messages[0].id);
+
+        console.log('✓ All messages sent successfully!');
+    } catch (error) {
+        console.error('Error:', error);
+        process.exit(1);
+    }
+}
+
+main();
+```
+
+Simpan sebagai `example.ts` dan jalankan dengan `tsx example.ts`!

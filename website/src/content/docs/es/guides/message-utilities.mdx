@@ -1,0 +1,351 @@
+---
+title: Utilidades para mensajes de WhatsApp
+description: Type guards, extracción de texto, helpers de datos estructurados para mensajes de webhook y formato de texto para mensajes salientes
+sidebar:
+    label: Utilidades de mensajes
+    order: 6
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+El SDK ofrece funciones utilitarias para simplificar el trabajo con los mensajes entrantes de webhook. Incluyen type guards para acotar el tipo de mensaje, un extractor de texto universal y extractores de datos estructurados para los campos de mensaje más comunes. También trae [helpers de formato de texto](#formato-de-texto) para el cuerpo de los mensajes salientes.
+
+## Importación
+
+```typescript
+import {
+    // Text extraction
+    extractMessageText,
+
+    // Type guards
+    isTextMessage,
+    isImageMessage,
+    isVideoMessage,
+    isAudioMessage,
+    isDocumentMessage,
+    isStickerMessage,
+    isInteractiveMessage,
+    isButtonMessage,
+    isLocationMessage,
+    isContactsMessage,
+    isReactionMessage,
+    isOrderMessage,
+    isSystemMessage,
+
+    // Interactive sub-type guards
+    isButtonReply,
+    isListReply,
+    isNfmReply,
+
+    // Structured extractors
+    getMediaInfo,
+    getInteractiveReply,
+    getLocationInfo,
+    getContactsInfo,
+    getReactionInfo,
+    getOrderInfo,
+
+    // Text formatting for outgoing bodies
+    bold,
+    italic,
+    strikethrough,
+    inlineCode,
+    monospace,
+    quote,
+    bulletList,
+    numberedList,
+} from 'meta-cloud-api';
+```
+
+## Extracción de texto
+
+`extractMessageText` devuelve una cadena legible para mostrar a partir de cualquier mensaje entrante. Es útil para logging, notificaciones, vistas previas de chats y resúmenes.
+
+```typescript
+processor.onMessage(MessageTypesEnum['*'], async (whatsapp, { message }) => {
+    const text = extractMessageText(message);
+    console.log(`${message.from}: ${text}`);
+});
+```
+
+**Salida según el tipo de mensaje:**
+
+| Tipo de mensaje | Salida |
+|---|---|
+| Texto | `message.text.body` |
+| Imagen | Leyenda o `[Image]` |
+| Video | Leyenda o `[Video]` |
+| Audio | `[Voice Message]` o `[Audio]` |
+| Documento | Leyenda, nombre de archivo o `[Document]` |
+| Sticker | `[Animated Sticker]` o `[Sticker]` |
+| Interactivo | Título del botón o de la lista, o `[Form Reply]` |
+| Botón | `message.button.text` |
+| Ubicación | Nombre, dirección o coordenadas |
+| Contactos | `👤 Name` o `👤 N contacts` |
+| Reacción | Emoji o `[Reaction removed]` |
+| Pedido | `🛒 Order: N items` |
+| Sistema | `message.system.body` |
+
+## Type guards
+
+Los type guards acotan el tipo unión `WhatsAppMessage` a un tipo de mensaje específico, con total seguridad de tipos:
+
+```typescript
+import { isTextMessage, isImageMessage } from 'meta-cloud-api';
+
+function handleMessage(message: WhatsAppMessage) {
+    if (isTextMessage(message)) {
+        // TypeScript knows: message is TextMessage
+        console.log(message.text.body);
+    }
+
+    if (isImageMessage(message)) {
+        // TypeScript knows: message is ImageMessage
+        console.log(message.image.id, message.image.caption);
+    }
+}
+```
+
+### Type guards para subtipos interactivos
+
+En los mensajes interactivos, hay guards adicionales que acotan al tipo específico de respuesta:
+
+```typescript
+import { isButtonReply, isListReply, isNfmReply } from 'meta-cloud-api';
+
+processor.onInteractive(async (whatsapp, { message }) => {
+    if (isButtonReply(message)) {
+        console.log('Button:', message.interactive.button_reply.id);
+    }
+    if (isListReply(message)) {
+        console.log('List:', message.interactive.list_reply.id);
+    }
+    if (isNfmReply(message)) {
+        const data = JSON.parse(message.interactive.nfm_reply.response_json);
+        console.log('Flow data:', data);
+    }
+});
+```
+
+### Type guards disponibles
+
+| Función | Acota a |
+|---|---|
+| `isTextMessage` | `TextMessage` |
+| `isImageMessage` | `ImageMessage` |
+| `isVideoMessage` | `VideoMessage` |
+| `isAudioMessage` | `AudioMessage` |
+| `isDocumentMessage` | `DocumentMessage` |
+| `isStickerMessage` | `StickerMessage` |
+| `isInteractiveMessage` | `InteractiveMessage` |
+| `isButtonMessage` | `ButtonMessage` |
+| `isLocationMessage` | `LocationMessage` |
+| `isContactsMessage` | `ContactsMessage` |
+| `isReactionMessage` | `ReactionMessage` |
+| `isOrderMessage` | `OrderMessage` |
+| `isSystemMessage` | `SystemMessage` |
+| `isButtonReply` | `InteractiveButtonReplyMessage` |
+| `isListReply` | `InteractiveListReplyMessage` |
+| `isNfmReply` | `InteractiveNfmReplyMessage` |
+| `isProductMessage` | `InteractiveProductMessage` |
+
+## Extractores de datos estructurados
+
+Estas funciones extraen datos normalizados de tipos de mensaje específicos y devuelven `null` si el mensaje no coincide.
+
+### getMediaInfo
+
+Extrae los metadatos multimedia de mensajes de imagen, video, audio, documento o sticker:
+
+```typescript
+import { getMediaInfo } from 'meta-cloud-api';
+import type { MediaInfo } from 'meta-cloud-api';
+
+processor.onMessage(MessageTypesEnum['*'], async (whatsapp, { message }) => {
+    const media = getMediaInfo(message);
+    if (media) {
+        console.log(`Media ID: ${media.id}`);
+        console.log(`MIME: ${media.mimeType}`);
+        console.log(`Caption: ${media.caption}`);
+        console.log(`Filename: ${media.filename}`);   // documents only
+        console.log(`Animated: ${media.animated}`);    // stickers only
+        console.log(`Voice: ${media.voice}`);          // audio only
+
+        // Download the media
+        const url = await whatsapp.media.getMediaById(media.id);
+    }
+});
+```
+
+### getInteractiveReply
+
+Extrae la selección del usuario de las respuestas de botón, lista o Flow:
+
+```typescript
+import { getInteractiveReply } from 'meta-cloud-api';
+
+processor.onInteractive(async (whatsapp, { message }) => {
+    const reply = getInteractiveReply(message);
+    if (reply) {
+        console.log(`Type: ${reply.type}`);          // 'button_reply' | 'list_reply' | 'nfm_reply'
+        console.log(`ID: ${reply.id}`);
+        console.log(`Title: ${reply.title}`);
+        console.log(`Description: ${reply.description}`);  // list_reply only
+        console.log(`JSON: ${reply.responseJson}`);         // nfm_reply only
+    }
+});
+```
+
+### getLocationInfo
+
+```typescript
+import { getLocationInfo } from 'meta-cloud-api';
+
+processor.onLocation(async (whatsapp, { message }) => {
+    const loc = getLocationInfo(message);
+    if (loc) {
+        console.log(`${loc.name} - ${loc.address}`);
+        console.log(`Coordinates: ${loc.latitude}, ${loc.longitude}`);
+    }
+});
+```
+
+### getContactsInfo
+
+```typescript
+import { getContactsInfo } from 'meta-cloud-api';
+
+processor.onContacts(async (whatsapp, { message }) => {
+    const contacts = getContactsInfo(message);
+    for (const contact of contacts) {
+        console.log(`Name: ${contact.formattedName}`);
+        console.log(`Phones: ${contact.phones.join(', ')}`);
+        console.log(`Emails: ${contact.emails.join(', ')}`);
+    }
+});
+```
+
+### getReactionInfo
+
+```typescript
+import { getReactionInfo } from 'meta-cloud-api';
+
+processor.onReaction(async (whatsapp, { message }) => {
+    const reaction = getReactionInfo(message);
+    if (reaction) {
+        if (reaction.emoji) {
+            console.log(`Reacted with ${reaction.emoji} to ${reaction.messageId}`);
+        } else {
+            console.log(`Removed reaction from ${reaction.messageId}`);
+        }
+    }
+});
+```
+
+### getOrderInfo
+
+```typescript
+import { getOrderInfo } from 'meta-cloud-api';
+
+processor.onOrder(async (whatsapp, { message }) => {
+    const order = getOrderInfo(message);
+    if (order) {
+        console.log(`Catalog: ${order.catalogId}`);
+        for (const item of order.items) {
+            console.log(`  ${item.productId}: ${item.quantity}x ${item.currency} ${item.price}`);
+        }
+    }
+});
+```
+
+## Formato de texto
+
+WhatsApp interpreta un pequeño conjunto de marcas en cuerpos de texto, leyendas y texto de mensajes interactivos: `*bold*`,
+`_italic_`, `~strikethrough~`, `` `inline code` ``, ```` ```monospace``` ````, `> quote`, `- bullet`
+y líneas `1. numbered`. Estos helpers escriben las marcas por ti:
+
+```typescript
+import { bold, bulletList, italic, monospace, quote } from 'meta-cloud-api';
+// or: from 'meta-cloud-api/utils'
+
+await client.messages.text({
+    to,
+    body: [
+        bold('Order #1042 shipped'),
+        '',
+        `Carrier: ${italic('DHL Express')}`,
+        bulletList(['2 × Notebook', '1 × Pen set']),
+        '',
+        quote('Reply STOP to opt out.'),
+        monospace('TRACK-8841-XY'),
+    ].join('\n'),
+});
+```
+
+Reglas que siguen los helpers, acordes a cómo WhatsApp interpreta las marcas:
+
+- Las marcas en línea (`bold`, `italic`, `strikethrough`, `inlineCode`) deben estar pegadas al texto, así que los espacios iniciales y finales quedan fuera: `bold('  Hi ')` es `'  *Hi* '`.
+- Las marcas en línea no pueden cruzar un salto de línea, así que esos helpers marcan cada línea por separado: `bold('a\nb')` es `'*a*\n*b*'`.
+- Una entrada vacía o solo con espacios se devuelve sin cambios.
+- Los helpers se pueden anidar: `bold(italic('Hi'))` es `'*_Hi_*'`.
+- `monospace` envuelve todo el texto en tres acentos graves y puede abarcar varias líneas. `quote` antepone `> ` a cada línea. `bulletList` y `numberedList` reciben un arreglo y unen los elementos con saltos de línea.
+
+El formato no está soportado en los componentes de plantillas; allí las marcas se envían literalmente.
+
+## Ejemplo práctico
+
+Cómo combinar las utilidades en un handler de mensajes unificado:
+
+```typescript
+import {
+    extractMessageText,
+    getMediaInfo,
+    getInteractiveReply,
+    isTextMessage,
+} from 'meta-cloud-api';
+
+processor.onMessage(MessageTypesEnum['*'], async (whatsapp, processed) => {
+    const { message } = processed;
+    const preview = extractMessageText(message);
+
+    // Log all messages
+    await saveToDatabase({
+        from: message.from,
+        type: message.type,
+        preview,
+        timestamp: message.timestamp,
+    });
+
+    // Download media if present
+    const media = getMediaInfo(message);
+    if (media) {
+        const url = await whatsapp.media.getMediaById(media.id);
+        await downloadAndStore(url.url, media.mimeType);
+    }
+
+    // Handle interactive replies
+    const reply = getInteractiveReply(message);
+    if (reply) {
+        await handleUserSelection(message.from, reply.id, reply.type);
+        return;
+    }
+
+    // Handle text commands
+    if (isTextMessage(message) && message.text.body.startsWith('/')) {
+        await handleCommand(whatsapp, message);
+        return;
+    }
+
+    // Default echo
+    await whatsapp.messages.text({
+        to: message.from,
+        body: `Received: ${preview}`,
+    });
+});
+```
+
+## Recursos relacionados
+
+- [Referencia de tipos de webhook](/es/types/webhook-types/) - Definiciones completas de tipos
+- [Resumen de webhooks](/es/webhooks/overview/) - Guía de configuración de webhooks
+- [Integración con Express](/es/webhooks/express/) - Handler de webhook para Express.js

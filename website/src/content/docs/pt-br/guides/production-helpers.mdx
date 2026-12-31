@@ -1,0 +1,189 @@
+---
+title: Janela de 24 horas, novas tentativas e limites de taxa
+description: Confira a janela de atendimento de 24 horas do WhatsApp, ordene webhooks de status, leia headers de limite de taxa, repita no tempo certo e envie mídias grandes.
+sidebar:
+    label: Helpers de produção
+    order: 7
+---
+
+Helpers para rodar uma integração com o WhatsApp em produção. As verificações de janela e os tipos de
+entrada de upload são aditivos. Os headers de limite de taxa são capturados automaticamente, e as
+novas tentativas agora respeitam por padrão os atrasos informados pelo servidor (veja [abaixo](#novas-tentativas-no-ritmo-do-servidor)).
+
+## Janela de atendimento ao cliente
+
+A Meta só permite enviar mensagens livres (que não são modelos) enquanto uma **janela de atendimento
+ao cliente** está aberta. Ela dura 24 horas e recomeça sempre que o usuário escreve ou liga para você; depois que
+fecha, você só pode enviar modelos aprovados: "When a WhatsApp user messages you or calls you, a 24-hour timer called a customer service
+window starts. If the user messages or calls you again before the timer expires, the timer resets to
+24 hours. [...] When the window closes, you can only send pre-approved template messages."
+([Send messages](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages/))
+
+Armazene o `timestamp` da última mensagem recebida do usuário pelo webhook e confira-o antes de
+enviar:
+
+```typescript
+import { canSendFreeformMessage, getCustomerServiceWindow } from 'meta-cloud-api';
+// or: from 'meta-cloud-api/utils'
+
+processor.onText(async (_wa, { message }) => {
+    await db.saveLastInbound(message.from, message.timestamp); // "1727856000" (Unix seconds)
+});
+
+const lastInboundAt = await db.getLastInbound(to);
+if (canSendFreeformMessage(lastInboundAt)) {
+    await client.messages.text({ to, body: 'Your order shipped!' });
+} else {
+    await client.messages.template({ to, body: { name: 'order_shipped', language: { policy: 'deterministic', code: 'en' } } });
+}
+
+const { isOpen, expiresAt, remainingMs } = getCustomerServiceWindow(lastInboundAt);
+```
+
+- Os timestamps podem ser um `Date`, um número (milissegundos, ou segundos quando abaixo de `1e11`),
+  uma string numérica como o `timestamp` do webhook (segundos Unix) ou uma string ISO 8601.
+- A janela tem exatamente 24 horas: em `lastInboundAt + 24h` ela está fechada.
+- `null` ou `undefined` (o usuário nunca enviou mensagem) retorna `{ isOpen: false, expiresAt: null, remainingMs: 0 }`.
+- Um timestamp malformado lança `WhatsAppValidationError`.
+- `now` substitui o horário atual, o que é útil em testes.
+- `safetyMarginMs` fecha a janela antes da hora para absorver a diferença de relógio entre seus
+  servidores e a Meta, além do tempo que o envio leva em trânsito. `remainingMs` nunca passa de 24
+  horas, mesmo quando o timestamp armazenado está à frente do seu relógio.
+
+A Meta ainda pode rejeitar um envio livre com o erro `131047`, por exemplo quando o timestamp
+armazenado está desatualizado, então mantenha também um modelo como alternativa no caminho de erro.
+
+### Janelas de ponto de entrada gratuito
+
+Para o tráfego qualificado de anúncios de clique para o WhatsApp no Android ou iOS, responder dentro
+da janela de atendimento abre uma janela de **ponto de entrada gratuito (FEP)** a partir da sua
+resposta. A Meta documenta que essas janelas podem durar até 7 dias, com mensagens gratuitas enquanto
+a janela estiver aberta
+([Pricing](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/)).
+
+Uma janela FEP afeta **apenas a cobrança**. A Meta diz: "the customer service window is independent of the FEP
+window, so if the customer service window closes, you will only be able to send template messages."
+Por isso, `canSendFreeformMessage` a ignora. Use `getFreeEntryPointWindow` para estimar a janela de
+cobrança; o helper não pode garantir a elegibilidade para a cobrança:
+
+```typescript
+import { getFreeEntryPointWindow, MAX_FREE_ENTRY_POINT_WINDOW_MS } from 'meta-cloud-api';
+
+// Best: the exact expiry from the status webhook (conversation.expiration_timestamp)
+getFreeEntryPointWindow(firstReplyAt, { expiresAt: status.conversation?.expiration_timestamp });
+
+// Only use a duration confirmed for your window; the SDK fallback estimate is 72 hours
+getFreeEntryPointWindow(firstReplyAt, { durationMs: MAX_FREE_ENTRY_POINT_WINDOW_MS });
+```
+
+A Meta não informa de antemão quanto dura uma determinada janela FEP, então prefira `expiresAt` a um
+`durationMs` presumido.
+
+## Webhooks de status fora de ordem
+
+A Meta não garante a ordem dos webhooks de status. `sent`, `delivered` e `read` de uma mensagem
+costumam chegar no mesmo segundo, e `read` pode chegar antes de `delivered`. Armazenar cada webhook
+conforme chega transforma uma mensagem lida de volta em entregue. Resolva cada atualização com
+`resolveMessageStatus`, que nunca faz um status retroceder:
+
+```typescript
+import { resolveMessageStatus } from 'meta-cloud-api';
+
+handler.processor.onStatus(async (_whatsapp, { status }) => {
+    const row = await db.messages.find(status.id);
+    const next = resolveMessageStatus(row?.status, status.status);
+    if (next !== row?.status) await db.messages.update(status.id, { status: next });
+});
+```
+
+A ordem é `sent` < `failed` < `delivered` < `read`: um `failed` substitui `sent`, mas não desfaz um
+`delivered` ou `read` que a Meta já informou. `isMessageStatusAdvance(current, incoming)` responde à
+mesma pergunta com um booleano, e `compareMessageStatus` ordena os status.
+
+## Atenção aos limites de taxa
+
+As respostas da Graph API trazem headers de uso. Nas respostas da WhatsApp Cloud API, a Meta envia
+`X-Business-Use-Case-Usage` (tipos de limite de taxa `whatsapp_business_management` e `whatsapp`) e
+`X-App-Usage`. Respostas limitadas também podem enviar `Retry-After` (segundos). Veja
+[limite de taxa da Graph API](https://developers.facebook.com/docs/graph-api/overview/rate-limiting/).
+
+O SDK faz o parse desses headers em toda resposta. Leia os valores mais recentes ou assine todos eles:
+
+```typescript
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    onRateLimitInfo(info, { method, endpoint, statusCode }) {
+        metrics.gauge('whatsapp.usage_percent', info.maxUsagePercent ?? 0);
+        if ((info.maxUsagePercent ?? 0) >= 80) logger.warn({ endpoint, info }, 'close to the Meta rate limit');
+    },
+});
+
+await client.templates.getTemplates();
+client.getLastRateLimitInfo();
+// {
+//   appUsage: { callCount: 0, totalCputime: 0, totalTime: 0 },
+//   businessUseCaseUsage: [
+//     { businessId: '102290129340398', type: 'whatsapp_business_management', callCount: 1,
+//       totalCputime: 1, totalTime: 1, estimatedTimeToRegainAccessMinutes: 0 },
+//     { businessId: '102290129340398', type: 'whatsapp', callCount: 1, ... },
+//   ],
+//   maxUsagePercent: 1,
+// }
+```
+
+| Campo | Origem |
+|---|---|
+| `appUsage` | `X-App-Usage` (`call_count`, `total_cputime`, `total_time`, em porcentagens) |
+| `businessUseCaseUsage` | `X-Business-Use-Case-Usage`, achatado entre os IDs de business |
+| `retryAfterMs` | `Retry-After`, em segundos ou como HTTP-date |
+| `maxUsagePercent` | Maior porcentagem entre todas as métricas. A Meta limita em 100 |
+| `retryDelayMs` | O maior entre `retryAfterMs` e o maior `estimated_time_to_regain_access` (minutos) |
+
+- `getLastRateLimitInfo()` retorna a resposta que terminou por último, seja qual for. Com requisições
+  concorrentes, use `onRateLimitInfo`.
+- Erros lançados pelo listener são ignorados.
+- JSON malformado nos headers é ignorado.
+- Requisições que falham anexam o mesmo objeto em `error.rateLimit`.
+- Para fazer o parse de headers das suas próprias chamadas `fetch`, use `parseRateLimitHeaders(response.headers)`.
+
+### Novas tentativas no ritmo do servidor
+
+O SDK já faz novas tentativas com backoff para `WhatsAppThrottlingError` (`retry.maxAttempts`, padrão 3).
+Agora ele espera o maior valor entre o atraso do backoff e a espera que a Meta pede (`retryDelayMs`),
+limitado a `retry.maxServerDelayMs`:
+
+```typescript
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    retry: {
+        maxAttempts: 3,
+        initialDelayMs: 1000,
+        respectServerDelay: true, // default
+        maxServerDelayMs: 30_000, // default
+    },
+});
+```
+
+- O número de tentativas nunca muda. Só o intervalo entre elas.
+- Uma espera maior que o limite é encurtada até o limite, então a nova tentativa pode ser limitada
+  outra vez. Nesse caso, `error.rateLimit.retryDelayMs` informa quando reagendar.
+- Sem uma espera informada pelo servidor, as novas tentativas se comportam como antes.
+- `respectServerDelay: false` desativa o recurso.
+
+## Upload de mídia a partir de bytes e streams
+
+`client.media.uploadMedia` aceita um `File`, `Blob`, `Uint8Array` (inclusive um `Buffer`),
+`ArrayBuffer` ou `ReadableStream<Uint8Array>` da web em qualquer runtime, sem APIs exclusivas do Node.js:
+
+```typescript
+// Cloudflare Workers: forward an R2 object or an incoming request body
+const object = await env.MEDIA.get('invoice.pdf');
+await client.media.uploadMedia(object!.body, { type: 'application/pdf', filename: 'invoice.pdf' });
+```
+
+Um `ReadableStream` é **lido por inteiro na memória** antes de a requisição sair. O endpoint da Meta
+recebe `multipart/form-data`, e o `fetch` só aceita partes do tipo `Blob` em um `FormData`, então o
+upload não é transmitido em stream de ponta a ponta. Reserve mais memória que o tamanho do arquivo para cada upload simultâneo, por causa do buffer e da codificação multipart (a Meta limita a mídia a
+100 MB para documentos, 16 MB para áudio e vídeo e 5 MB para imagens). Veja todos os tipos de entrada na
+página da [Media API](/pt-br/api/media/#upload-bytes-blobs-and-streams).

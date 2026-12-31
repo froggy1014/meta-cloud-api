@@ -1,0 +1,69 @@
+---
+title: Perbandingan SDK WhatsApp Node.js
+description: Perbandingan meta-cloud-api dengan SDK Node.js Meta yang diarsipkan, @great-detail/whatsapp, Kapso, whatsapp-api-js, whatsapp-web.js, dan Baileys.
+---
+
+Jika Anda memerlukan SDK Node.js atau TypeScript untuk WhatsApp Cloud API resmi, pilih yang masih dipelihara. Paket `whatsapp` milik Meta sendiri sudah diarsipkan sejak Juni 2023. meta-cloud-api, @great-detail/whatsapp, @kapso/whatsapp-cloud-api, dan whatsapp-api-js adalah klien yang dipelihara untuk API yang sama, dan tabel di bawah menunjukkan cakupan masing-masing.
+
+## Perbandingan
+
+| | meta-cloud-api | SDK resmi | Library WhatsApp Web (whatsapp-web.js, Baileys) |
+|---|---|---|---|
+| Basis API | Cloud API resmi | Cloud API resmi | WhatsApp Web hasil reverse engineering |
+| Risiko akun diblokir | Tidak ada | Tidak ada | Ya — melanggar ToS WhatsApp |
+| Pemeliharaan | Aktif (mengikuti OpenAPI v23) | **Diarsipkan sejak 2023** | Bervariasi |
+| TypeScript | Strict, tipe request/response lengkap | Sebagian | Bervariasi |
+| Cakupan API | 22 modul (Messages, Flows, Calling, Payments, dan lainnya) | Berfokus pada pesan | Fitur akun pribadi |
+| Adapter webhook | Bawaan untuk Express.js, Next.js, Hono, Fastify (NestJS via Express), serta `fetchWebhookHandler` untuk framework apa pun yang memakai web `Request` | Manual | Sistem event khusus |
+
+## SDK lain yang dipelihara
+
+Klien TypeScript lain yang dipelihara untuk API resmi yang sama:
+
+| | meta-cloud-api | [@great-detail/whatsapp](https://www.npmjs.com/package/@great-detail/whatsapp) | [@kapso/whatsapp-cloud-api](https://www.npmjs.com/package/@kapso/whatsapp-cloud-api) | [whatsapp-api-js](https://www.npmjs.com/package/whatsapp-api-js) |
+|---|---|---|---|---|
+| Pesan, media, webhook bertanda tangan | Ya | Ya | Ya | Ya |
+| Pengelolaan template | Ya | Ya | Ya | Tidak |
+| Flows: buat, publikasikan, endpoint terenkripsi | Ya | Tidak | Ya | Tidak |
+| Calling | Ya | Tidak | Ya | Ya |
+| Grup, kode QR, pengguna yang diblokir | Ya | Tidak | Tidak | Ya |
+| Marketing Messages API | Ya | Tidak | Tidak | Tidak |
+| Pembayaran di India, pengaturan commerce | Ya | Tidak | Tidak | Tidak |
+| Thread control, buku kontak | Ya | Tidak | Tidak | Tidak |
+| Deduplikasi webhook | Ya | Tidak | Tidak | Tidak |
+| Inbox dan nomor telepon yang di-hosting | Tidak | Tidak | Dengan akun Kapso | Tidak |
+| Adapter framework dan runtime | 4, ditambah apa pun yang menerima `Request` | Buat sendiri | Buat sendiri | 11 target |
+| Dependensi runtime | Tidak ada | ky, openapi-fetch | zod | Tidak ada |
+| Node.js minimum | 20.12 | 22 | 20.19 | 22.13 |
+
+Dibaca dari paket npm yang dipublikasikan pada 31 Desember 2026 (3.17.1, 9.2.0, 0.4.0 dan 6.4.1). "Tidak" berarti paket tersebut tidak punya method untuk itu. @great-detail/whatsapp juga mengekspor klien eksperimental yang dihasilkan dari file OpenAPI milik Meta, yang tidak dihitung di sini. Menemukan kesalahan? [Buka issue](https://github.com/froggy1014/meta-cloud-api/issues).
+
+## SDK resmi diarsipkan — apa yang terjadi?
+
+Meta pernah merilis [`WhatsApp-Nodejs-SDK`](https://github.com/WhatsApp/WhatsApp-Nodejs-SDK) resmi untuk Cloud API, lalu berhenti memeliharanya — repositorinya diarsipkan sejak Juni 2023, tanpa pembaruan untuk versi API baru, tanpa perbaikan bug, tanpa dukungan OpenAPI v23.
+
+meta-cloud-api dibangun di atas Cloud API resmi yang sama, mengikuti spesifikasi OpenAPI terkini, dan dirilis secara rutin. SDK ini tidak berafiliasi dengan Meta — ini alternatif yang dipelihara dan type-safe bagi tim yang tidak ingin bergantung pada infrastruktur yang tidak dipelihara.
+
+## Cloud API vs. library WhatsApp Web
+
+Library seperti whatsapp-web.js dan Baileys mengotomatisasi akun WhatsApp pribadi dengan melakukan reverse engineering pada protokol WhatsApp Web. Keduanya tidak dibangun di atas Cloud API resmi, sehingga Meta bisa membuatnya rusak kapan saja, dan pemakaiannya dapat melanggar Ketentuan Layanan WhatsApp serta berisiko membuat akun diblokir. Cloud API resmi — dasar dari meta-cloud-api — tidak memiliki risiko tersebut, tetapi dirancang untuk pesan bisnis ke pelanggan (nomor terdaftar di WABA, template yang disetujui, jendela layanan pelanggan 24 jam), bukan untuk mengotomatisasi akun pribadi.
+
+Jika Anda membangun produk atau integrasi bisnis, Cloud API resmi adalah satu-satunya jalur tanpa risiko blokir. meta-cloud-api hadir agar jalur itu semudah dipakai seperti library tersebut.
+
+## Migrasi dari SDK resmi
+
+Bentuk dasar pengiriman pesannya mirip. Migrasi minimal:
+
+```typescript
+// Official SDK (archived, package name "whatsapp")
+import WhatsApp from 'whatsapp';
+const wa = new WhatsApp(senderPhoneNumber);
+await wa.messages.text({ body: 'Hello!' }, recipientNumber);
+
+// meta-cloud-api
+import WhatsApp from 'meta-cloud-api';
+const wa = new WhatsApp({ accessToken, phoneNumberId });
+await wa.messages.text({ to: recipientNumber, body: 'Hello!' });
+```
+
+[Panduan migrasi](/id/getting-started/migrate-from-whatsapp-nodejs-sdk/) membahas sisanya secara berdampingan: environment variable, setiap jenis pesan, template, media, listener webhook, nomor telepon, dan penanganan error, plus checklist. Lihat [Mulai Cepat](/id/getting-started/quick-start/) untuk penyiapan dari awal, atau [Referensi API](/id/api/messages/) untuk setiap endpoint.

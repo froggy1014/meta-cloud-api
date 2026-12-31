@@ -7,6 +7,8 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
 import starlightLlmsTxt from 'starlight-llms-txt';
 import { hasGitHistory, lastModified } from './src/lib/last-modified.mjs';
+import { isTranslated, locales, splitPath } from './src/lib/locales.mjs';
+import { translateSidebar } from './src/lib/sidebar-labels.mjs';
 
 const mcp = JSON.parse(readFileSync(new URL('../packages/mcp/package.json', import.meta.url), 'utf8'));
 
@@ -18,7 +20,14 @@ export default defineConfig({
     vite: { plugins: [tailwindcss()], define: { __VERSION__: JSON.stringify(mcp.version) } },
     integrations: [
         react(),
-        sitemap({ serialize: (item) => ({ ...item, lastmod: lastModified(item.url) }) }),
+        sitemap({
+            // Pages without a translation show the English text, which is listed under its own URL.
+            filter: (page) => {
+                const { locale, slug } = splitPath(new URL(page).pathname);
+                return isTranslated(locale, slug);
+            },
+            serialize: (item) => ({ ...item, lastmod: lastModified(item.url) }),
+        }),
         starlight({
             title: 'meta-cloud-api',
             description: 'Open-source TypeScript SDK for the official WhatsApp Cloud API',
@@ -76,6 +85,8 @@ export default defineConfig({
                     exclude: ['index'],
                 }),
             ],
+            defaultLocale: 'root',
+            locales,
             lastUpdated: hasGitHistory,
             logo: {
                 src: './public/logo.svg',
@@ -87,7 +98,7 @@ export default defineConfig({
             editLink: {
                 baseUrl: 'https://github.com/froggy1014/meta-cloud-api/edit/main/website/',
             },
-            sidebar: [
+            sidebar: translateSidebar([
                 {
                     label: 'Getting Started',
                     items: [
@@ -187,7 +198,7 @@ export default defineConfig({
                     label: 'Type Reference',
                     autogenerate: { directory: 'types' },
                 },
-            ],
+            ]),
             customCss: [
                 '@fontsource-variable/mona-sans/standard.css',
                 '@fontsource/jetbrains-mono/latin-400.css',

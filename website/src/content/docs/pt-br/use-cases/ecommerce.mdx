@@ -1,0 +1,246 @@
+---
+title: Notificações de e-commerce no WhatsApp
+description: Envie confirmações de pedido, atualizações de envio e um catálogo de produtos no WhatsApp com Node.js e TypeScript usando a Cloud API oficial.
+---
+
+## O que você vai criar
+
+Um sistema de notificações para e-commerce que envia confirmações de pedido, atualizações de envio e alertas de entrega pelo WhatsApp. Os clientes também podem navegar pelo catálogo de produtos com mensagens de lista interativas e receber prévias de produtos com mídia.
+
+## Arquitetura
+
+O fluxo de dados funciona assim:
+
+1. Um cliente faz um pedido no seu site ou app.
+2. Seu sistema de gestão de pedidos dispara uma notificação no WhatsApp pelo SDK.
+3. A confirmação do pedido é enviada com uma mensagem de modelo pré-aprovada com os detalhes do pedido.
+4. Conforme o pedido avança, as atualizações de envio e entrega são enviadas automaticamente.
+5. Os clientes podem responder para navegar pelo catálogo de produtos com mensagens interativas.
+6. Os webhooks de status de entrega confirmam que as notificações foram recebidas e lidas.
+
+## Implementação passo a passo
+
+### 1. Inicialize o SDK
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+import { ComponentTypesEnum, LanguagesEnum, ParametersTypesEnum } from 'meta-cloud-api/enums';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID!,
+});
+```
+
+### 2. Envie a confirmação do pedido
+
+Depois que o cliente concluir a compra, envie um modelo de confirmação com os detalhes do pedido.
+
+```typescript
+interface Order {
+    id: string;
+    customerPhone: string;
+    customerName: string;
+    total: string;
+    items: Array<{ name: string; quantity: number }>;
+}
+
+async function sendOrderConfirmation(order: Order) {
+    await client.messages.template({
+        to: order.customerPhone,
+        body: {
+            name: 'order_confirmation',
+            language: { policy: 'deterministic', code: LanguagesEnum.English_US },
+            components: [
+                {
+                    type: ComponentTypesEnum.Body,
+                    parameters: [
+                        { type: ParametersTypesEnum.Text, text: order.customerName },
+                        { type: ParametersTypesEnum.Text, text: order.id },
+                        { type: ParametersTypesEnum.Text, text: order.total },
+                    ],
+                },
+            ],
+        },
+    });
+}
+```
+
+### 3. Envie atualizações de envio
+
+Avise o cliente quando o pedido for despachado, com as informações de rastreamento.
+
+```typescript
+async function sendShippingUpdate(customerPhone: string, orderId: string, trackingUrl: string) {
+    await client.messages.template({
+        to: customerPhone,
+        body: {
+            name: 'shipping_update',
+            language: { policy: 'deterministic', code: LanguagesEnum.English_US },
+            components: [
+                {
+                    type: ComponentTypesEnum.Body,
+                    parameters: [
+                        { type: ParametersTypesEnum.Text, text: orderId },
+                        { type: ParametersTypesEnum.Text, text: trackingUrl },
+                    ],
+                },
+            ],
+        },
+    });
+}
+```
+
+### 4. Envie a confirmação de entrega com imagem
+
+Quando o pedido for entregue, envie uma confirmação com uma foto do pacote na porta.
+
+```typescript
+async function sendDeliveryConfirmation(customerPhone: string, orderId: string, photoUrl?: string) {
+    if (photoUrl) {
+        await client.messages.image({
+            to: customerPhone,
+            body: {
+                link: photoUrl,
+                caption: `Your order ${orderId} has been delivered! Here is a photo of your package.`,
+            },
+        });
+    }
+
+    await client.messages.interactive({
+        to: customerPhone,
+        body: {
+            type: 'button',
+            body: {
+                text: `Order ${orderId} has been delivered. How was your experience?`,
+            },
+            action: {
+                buttons: [
+                    { type: 'reply', reply: { id: `rate_good_${orderId}`, title: 'Great!' } },
+                    { type: 'reply', reply: { id: `rate_issue_${orderId}`, title: 'Had an issue' } },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 5. Navegação pelo catálogo de produtos
+
+Deixe os clientes navegarem pelos produtos com mensagens de lista interativas.
+
+```typescript
+async function sendProductCatalog(to: string) {
+    await client.messages.interactive({
+        to,
+        body: {
+            type: 'list',
+            header: { type: 'text', text: 'Our Products' },
+            body: {
+                text: 'Browse our latest collection. Tap a product to learn more.',
+            },
+            action: {
+                button: 'View Products',
+                sections: [
+                    {
+                        title: 'New Arrivals',
+                        rows: [
+                            { id: 'prod_wireless_earbuds', title: 'Wireless Earbuds', description: '$49.99 - Noise cancelling' },
+                            { id: 'prod_smart_watch', title: 'Smart Watch Pro', description: '$199.99 - Heart rate & GPS' },
+                            { id: 'prod_phone_case', title: 'Premium Phone Case', description: '$29.99 - Shock resistant' },
+                        ],
+                    },
+                    {
+                        title: 'Best Sellers',
+                        rows: [
+                            { id: 'prod_charger', title: 'Fast Charger 65W', description: '$34.99 - USB-C compatible' },
+                            { id: 'prod_backpack', title: 'Tech Backpack', description: '$79.99 - Laptop compartment' },
+                        ],
+                    },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 6. Envie os detalhes do produto com imagem
+
+Quando o cliente escolher um produto, envie uma prévia com mídia.
+
+```typescript
+const PRODUCTS: Record<string, { name: string; price: string; imageUrl: string; description: string }> = {
+    prod_wireless_earbuds: { name: 'Wireless Earbuds', price: '$49.99', imageUrl: 'https://shop.example.com/images/earbuds.jpg', description: 'Premium noise-cancelling earbuds with 24-hour battery life and IPX5 water resistance.' },
+    prod_smart_watch: { name: 'Smart Watch Pro', price: '$199.99', imageUrl: 'https://shop.example.com/images/watch.jpg', description: 'Advanced fitness tracking with heart rate, GPS, sleep monitoring, and 5-day battery.' },
+};
+
+async function sendProductDetail(to: string, productId: string) {
+    const product = PRODUCTS[productId];
+    if (!product) return;
+
+    await client.messages.image({
+        to,
+        body: {
+            link: product.imageUrl,
+            caption: `*${product.name}* - ${product.price}\n\n${product.description}`,
+        },
+    });
+
+    await client.messages.interactive({
+        to,
+        body: {
+            type: 'button',
+            body: { text: `Would you like to order ${product.name}?` },
+            action: {
+                buttons: [
+                    { type: 'reply', reply: { id: `buy_${productId}`, title: 'Buy Now' } },
+                    { type: 'reply', reply: { id: 'browse_more', title: 'Browse More' } },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 7. Integre com seu sistema de pedidos
+
+Trate os eventos do ciclo de vida do pedido vindos do seu backend.
+
+```typescript
+// Call these from your order management system
+async function onOrderCreated(order: Order) {
+    await sendOrderConfirmation(order);
+}
+
+async function onOrderShipped(customerPhone: string, orderId: string, trackingUrl: string) {
+    await sendShippingUpdate(customerPhone, orderId, trackingUrl);
+}
+
+async function onOrderDelivered(customerPhone: string, orderId: string, photoUrl?: string) {
+    await sendDeliveryConfirmation(customerPhone, orderId, photoUrl);
+}
+```
+
+## Exemplo de código completo
+
+O sistema acima cobre todo o ciclo de notificações de um e-commerce:
+
+1. **Confirmação do pedido** por mensagens de modelo com nome do cliente, ID do pedido e total
+2. **Atualizações de envio** por modelos com a URL de rastreamento
+3. **Confirmação de entrega** com foto de comprovação e avaliação de satisfação
+4. **Catálogo de produtos** navegável por listas interativas
+5. **Detalhes do produto** com imagens e botões para comprar ou continuar navegando
+
+Principais métodos do SDK usados:
+
+- `client.messages.template()` para notificações transacionais de pedidos
+- `client.messages.interactive()` com `type: 'list'` para catálogos de produtos
+- `client.messages.interactive()` com `type: 'button'` para ações rápidas
+- `client.messages.image()` para fotos de produtos e confirmação de entrega
+
+## Próximos passos
+
+- [Messages API](/pt-br/api/messages/) -- todos os tipos de mensagem, incluindo mídia e interativas
+- [Templates API](/pt-br/api/templates/) -- crie modelos de confirmação de pedido e de envio
+- [Visão geral de webhooks](/pt-br/webhooks/overview/) -- acompanhe o status de entrega e as respostas dos clientes

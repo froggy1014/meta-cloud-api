@@ -1,0 +1,241 @@
+---
+title: WhatsApp Customer Support Bot
+description: "Node.js और TypeScript से WhatsApp customer support bot बनाएँ: button menu, FAQ lists और human agent को hand-over।"
+---
+
+## आप क्या बनाएँगे
+
+menu से चलने वाला एक customer support bot, जो आम सवाल अपने-आप संभालता है और पेचीदा मामले human agents तक पहुँचाता है। bot customers को रास्ता दिखाने के लिए interactive messages (buttons और lists) इस्तेमाल करता है, FAQs का तुरंत जवाब देता है, और ज़रूरत पड़ने पर बातचीत आगे सौंप देता है।
+
+## Architecture
+
+data flow ऐसे चलता है:
+
+1. customer आपके WhatsApp Business number पर message भेजता है।
+2. WhatsApp आपके server पर webhook event भेजता है।
+3. आपका server SDK के webhook processor से आने वाले message को parse करता है।
+4. message के content या button/list के चुनाव के आधार पर आपका bot सही जवाब तय करता है।
+5. bot interactive messages या FAQ के जवाब भेजता है, या मामला human agent को सौंपता है।
+6. status webhooks quality monitoring के लिए delivery और read receipts track करते हैं।
+
+## Step-by-Step Implementation
+
+### 1. SDK Initialize करें
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+import { ComponentTypesEnum, LanguagesEnum, ParametersTypesEnum } from 'meta-cloud-api/enums';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID!,
+});
+```
+
+### 2. Welcome Menu भेजें
+
+जब customer पहली बार message करे, तो interactive button menu से उसका स्वागत करें।
+
+```typescript
+async function sendWelcomeMenu(to: string) {
+    await client.messages.interactive({
+        to,
+        body: {
+            type: 'button',
+            body: {
+                text: 'Welcome to Acme Support! How can we help you today?',
+            },
+            action: {
+                buttons: [
+                    {
+                        type: 'reply',
+                        reply: { id: 'faq', title: 'FAQs' },
+                    },
+                    {
+                        type: 'reply',
+                        reply: { id: 'order_status', title: 'Order Status' },
+                    },
+                    {
+                        type: 'reply',
+                        reply: { id: 'talk_to_agent', title: 'Talk to Agent' },
+                    },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 3. FAQ Topics को List में दिखाएँ
+
+customer के "FAQs" चुनने पर help topics की पूरी list दिखाएँ।
+
+```typescript
+async function sendFAQList(to: string) {
+    await client.messages.interactive({
+        to,
+        body: {
+            type: 'list',
+            body: {
+                text: 'Browse our frequently asked questions below.',
+            },
+            action: {
+                button: 'View Topics',
+                sections: [
+                    {
+                        title: 'Account',
+                        rows: [
+                            { id: 'faq_reset_password', title: 'Reset Password', description: 'How to reset your account password' },
+                            { id: 'faq_update_email', title: 'Update Email', description: 'Change your email address' },
+                        ],
+                    },
+                    {
+                        title: 'Orders',
+                        rows: [
+                            { id: 'faq_return_policy', title: 'Return Policy', description: '30-day return and refund policy' },
+                            { id: 'faq_shipping_times', title: 'Shipping Times', description: 'Estimated delivery windows' },
+                        ],
+                    },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 4. FAQ Selections का जवाब दें
+
+customer के topic चुनते ही तुरंत जवाब दें।
+
+```typescript
+const FAQ_ANSWERS: Record<string, string> = {
+    faq_reset_password: 'To reset your password, visit https://acme.com/reset and enter your email. You will receive a reset link within 5 minutes.',
+    faq_update_email: 'Go to Settings > Account > Email in your dashboard. Verify the new address via the confirmation email we send.',
+    faq_return_policy: 'We accept returns within 30 days of delivery. Items must be unused and in original packaging. Visit https://acme.com/returns to start.',
+    faq_shipping_times: 'Standard shipping: 5-7 business days. Express: 2-3 business days. Same-day available in select cities.',
+};
+
+async function handleFAQSelection(to: string, selectionId: string) {
+    const answer = FAQ_ANSWERS[selectionId];
+    if (answer) {
+        await client.messages.text({ to, body: answer });
+        await sendFollowUp(to);
+    }
+}
+
+async function sendFollowUp(to: string) {
+    await client.messages.interactive({
+        to,
+        body: {
+            type: 'button',
+            body: { text: 'Was this helpful?' },
+            action: {
+                buttons: [
+                    { type: 'reply', reply: { id: 'helpful_yes', title: 'Yes, thanks!' } },
+                    { type: 'reply', reply: { id: 'helpful_no', title: 'No, need more help' } },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 5. Human Agent को सौंपें
+
+जब automated जवाब काफ़ी न हों, तो बातचीत आगे सौंप दें।
+
+```typescript
+async function escalateToAgent(to: string) {
+    await client.messages.text({
+        to,
+        body: 'Connecting you with a support agent. Please allow a few minutes for them to join the conversation.',
+    });
+
+    // Send a template to notify the support team
+    await client.messages.template({
+        to: process.env.SUPPORT_TEAM_NUMBER!,
+        body: {
+            name: 'agent_escalation',
+            language: { policy: 'deterministic', code: LanguagesEnum.English_US },
+            components: [
+                {
+                    type: ComponentTypesEnum.Body,
+                    parameters: [
+                        { type: ParametersTypesEnum.Text, text: to },
+                    ],
+                },
+            ],
+        },
+    });
+}
+```
+
+### 6. आने वाले Webhooks Process करें
+
+अपने server में webhook events handle करके सब कुछ आपस में जोड़ें।
+
+```typescript
+import express from 'express';
+
+const app = express();
+app.use(express.json());
+
+app.post('/webhook', async (req, res) => {
+    res.sendStatus(200);
+
+    const entry = req.body.entry?.[0];
+    const change = entry?.changes?.[0]?.value;
+    const message = change?.messages?.[0];
+    if (!message) return;
+
+    const from = message.from;
+
+    if (message.type === 'text') {
+        await sendWelcomeMenu(from);
+    } else if (message.type === 'interactive') {
+        const id = message.interactive.button_reply?.id
+            || message.interactive.list_reply?.id;
+
+        switch (id) {
+            case 'faq':
+                await sendFAQList(from);
+                break;
+            case 'order_status':
+                await client.messages.text({ to: from, body: 'Please reply with your order number (e.g., ORD-12345).' });
+                break;
+            case 'talk_to_agent':
+            case 'helpful_no':
+                await escalateToAgent(from);
+                break;
+            case 'helpful_yes':
+                await client.messages.text({ to: from, body: 'Glad we could help! Message us anytime.' });
+                break;
+            default:
+                if (id?.startsWith('faq_')) {
+                    await handleFAQSelection(from, id);
+                }
+                break;
+        }
+    }
+});
+
+app.listen(3000, () => console.log('Support bot running on port 3000'));
+```
+
+## पूरा Code उदाहरण
+
+ऊपर के snippets को एक फ़ाइल में मिलाएँ। पूरे flow में ये शामिल हैं: welcome menu, interactive lists से FAQ browsing, follow-up prompts के साथ FAQ के तुरंत जवाब, और template messages से human agent को escalation।
+
+इस्तेमाल हुए मुख्य SDK methods:
+
+- plain text replies के लिए `client.messages.text()`
+- quick-reply menus के लिए `type: 'button'` के साथ `client.messages.interactive()`
+- browse किए जा सकने वाले FAQ topics के लिए `type: 'list'` के साथ `client.messages.interactive()`
+- agent escalation के structured notifications के लिए `client.messages.template()`
+
+## अगले कदम
+
+- [Messages API](/hi/api/messages/) -- सभी message types का पूरा reference
+- [Webhook का परिचय](/hi/webhooks/overview/) -- webhook event types और payload structure के बारे में जानें
+- [Templates API](/hi/api/templates/) -- escalation flows के लिए template messages बनाएँ और manage करें

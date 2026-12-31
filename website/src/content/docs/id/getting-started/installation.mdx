@@ -1,0 +1,153 @@
+---
+title: Instal SDK WhatsApp untuk Node.js
+description: Instal meta-cloud-api dengan npm, pnpm, atau yarn, siapkan TypeScript, dan temukan access token serta ID nomor telepon WhatsApp Anda.
+---
+
+Panduan ini membantu Anda memasang dan menyiapkan meta-cloud-api di proyek Anda.
+
+## Persyaratan Sistem
+
+Sebelum memasang, pastikan sistem Anda memenuhi persyaratan berikut:
+
+- **Node.js**: >= 20.12.0
+- **Package Manager**: npm, yarn, atau pnpm
+- **TypeScript**: >= 5.0.0 (disarankan)
+
+## Instal Paket
+
+Pilih package manager yang Anda sukai:
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+<Tabs>
+  <TabItem label="pnpm">
+    ```bash
+    pnpm add meta-cloud-api
+    ```
+  </TabItem>
+  <TabItem label="npm">
+    ```bash
+    npm install meta-cloud-api
+    ```
+  </TabItem>
+  <TabItem label="yarn">
+    ```bash
+    yarn add meta-cloud-api
+    ```
+  </TabItem>
+</Tabs>
+
+## Konfigurasi TypeScript
+
+Jika Anda memakai TypeScript, pastikan `tsconfig.json` Anda menyertakan:
+
+```json
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "ES2020",
+        "moduleResolution": "node",
+        "esModuleInterop": true,
+        "strict": true
+    }
+}
+```
+
+## Environment Variable
+
+Buat file `.env` di root proyek Anda:
+
+```bash
+# Required
+CLOUD_API_ACCESS_TOKEN=your_access_token
+WA_PHONE_NUMBER_ID=your_phone_number_id
+
+# Optional
+WA_BUSINESS_ACCOUNT_ID=your_business_account_id
+WEBHOOK_VERIFICATION_TOKEN=your_webhook_token
+```
+
+### Mendapatkan Kredensial
+
+Untuk mendapatkan kredensial ini:
+
+1. **Access Token**:
+   - Buka [Meta Developer Portal](https://developers.facebook.com/)
+   - Buat aplikasi baru atau pilih yang sudah ada
+   - Masuk ke WhatsApp > API Setup
+   - Salin access token sementara atau permanen Anda
+
+2. **ID Nomor Telepon**:
+   - Di halaman WhatsApp API Setup
+   - Cari nomor telepon Anda di bawah "Phone numbers"
+   - Salin Phone Number ID
+
+3. **Business Account ID** (opsional):
+   - Di Meta Business Suite
+   - Buka Business Settings
+   - Salin ID WhatsApp Business Account Anda
+
+4. **Token Verifikasi Webhook** (untuk webhook):
+   - Buat string acak yang aman
+   - Gunakan saat menyiapkan webhook di Meta Developer Portal
+
+## Verifikasi Instalasi
+
+Buat file test untuk memverifikasi instalasi:
+
+```typescript
+// test.ts
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+
+console.log('✓ meta-cloud-api installed successfully!');
+```
+
+Jalankan test:
+
+```bash
+tsx test.ts
+# or
+node --loader ts-node/esm test.ts
+```
+
+Jika pesan sukses muncul, Anda siap mulai menggunakan meta-cloud-api!
+
+## Pemecahan Masalah
+
+### Error module not found
+
+Jika muncul error "Cannot find module 'meta-cloud-api'":
+
+1. Pastikan paket sudah terpasang: `pnpm list meta-cloud-api`
+2. Hapus node_modules lalu instal ulang: `rm -rf node_modules && pnpm install`
+3. Periksa bahwa pernyataan import Anda sama persis dengan nama paket
+
+### Error TypeScript
+
+Jika Anda mengalami error TypeScript:
+
+1. Pastikan Anda memakai TypeScript >= 5.0.0
+2. Aktifkan `esModuleInterop` di tsconfig.json
+3. Periksa bahwa `moduleResolution` diset ke "node"
+
+### Masalah environment variable
+
+Jika environment variable tidak termuat:
+
+1. Instal dotenv: `pnpm add dotenv`
+2. Muat di entry point aplikasi: `import 'dotenv/config';`
+3. Pastikan file .env berada di lokasi yang benar
+
+## Dukungan
+
+Butuh bantuan? Lihat:
+
+- [GitHub Issues](https://github.com/froggy1014/meta-cloud-api/issues)
+- [Repositori Contoh](https://github.com/froggy1014/meta-cloud-api/tree/main/examples)
+- [Dokumentasi WhatsApp Meta](https://developers.facebook.com/docs/whatsapp)

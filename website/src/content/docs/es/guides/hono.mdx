@@ -1,0 +1,104 @@
+---
+title: Webhooks de WhatsApp con Hono
+description: Recibe webhooks y Flows de WhatsApp con Hono en Node.js, Bun, Deno, Cloudflare Workers y Vercel Edge
+sidebar:
+    label: Guía de integración con Hono
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+`honoWebhookHandler` conecta meta-cloud-api con [Hono](https://hono.dev/). Sus handlers reciben un `Context` de Hono y devuelven un `Response` web, así que el mismo código corre en todos los lugares donde corre Hono: Node.js, Bun, Deno, Cloudflare Workers y Vercel Edge.
+
+`hono` no es una dependencia de meta-cloud-api; el adaptador solo lee `c.req.raw` (el `Request` web).
+
+## Instalación
+
+```bash
+pnpm add meta-cloud-api hono
+```
+
+## Rutas de webhook y Flow
+
+```typescript
+import { Hono } from 'hono';
+import { honoWebhookHandler } from 'meta-cloud-api';
+
+// Cached per phoneNumberId, so calling it again returns the same instance.
+const wa = honoWebhookHandler({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+    appSecret: process.env.M4D_APP_SECRET!,
+    verifyWebhookSignature: true,
+    privatePem: process.env.FLOW_API_PRIVATE_PEM, // only needed for Flows
+});
+
+wa.processor.onText(async (whatsapp, { message }) => {
+    await whatsapp.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
+});
+
+const app = new Hono();
+
+app.get('/webhook', wa.GET); // Meta's verification request
+app.post('/webhook', wa.POST); // Messages, statuses and other webhook fields
+app.post('/flow', wa.flow); // WhatsApp Flows data endpoint
+
+export default app;
+```
+
+`app.all('/webhook', wa.webhook)` hace lo mismo que las dos rutas `/webhook`: enruta `GET` y `POST` y responde a cualquier otro método con `405`.
+
+| Handler | Uso |
+| --- | --- |
+| `GET` | Verificación del webhook (`hub.mode`, `hub.verify_token`, `hub.challenge`) |
+| `POST` | Eventos de webhook, enviados a los handlers `processor.on*` |
+| `webhook` | `GET` y `POST` en una sola ruta |
+| `flow` | Intercambio de datos cifrados de Flow |
+| `processor` | El `WebhookProcessor` subyacente, para registrar handlers |
+| `destroy()` | Elimina todos los handlers y descarta la instancia en caché |
+
+<Aside title="La verificación de firma funciona sin configuración extra">
+Con `verifyWebhookSignature: true`, el SDK comprueba `X-Hub-Signature-256` contra los bytes exactos del cuerpo de la solicitud, que Hono pasa sin modificar. Si un middleware ya leyó el cuerpo (por ejemplo, `await c.req.json()`), el adaptador lo reconstruye desde la caché del cuerpo de Hono; un JSON que se analizó y volvió a serializar puede dejar de coincidir con la firma, así que evita leer el cuerpo del webhook antes del handler.
+</Aside>
+
+## Cloudflare Workers
+
+Los Workers pasan los secretos en cada solicitud a través de `c.env`, no de `process.env`. Crea el handler en el primer uso:
+
+```typescript
+import { Hono } from 'hono';
+import { type HonoWebhookHandlers, honoWebhookHandler } from 'meta-cloud-api';
+
+type Bindings = {
+    CLOUD_API_ACCESS_TOKEN: string;
+    WA_PHONE_NUMBER_ID: string;
+    WEBHOOK_VERIFICATION_TOKEN: string;
+    M4D_APP_SECRET: string;
+};
+
+let wa: HonoWebhookHandlers | undefined;
+
+function whatsapp(env: Bindings): HonoWebhookHandlers {
+    if (!wa) {
+        wa = honoWebhookHandler({
+            accessToken: env.CLOUD_API_ACCESS_TOKEN,
+            phoneNumberId: Number(env.WA_PHONE_NUMBER_ID),
+            webhookVerificationToken: env.WEBHOOK_VERIFICATION_TOKEN,
+            appSecret: env.M4D_APP_SECRET,
+            verifyWebhookSignature: true,
+        });
+        wa.processor.onText(async (client, { message }) => {
+            await client.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
+        });
+    }
+    return wa;
+}
+
+const app = new Hono<{ Bindings: Bindings }>();
+
+app.all('/webhook', (c) => whatsapp(c.env).webhook(c));
+
+export default app;
+```
+
+No hace falta el flag `nodejs_compat`. Consulta [Edge y otros runtimes](/es/guides/runtimes/) para las claves privadas de Flow en Workers.

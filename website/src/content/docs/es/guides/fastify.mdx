@@ -1,0 +1,79 @@
+---
+title: Webhooks de WhatsApp con Fastify
+description: Recibe webhooks y Flows de WhatsApp con Fastify, incluida la verificación de firma sobre el cuerpo sin procesar
+sidebar:
+    label: Guía de integración con Fastify
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+`fastifyWebhookHandler` conecta meta-cloud-api con [Fastify](https://fastify.dev/). Sus handlers tienen la firma habitual `(request, reply)`. `fastify` no es una dependencia de meta-cloud-api; la solicitud y la respuesta se tipan de forma estructural.
+
+## Instalación
+
+```bash
+pnpm add meta-cloud-api fastify
+```
+
+## Conserva el cuerpo sin procesar
+
+<Aside type="caution" title="La verificación de firma necesita el cuerpo sin procesar">
+Meta firma los bytes exactos que envía. Fastify analiza el JSON y descarta esos bytes, y en general `JSON.stringify(request.body)` no los reproduce (espacios, orden de las claves, caracteres escapados). Sin el cuerpo sin procesar, el adaptador recurre a `JSON.stringify(request.body)`, y `verifyWebhookSignature: true` rechazará webhooks legítimos con `401`. Asigna siempre `request.rawBody` cuando verifiques firmas.
+</Aside>
+
+Guarda la cadena del cuerpo en un parser del content-type JSON:
+
+```typescript
+import Fastify from 'fastify';
+
+const app = Fastify();
+
+app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
+    (request as typeof request & { rawBody?: string }).rawBody = body as string;
+    try {
+        done(null, JSON.parse(body as string));
+    } catch (error) {
+        done(error as Error, undefined);
+    }
+});
+```
+
+O registra el plugin [`fastify-raw-body`](https://github.com/Eomm/fastify-raw-body), que asigna la misma propiedad `request.rawBody` (una cadena o un `Buffer`; ambos funcionan):
+
+```typescript
+await app.register(import('fastify-raw-body'), { field: 'rawBody', global: true, encoding: 'utf8' });
+```
+
+## Rutas de webhook y Flow
+
+```typescript
+import { fastifyWebhookHandler } from 'meta-cloud-api';
+
+// Cached per phoneNumberId, so calling it again returns the same instance.
+const wa = fastifyWebhookHandler({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+    appSecret: process.env.M4D_APP_SECRET!,
+    verifyWebhookSignature: true,
+    privatePem: process.env.FLOW_API_PRIVATE_PEM, // only needed for Flows
+});
+
+wa.processor.onText(async (whatsapp, { message }) => {
+    await whatsapp.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
+});
+
+app.get('/webhook', wa.GET); // Meta's verification request
+app.post('/webhook', wa.POST); // Messages, statuses and other webhook fields
+app.post('/flow', wa.flow); // WhatsApp Flows data endpoint
+
+await app.listen({ port: 3000 });
+```
+
+`app.route({ method: ['GET', 'POST'], url: '/webhook', handler: wa.webhook })` atiende ambos métodos en una sola ruta. El objeto del handler también expone `processor` (el `WebhookProcessor` subyacente) y `destroy()`, que elimina todos los handlers y descarta la instancia en caché.
+
+Las solicitudes de Flow también van firmadas, así que la ruta `flow` lee `request.rawBody` de la misma forma.
+
+## NestJS
+
+Con `@nestjs/platform-fastify`, crea la app con `rawBody: true` y llama a los handlers desde un controlador con `@Req()` y `@Res()`. Consulta la [guía de NestJS](/es/guides/nestjs/).

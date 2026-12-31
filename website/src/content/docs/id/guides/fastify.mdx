@@ -1,0 +1,79 @@
+---
+title: Webhook WhatsApp dengan Fastify
+description: Terima webhook dan Flows WhatsApp dengan Fastify, termasuk verifikasi tanda tangan pada raw body
+sidebar:
+    label: Panduan Integrasi Fastify
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+`fastifyWebhookHandler` menghubungkan meta-cloud-api ke [Fastify](https://fastify.dev/). Handler-nya memakai signature `(request, reply)` seperti biasa. `fastify` bukan dependency meta-cloud-api; tipe request dan reply didefinisikan secara struktural.
+
+## Instalasi
+
+```bash
+pnpm add meta-cloud-api fastify
+```
+
+## Simpan raw body
+
+<Aside type="caution" title="Verifikasi tanda tangan memerlukan raw body">
+Meta menandatangani byte yang dikirimnya persis apa adanya. Fastify mem-parsing JSON lalu membuang byte tersebut, dan `JSON.stringify(request.body)` pada umumnya tidak menghasilkannya kembali (whitespace, urutan key, karakter yang di-escape). Tanpa raw body, adapter memakai `JSON.stringify(request.body)` sebagai fallback, dan `verifyWebhookSignature: true` akan menolak webhook asli dengan `401`. Selalu isi `request.rawBody` saat memverifikasi tanda tangan.
+</Aside>
+
+Simpan string body di content-type parser JSON:
+
+```typescript
+import Fastify from 'fastify';
+
+const app = Fastify();
+
+app.addContentTypeParser('application/json', { parseAs: 'string' }, (request, body, done) => {
+    (request as typeof request & { rawBody?: string }).rawBody = body as string;
+    try {
+        done(null, JSON.parse(body as string));
+    } catch (error) {
+        done(error as Error, undefined);
+    }
+});
+```
+
+Atau daftarkan plugin [`fastify-raw-body`](https://github.com/Eomm/fastify-raw-body), yang mengisi properti `request.rawBody` yang sama (berupa string atau `Buffer`; keduanya bisa):
+
+```typescript
+await app.register(import('fastify-raw-body'), { field: 'rawBody', global: true, encoding: 'utf8' });
+```
+
+## Route webhook dan Flow
+
+```typescript
+import { fastifyWebhookHandler } from 'meta-cloud-api';
+
+// Cached per phoneNumberId, so calling it again returns the same instance.
+const wa = fastifyWebhookHandler({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+    appSecret: process.env.M4D_APP_SECRET!,
+    verifyWebhookSignature: true,
+    privatePem: process.env.FLOW_API_PRIVATE_PEM, // only needed for Flows
+});
+
+wa.processor.onText(async (whatsapp, { message }) => {
+    await whatsapp.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
+});
+
+app.get('/webhook', wa.GET); // Meta's verification request
+app.post('/webhook', wa.POST); // Messages, statuses and other webhook fields
+app.post('/flow', wa.flow); // WhatsApp Flows data endpoint
+
+await app.listen({ port: 3000 });
+```
+
+`app.route({ method: ['GET', 'POST'], url: '/webhook', handler: wa.webhook })` melayani kedua method di satu route. Objek handler juga menyediakan `processor` (`WebhookProcessor` yang mendasarinya) dan `destroy()`, yang menghapus semua handler dan mengeluarkan instance dari cache.
+
+Request Flow juga ditandatangani, jadi route `flow` membaca `request.rawBody` dengan cara yang sama.
+
+## NestJS
+
+Di `@nestjs/platform-fastify`, buat aplikasi dengan `rawBody: true` dan panggil handler dari controller dengan `@Req()` dan `@Res()`. Lihat [panduan NestJS](/id/guides/nestjs/).
