@@ -23,7 +23,9 @@ export function credentials(): Record<Name, string> & { apiVersion?: string } {
             return {};
         }
     });
-    const read = (name: string) => [process.env, ...files].map((env) => env[name]).find(Boolean) ?? '';
+    // A copied sample file still holds values like <YOUR_CLOUD_API_VERSION>, which count as not filled in.
+    const read = (name: string) =>
+        [process.env, ...files].map((env) => env[name]).find((value) => value && !/^<.*>$/.test(value)) ?? '';
     return {
         accessToken: read(NAMES.accessToken),
         businessAcctId: read(NAMES.businessAcctId),

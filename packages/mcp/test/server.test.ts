@@ -383,4 +383,16 @@ describe('the account', () => {
         expect(said).not.toContain('from-file');
         expect(mock.requests.at(-1)?.headers.authorization).toBe('Bearer from-file');
     });
+
+    it('ignores values left as in .env.sample', async () => {
+        vi.stubEnv('CLOUD_API_ACCESS_TOKEN', '');
+        const { call } = await connect();
+        const rest = 'CLOUD_API_VERSION=<YOUR_CLOUD_API_VERSION>';
+        writeFileSync(join(project, '.env.local'), `CLOUD_API_ACCESS_TOKEN=<YOUR_CLOUD_API_ACCESS_TOKEN>\n${rest}`);
+        expect((await call('check_setup')).said).toContain('CLOUD_API_ACCESS_TOKEN: missing');
+        writeFileSync(join(project, '.env.local'), `CLOUD_API_ACCESS_TOKEN=from-file\n${rest}`);
+        mock.on('GET', '/777/phone_numbers', () => ({ data: [] }));
+        expect((await call('check_setup')).failed).toBeFalsy();
+        expect(mock.requests).toHaveLength(1);
+    });
 });
