@@ -11,7 +11,7 @@
 
   <p><a href="https://meta-cloud-api.site/">Docs</a> · <a href="https://playground.meta-cloud-api.site/">Playground</a> · <a href="https://meta-cloud-api.site/getting-started/installation">Getting Started</a></p>
 
-  <a href="https://meta-cloud-api.site/film/launch.mp4"><img src="public/readme-film.webp" width="800" alt="A customer taps Confirm in a WhatsApp chat, one typed line of code runs, and the reply arrives. Opens the full 26-second film."></a>
+  <a href="https://meta-cloud-api.site/film/launch.mp4"><img src="public/readme-film.avif" width="800" alt="A 26-second film without speech. A customer taps Confirm in a WhatsApp chat, one typed line of code runs, and the reply arrives. The same happens for a parcel, a florist and a clinic, then the install command appears."></a>
 
 </div>
 
