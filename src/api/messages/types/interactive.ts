@@ -1,7 +1,7 @@
 // Docs: https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/
 
 import { type InteractiveTypesEnum, MessageTypesEnum } from '../../../types/enums';
-import type { MessageRequestBody } from './common';
+import type { MessageRequestBody, MessageRequestParams } from './common';
 
 // Import media types to avoid circular dependencies
 type DocumentMediaObject = {
@@ -32,7 +32,7 @@ type SimpleTextObject = {
     text: string;
 };
 
-type RowObject = {
+export type ListRow = {
     id: string;
     title: string;
     description?: string;
@@ -46,7 +46,7 @@ type MultiProductSectionObject = {
 
 type ListSectionObject = {
     product_items?: never;
-    rows: RowObject[];
+    rows: ListRow[];
     title?: string;
 };
 
@@ -140,7 +140,7 @@ type ActionObject = {
     sections?: SectionObject[];
 };
 
-type HeaderObject = {
+export type InteractiveHeader = {
     type: 'document' | 'image' | 'text' | 'video';
     document?: DocumentMediaObject;
     image?: ImageMediaObject;
@@ -153,7 +153,7 @@ type ButtonInteractiveObject = {
     type: InteractiveTypesEnum.Button | 'button';
     body: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: HeaderObject;
+    header?: InteractiveHeader;
     action: ActionObject;
 };
 
@@ -161,7 +161,7 @@ type ListInteractiveObject = {
     type: InteractiveTypesEnum.List | 'list';
     body: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: HeaderObject;
+    header?: InteractiveHeader;
     action: ActionObject;
 };
 
@@ -169,7 +169,7 @@ type ProductInteractiveObject = {
     type: InteractiveTypesEnum.Product | 'product';
     body?: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: HeaderObject;
+    header?: InteractiveHeader;
     action: ActionObject;
 };
 
@@ -177,7 +177,7 @@ type ProductListInteractiveObject = {
     type: InteractiveTypesEnum.ProductList | 'product_list';
     body: SimpleTextObject;
     footer?: SimpleTextObject;
-    header: HeaderObject;
+    header: InteractiveHeader;
     action: ActionObject;
 };
 
@@ -194,7 +194,7 @@ type CatalogMessageInteractiveObject = {
     type: InteractiveTypesEnum.CatalogMessage | 'catalog_message';
     body?: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: HeaderObject;
+    header?: InteractiveHeader;
     action: CatalogMessageActionObject;
 };
 
@@ -206,7 +206,7 @@ type CallPermissionRequestInteractiveObject = {
     type: InteractiveTypesEnum.CallPermissionRequest | 'call_permission_request';
     body?: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: HeaderObject;
+    header?: InteractiveHeader;
     action: CallPermissionRequestActionObject;
 };
 
@@ -236,7 +236,7 @@ type VoiceCallInteractiveObject = {
     type: InteractiveTypesEnum.VoiceCall | 'voice_call';
     body: SimpleTextObject;
     /** Text header only, maximum 60 characters. */
-    header?: HeaderObject & { type: 'text' };
+    header?: InteractiveHeader & { type: 'text' };
     action: VoiceCallActionObject;
 };
 
@@ -254,7 +254,7 @@ type CtaUrlInteractiveObject = {
     type: InteractiveTypesEnum.CtaUrl | 'cta_url';
     body?: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: HeaderObject;
+    header?: InteractiveHeader;
     action: CtaUrlActionObject;
 };
 
@@ -266,7 +266,7 @@ type LocationRequestInteractiveObject = {
     type: InteractiveTypesEnum.LocationRequest | 'location_request_message';
     body: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: HeaderObject;
+    header?: InteractiveHeader;
     action: LocationRequestActionObject;
 };
 
@@ -309,7 +309,7 @@ type AddressMessageInteractiveObject = {
     type: InteractiveTypesEnum.AddressMessage | 'address_message';
     body: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: HeaderObject;
+    header?: InteractiveHeader;
     action: AddressMessageActionObject;
 };
 
@@ -323,7 +323,7 @@ type FlowParameters = {
     flow_action?: 'navigate' | 'data_exchange';
     flow_action_payload?: {
         screen?: string;
-        data?: Record<string, string>;
+        data?: Record<string, unknown>;
     };
 };
 
@@ -336,7 +336,7 @@ type FlowInteractiveObject = {
     type: InteractiveTypesEnum.Flow | 'flow';
     body: SimpleTextObject;
     footer?: SimpleTextObject;
-    header?: HeaderObject;
+    header?: InteractiveHeader;
     action: FlowActionObject;
 };
 
@@ -411,3 +411,48 @@ export type InteractiveObject =
 export type InteractiveMessageRequestBody = MessageRequestBody<MessageTypesEnum.Interactive> & {
     [MessageTypesEnum.Interactive]: InteractiveObject;
 };
+
+/** Fields shared by the short interactive helpers: `buttons`, `list`, `ctaUrl` and `flow`. */
+type InteractiveShorthand = Omit<MessageRequestParams<never>, 'body'> & {
+    /** Message text. */
+    text: string;
+    /** A line of text, or a media header such as `{ type: 'image', image: { link } }`. */
+    header?: string | InteractiveHeader;
+    footer?: string;
+};
+
+export type ButtonsMessageParams = InteractiveShorthand & {
+    /** Up to 3. The tapped `id` arrives in the webhook as `interactive.button_reply.id`. */
+    buttons: ButtonObject[];
+};
+
+export type ListMessageParams = InteractiveShorthand & {
+    /** Label of the button that opens the list. */
+    button: string;
+    /** WhatsApp shows text headers only on lists. */
+    header?: string;
+} & (
+        | { /** Up to 10 rows, without section titles. */ rows: ListRow[]; sections?: never }
+        | { /** Up to 10 rows in total. */ sections: { title: string; rows: ListRow[] }[]; rows?: never }
+    );
+
+export type CtaUrlMessageParams = InteractiveShorthand & {
+    /** Button label. */
+    button: string;
+    url: string;
+};
+
+export type FlowMessageParams = InteractiveShorthand & {
+    /** Button label. */
+    button: string;
+    /** Returned with the customer's answers. */
+    token?: string;
+    /** Screen to open. Defaults to the entry screen. */
+    screen?: string;
+    /** Data for that screen. */
+    data?: Record<string, unknown>;
+    /** `'data_exchange'` asks your endpoint for the first screen. Defaults to `'navigate'`. */
+    action?: 'navigate' | 'data_exchange';
+    /** `'draft'` sends an unpublished Flow, for testing. */
+    mode?: 'draft' | 'published';
+} & ({ flowId: string; flowName?: never } | { flowName: string; flowId?: never });

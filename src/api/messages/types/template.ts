@@ -13,19 +13,23 @@ import type { MessageRequestBody } from './common';
 
 // Template Message Types
 type LanguageObject = {
-    policy: 'deterministic';
+    /** `'deterministic'` is the only policy Meta accepts and its default, so it can be left out. */
+    policy?: 'deterministic';
     code: LanguagesEnum | (string & {});
 };
 
+/** An enum member, or its value as a plain string in either case (`'BODY'` or `'body'`). */
+type EnumOrString<T extends string> = T | `${T}` | Lowercase<T>;
+
 type ParametersObject<T extends ParametersTypesEnum> = {
-    type: T;
+    type: EnumOrString<T>;
 };
 
-type SimpleTextObject = {
+type TextParametersObject = ParametersObject<ParametersTypesEnum.Text> & {
     text: string;
+    /** Name of the variable, for templates created with `parameter_format: 'NAMED'`. */
+    parameter_name?: string;
 };
-
-type TextParametersObject = ParametersObject<ParametersTypesEnum.Text> & SimpleTextObject;
 type CouponCodeParametersObject = ParametersObject<ParametersTypesEnum.CouponCode> & {
     coupon_code: string;
 };
@@ -44,7 +48,7 @@ type DateTimeObject = {
     fallback_value: string;
 };
 
-type DateTimeParametersObject = ParametersObject<ParametersTypesEnum.Currency> & {
+type DateTimeParametersObject = ParametersObject<ParametersTypesEnum.DateTime> & {
     date_time: DateTimeObject;
 };
 
@@ -68,14 +72,29 @@ type VideoMediaObject = {
     caption?: string;
 };
 
-type DocumentParametersObject = ParametersObject<ParametersTypesEnum.Document> & DocumentMediaObject;
+type DocumentParametersObject = ParametersObject<ParametersTypesEnum.Document> & {
+    document: DocumentMediaObject;
+};
 
-type ImageParametersObject = ParametersObject<ParametersTypesEnum.Image> & ImageMediaObject;
+type ImageParametersObject = ParametersObject<ParametersTypesEnum.Image> & {
+    image: ImageMediaObject;
+};
 
-type VideoParametersObject = ParametersObject<ParametersTypesEnum.Video> & VideoMediaObject;
+type VideoParametersObject = ParametersObject<ParametersTypesEnum.Video> & {
+    video: VideoMediaObject;
+};
+
+type LocationParametersObject = ParametersObject<ParametersTypesEnum.Location> & {
+    location: {
+        latitude: number | string;
+        longitude: number | string;
+        name?: string;
+        address?: string;
+    };
+};
 
 type ComponentObject<T extends ComponentTypesEnum> = {
-    type: T;
+    type: EnumOrString<T>;
     parameters: (
         | CurrencyParametersObject
         | DateTimeParametersObject
@@ -83,6 +102,7 @@ type ComponentObject<T extends ComponentTypesEnum> = {
         | ImageParametersObject
         | TextParametersObject
         | VideoParametersObject
+        | LocationParametersObject
         | CouponCodeParametersObject
     )[];
 };
@@ -151,10 +171,27 @@ export type PaymentRequestActionParametersObject = ParametersObject<ParametersTy
     };
 };
 
+/** Send-time parameter of a `FLOW` template button. */
+export type FlowActionParametersObject = ParametersObject<ParametersTypesEnum.Action> & {
+    action: {
+        /** Returned with the customer's answers. Defaults to `'unused'`. */
+        flow_token?: string;
+        /** Data for the first screen of the Flow. */
+        flow_action_data?: Record<string, unknown>;
+    };
+};
+
 type ButtonComponentObject = Omit<ComponentObject<ComponentTypesEnum.Button>, 'parameters'> & {
-    parameters?: (TextParametersObject | PayloadParametersObject | PaymentRequestActionParametersObject)[];
-    sub_type: SubTypeEnum;
-    index: ButtonPositionEnum;
+    parameters?: (
+        | TextParametersObject
+        | PayloadParametersObject
+        | CouponCodeParametersObject
+        | FlowActionParametersObject
+        | PaymentRequestActionParametersObject
+    )[];
+    sub_type: EnumOrString<SubTypeEnum>;
+    /** Position of the button in the template. Meta counts from 0. */
+    index: ButtonPositionEnum | number | `${number}`;
 };
 
 type PayloadParametersObject = ParametersObject<ParametersTypesEnum.Payload> & {
@@ -163,7 +200,8 @@ type PayloadParametersObject = ParametersObject<ParametersTypesEnum.Payload> & {
 
 export type MessageTemplateObject<T extends ComponentTypesEnum> = {
     name: string;
-    language: LanguageObject;
+    /** Language code (`'en_US'`), or the full object. */
+    language: LanguageObject | LanguagesEnum | (string & {});
     components?: (ComponentObject<T> | ButtonComponentObject)[];
 };
 

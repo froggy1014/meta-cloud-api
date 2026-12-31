@@ -93,6 +93,10 @@ export enum InteractiveTypesEnum {
     VoiceCall = 'voice_call',
 }
 
+/**
+ * @deprecated These values start at 1, but Meta counts template buttons from 0, so
+ * `First` addresses the second button. Pass the position as a number instead: `index: 0`.
+ */
 export enum ButtonPositionEnum {
     First = 1,
     Second = 2,

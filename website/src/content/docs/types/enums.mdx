@@ -86,7 +86,7 @@ await client.messages.template({
             {
                 type: ComponentTypesEnum.Header,
                 parameters: [
-                    { type: ParametersTypesEnum.Image, link: 'https://example.com/image.jpg' }
+                    { type: ParametersTypesEnum.Image, image: { link: 'https://example.com/image.jpg' } }
                 ]
             },
             {
@@ -238,7 +238,7 @@ enum SubTypeEnum {
 
 ### ButtonPositionEnum
 
-Button positions in template messages (1-5).
+Deprecated. Its values start at 1, but Meta counts template buttons from 0, so `First` addresses the second button. Pass a number instead: `index: 0`.
 
 ```typescript
 enum ButtonPositionEnum {

@@ -53,7 +53,7 @@ describe('Marketing Messages API - Unit Tests', () => {
             recipient: 'US.13491208655302741918',
             template: {
                 name: 'marketing_template',
-                language: { policy: 'deterministic', code: LanguagesEnum.English_US },
+                language: 'en_US',
             },
         });
 
@@ -65,7 +65,7 @@ describe('Marketing Messages API - Unit Tests', () => {
             type: 'template',
             template: {
                 name: 'marketing_template',
-                language: { policy: 'deterministic', code: 'en_US' },
+                language: { code: 'en_US' },
             },
         });
     });

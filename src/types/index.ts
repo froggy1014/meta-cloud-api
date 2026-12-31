@@ -131,11 +131,18 @@ export * from '../api/media/types';
 // Messages types (commonly used on client-side)
 export type {
     AudioMediaObject,
+    ButtonsMessageParams,
     ContactObject,
+    CtaUrlMessageParams,
     DocumentMediaObject,
+    FlowActionParametersObject,
+    FlowMessageParams,
     GeneralMessageBody,
     ImageMediaObject,
+    InteractiveHeader,
     InteractiveObject,
+    ListMessageParams,
+    ListRow,
     LocationObject,
     MessageRecipientType,
     MessageRequestBody,
@@ -225,6 +232,8 @@ export type {
 export type { RegistrationClass, RegistrationRequest } from '../api/registration/types';
 // Template types (commonly used on client-side)
 export type {
+    AuthenticationTemplateBody,
+    AuthenticationTemplateFooter,
     // Factory types
     AuthenticationTemplateOptions,
     BodyOptions,
@@ -279,6 +288,7 @@ export type {
     TemplateResponse,
     TextParameter,
     URLButton,
+    VoiceCallButton,
 } from '../api/template/types';
 // All template types (including request/response for client-side)
 export * from '../api/template/types';

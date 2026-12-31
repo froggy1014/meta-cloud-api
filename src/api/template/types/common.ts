@@ -3,29 +3,29 @@
 import type { CategoryEnum, LanguagesEnum, TemplateStatusEnum } from '../../../types/enums';
 import type { GeneralRequestBody, ResponsePagination, ResponseSuccess } from '../../../types/request';
 
-export type TemplateFormat = 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT' | 'LOCATION' | 'PRODUCT';
+export type TemplateFormat = 'TEXT' | 'IMAGE' | 'VIDEO' | 'GIF' | 'DOCUMENT' | 'LOCATION' | 'PRODUCT';
 
 export type PhoneNumberButton = {
     type: 'PHONE_NUMBER';
-    text: string; // max 25 chars
+    text: string; // max 40 chars
     phone_number: string; // max 20 chars
 };
 
 export type URLButton = {
     type: 'URL';
-    text: string; // max 25 chars
+    text: string; // max 40 chars
     url: string; // max 2000 chars
     example?: string[]; // Required if url contains variable
 };
 
 export type QuickReplyButton = {
     type: 'QUICK_REPLY';
-    text: string; // max 25 chars
+    text: string; // max 40 chars
 };
 
 export type CopyCodeButton = {
     type: 'COPY_CODE';
-    example: string; // max 15 chars
+    example: string; // max 20 chars
 };
 
 export type FlowButton = {
@@ -51,8 +51,28 @@ export type MPMButton = {
     };
 };
 
+/** Copy code, one-tap autofill or zero-tap button of an authentication template. */
 export type OTPButton = {
     type: 'OTP';
+    /** Meta requires it when creating a template. */
+    otp_type?: 'COPY_CODE' | 'ONE_TAP' | 'ZERO_TAP';
+    /** Copy code button label. Meta translates its default to the template language. */
+    text?: string;
+    /** One-tap autofill button label. */
+    autofill_text?: string;
+    /** Android apps that can receive the code. Required for `ONE_TAP` and `ZERO_TAP`. */
+    supported_apps?: Array<{
+        package_name: string;
+        signature_hash: string;
+    }>;
+    /** Must be `true` for `ZERO_TAP`. */
+    zero_tap_terms_accepted?: boolean;
+};
+
+/** Starts a WhatsApp call to the business. Needs calling enabled on the phone number. */
+export type VoiceCallButton = {
+    type: 'VOICE_CALL';
+    text: string; // max 40 chars
 };
 
 export type SPMButton = {
@@ -96,6 +116,7 @@ export type TemplateButton =
     | FlowButton
     | MPMButton
     | OTPButton
+    | VoiceCallButton
     | SPMButton
     | CatalogButton;
 
@@ -219,11 +240,28 @@ export type TemplateBidSpec = {
     bid_amount: number;
 };
 
+/** Body of an authentication template. Meta writes the text, so there is none to set. */
+export type AuthenticationTemplateBody = {
+    type: 'BODY';
+    text?: never;
+    /** Adds "For your security, do not share this code." */
+    add_security_recommendation?: boolean;
+};
+
+/** Footer of an authentication template: "This code expires in <N> minutes." */
+export type AuthenticationTemplateFooter = {
+    type: 'FOOTER';
+    text?: never;
+    code_expiration_minutes: number; // 1 to 90
+};
+
 export type TemplateRequestBody = GeneralRequestBody & {
     name: string;
-    language: LanguagesEnum;
-    category?: CategoryEnum;
-    components?: ComponentTypes[];
+    language: LanguagesEnum | (string & {});
+    category?: CategoryEnum | `${CategoryEnum}`;
+    /** `NAMED` for variables such as `{{first_name}}`. Meta defaults to `POSITIONAL` (`{{1}}`). */
+    parameter_format?: 'NAMED' | 'POSITIONAL';
+    components?: (ComponentTypes | AuthenticationTemplateBody | AuthenticationTemplateFooter)[];
     /** Max price configuration. Marketing templates only, MM API sends only. */
     optimization_spec?: TemplateOptimizationSpec;
     /**
@@ -275,6 +313,10 @@ export type TemplateGetParams = {
     language?: LanguagesEnum;
     category?: CategoryEnum;
     status?: TemplateStatusEnum;
+    /** Cursor from `paging.cursors.after`: returns the next page. */
+    after?: string;
+    /** Cursor from `paging.cursors.before`: returns the previous page. */
+    before?: string;
 };
 
 export type TemplateDeleteParams = {
