@@ -43,6 +43,7 @@ export default defineConfig({
                         { label: 'Quick Start', link: '/getting-started/quick-start' },
                         { label: 'create-whatsapp-app', link: '/getting-started/create-whatsapp-app' },
                         { label: 'Configuration', link: '/getting-started/configuration' },
+                        { label: 'Build with an AI agent', link: '/getting-started/ai-agents' },
                         { label: 'Template and Flow builder', link: '/builder' },
                         {
                             label: 'Migrate from WhatsApp-Nodejs-SDK',
