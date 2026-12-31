@@ -1,0 +1,22 @@
+---
+import '../styles/whatsapp-ui.css';
+import '../styles/landing.css';
+import '../styles/builder.css';
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Builder from '../components/builder/Builder';
+---
+
+<StarlightPage
+    frontmatter={{
+        title: 'WhatsApp template and Flow builder',
+        description:
+            'Write a WhatsApp message template or Flow, try it in a chat, and copy the TypeScript and JSON that create, send and answer it.',
+        template: 'splash',
+        tableOfContents: false,
+        pagefind: false,
+        editUrl: false,
+    }}
+    hasSidebar={false}
+>
+    <Builder client:load />
+</StarlightPage>
