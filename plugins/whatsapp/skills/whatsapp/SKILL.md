@@ -45,7 +45,7 @@ The `whatsapp` MCP server has the tools. If they are missing, tell the user to r
 ## Rules
 
 - Never ask for an access token in the chat, and never print or commit one. The user puts it in `.env.local` themselves.
-- A tool may answer that nothing was sent yet. Then show the user its question, and pass `approved: true` only after they say yes.
+- A tool may answer that nothing was sent yet. Then show the user its question, and pass the `approval` code it gave you only after they say yes.
 - "Accepted" is not "delivered". Delivery arrives at the webhook as a status.
 
 SDK reference for agents: https://meta-cloud-api.site/llms.txt

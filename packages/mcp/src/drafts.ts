@@ -10,6 +10,7 @@ import {
     type FieldKind,
     FLOW_CATEGORIES,
     type FlowDraft,
+    flowJson,
     INPUT_TYPES,
     MAX_FIELDS,
     MAX_SCREENS,
@@ -22,6 +23,7 @@ import {
     fill,
     HEADERS,
     LANGUAGES,
+    linkHasVariable,
     type TemplateDraft,
 } from '../../../website/src/builder/template.ts';
 
@@ -115,21 +117,54 @@ export const toFlow = (input: z.output<typeof flow>): FlowDraft => ({
 export const check = (shared: Shared) =>
     shared.mode === 'flow' ? checkFlow(shared.draft) : checkTemplate(shared.draft);
 
+interface FlowPart {
+    type: string;
+    label?: string;
+    text?: string | string[];
+    required?: unknown;
+    'data-source'?: unknown;
+    [key: string]: unknown;
+}
+
+/** The screens of a Flow JSON, ours or the one Meta holds. */
+export function readableScreens(json: { screens: { title?: string; layout: { children: object[] } }[] }): string {
+    const line = (part: FlowPart): string[] => {
+        const inside = [part.children, part.then, part.else].filter(Array.isArray).flat() as FlowPart[];
+        if (inside.length) return inside.flatMap(line);
+        if (part.type === 'Footer') return [`[${part.label}]`];
+        const options = part['data-source'];
+        const choices = Array.isArray(options) ? options.map(({ title }) => title).join(' / ') : options;
+        return [
+            `- ${part.label ?? [part.text ?? part.type].flat().join(' ')}${choices ? `: ${choices}` : ''}${part.required === false ? ' (optional)' : ''}`,
+        ];
+    };
+    return json.screens
+        .map(({ title, layout }) => [`# ${title ?? ''}`, ...(layout.children as FlowPart[]).flatMap(line)].join('\n'))
+        .join('\n\n');
+}
+
+/** A template as Meta stores it, with its variables open. */
+export function readableTemplate(components: object[]): string {
+    return (components as Record<string, any>[])
+        .map(({ type, format, text, buttons, cards }) => {
+            if (buttons) {
+                return buttons
+                    .map((b: Record<string, string>) => {
+                        const target = b.url ?? b.phone_number ?? (b.flow_id && `Flow ${b.flow_id}`);
+                        return `[${b.text ?? b.type}${target ? `: ${target}` : ''}]`;
+                    })
+                    .join('\n');
+            }
+            if (cards)
+                return cards.map((card: { components: object[] }) => readableTemplate(card.components)).join('\n---\n');
+            return text ?? `(${String(format ?? type).toLowerCase()})`;
+        })
+        .join('\n\n');
+}
+
 /** The words a customer reads, for approvals and summaries. */
 export function readable({ mode, draft }: Shared): string {
-    if (mode === 'flow') {
-        const screens = draft.screens.map(({ title, fields, button }) =>
-            [
-                `# ${title}`,
-                ...fields.map(
-                    ({ label, options, required, kind }) =>
-                        `- ${label}${options.length ? `: ${options.join(' / ')}` : ''}${asksSomething(kind) && !required ? ' (optional)' : ''}`,
-                ),
-                `[${button}]`,
-            ].join('\n'),
-        );
-        return [`${draft.message}\n[${draft.button}]`, ...screens].join('\n\n');
-    }
+    if (mode === 'flow') return `${draft.message}\n[${draft.button}]\n\n${readableScreens(flowJson(draft))}`;
     if (draft.category === 'AUTHENTICATION') {
         const { warning, minutes, button } = draft.auth;
         return [
@@ -144,7 +179,13 @@ export function readable({ mode, draft }: Shared): string {
         fill(body, samples),
         footer,
         buttons
-            .map(({ type, text, value }) => `[${text || `Copy code ${value}`}${type === 'URL' ? `: ${value}` : ''}]`)
+            .map((button) => {
+                const { type, text, value } = button;
+                if (type === 'COPY_CODE') return `[Copy code ${value}]`;
+                if (type === 'QUICK_REPLY') return `[${text}]`;
+                const target = linkHasVariable(button) ? value.replace('{{1}}', button.sample) : value;
+                return `[${text}: ${type === 'FLOW' ? 'Flow ' : ''}${target}]`;
+            })
             .join('\n'),
     ]
         .filter(Boolean)

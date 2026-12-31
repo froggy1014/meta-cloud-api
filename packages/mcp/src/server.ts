@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type WhatsApp from 'meta-cloud-api';
@@ -6,8 +7,19 @@ import { flowCode, templateCode } from '../../../website/src/builder/code.ts';
 import { flowJson } from '../../../website/src/builder/flow.ts';
 import type { Shared } from '../../../website/src/builder/share.ts';
 import { templateJson } from '../../../website/src/builder/template.ts';
-import { client, credentials, explain, NAMES, sampleFile, uploadSample } from './account.ts';
-import { check, Drafts, flowInput, type Kind, readable, templateInput, toFlow, toTemplate } from './drafts.ts';
+import { client, credentials, explain, NAMES, sampleFile, storedFlow, uploadSample } from './account.ts';
+import {
+    check,
+    Drafts,
+    flowInput,
+    type Kind,
+    readable,
+    readableScreens,
+    readableTemplate,
+    templateInput,
+    toFlow,
+    toTemplate,
+} from './drafts.ts';
 
 declare const __VERSION__: string | undefined;
 
@@ -35,10 +47,10 @@ const WRITES = { readOnlyHint: false, destructiveHint: true, idempotentHint: fal
 
 const id = () => z.string().regex(/^\d+$/);
 const draftName = z.string().describe('Name of the draft');
-const approved = z
-    .boolean()
-    .default(false)
-    .describe('Leave out. Only when an earlier call told you to ask the user, and they said yes.');
+const approval = z
+    .string()
+    .optional()
+    .describe('Leave out. Only the code an earlier call gave you, after the user said yes to exactly that question.');
 const fullLink = z
     .boolean()
     .default(false)
@@ -63,11 +75,22 @@ export function createServer(): McpServer {
             }
         };
 
+    /** Codes for questions the agent has to ask itself, each good for one call with that same request. */
+    const waiting = new Map<string, string>();
+
     /**
-     * Asks the user before anything leaves this computer. Clients that can show a question do; with the others, or
-     * when nobody answers it, the call stops and the agent has to ask. Returns the answer to give instead of going on.
+     * Asks the user before anything leaves this computer. Clients that can show a question do. With the others, or
+     * when the question was closed without an answer, the call stops and the agent has to ask: it gets a code that
+     * works once, for this request only. Returns the answer to give instead of going on.
      */
-    async function refused(question: string, alreadyApproved: boolean): Promise<CallToolResult | undefined> {
+    async function refused(question: string, request: unknown, code?: string): Promise<CallToolResult | undefined> {
+        const key = createHash('sha256')
+            .update(JSON.stringify([question, request]))
+            .digest('hex');
+        if (code && waiting.get(code) === key) {
+            waiting.delete(code);
+            return undefined;
+        }
         if (server.server.getClientCapabilities()?.elicitation) {
             const answer = await server.server
                 .elicitInput(
@@ -76,11 +99,15 @@ export function createServer(): McpServer {
                 )
                 .catch(() => undefined);
             if (answer?.action === 'accept') return undefined;
-            if (answer?.action === 'decline') return text('The user said no. Nothing was sent. Ask what to change.');
+            if (answer?.action === 'decline') {
+                for (const [old, asked] of waiting) if (asked === key) waiting.delete(old);
+                return text('The user said no. Nothing was sent. Ask what to change.');
+            }
         }
-        if (alreadyApproved) return undefined;
+        const next = randomUUID().slice(0, 8);
+        waiting.set(next, key);
         return text(
-            'Nothing was sent yet. Show the user this question, and call again with approved: true only if they say yes:',
+            `Nothing was sent yet. Show the user this question. Only if they say yes, call again with the same arguments and approval: "${next}".`,
             question,
         );
     }
@@ -216,11 +243,11 @@ export function createServer(): McpServer {
                     .optional()
                     .describe('Path of a sample jpg, png, mp4 or pdf. Needed for image, video and document headers.'),
                 templateId: id().optional().describe('Replace this template instead of adding one'),
-                approved,
+                approval,
             },
             annotations: WRITES,
         },
-        guard(async ({ draft: name, headerFile, templateId, approved }) => {
+        guard(async ({ draft: name, headerFile, templateId, approval }) => {
             const shared = ready('template', name);
             const { draft } = shared;
             const { type } = draft.header;
@@ -229,18 +256,30 @@ export function createServer(): McpServer {
             if (media && !headerFile)
                 throw new Error(`Meta reviews ${type} headers with a sample file: pass headerFile`);
             const file = media && headerFile ? await sampleFile(type, headerFile) : undefined;
+            if (templateId) {
+                // An update carries only the content, so the rest must already match.
+                const now = await wa.templates.getTemplate(templateId);
+                for (const key of ['name', 'language', 'category'] as const) {
+                    if (now[key] && (now[key] as string) !== draft[key]) {
+                        throw new Error(
+                            `Template ${templateId} has ${key} ${now[key]}, which an update cannot change. The draft has ${draft[key]}.`,
+                        );
+                    }
+                }
+            }
             const what = `"${draft.name}" (${draft.category}, ${draft.language})`;
             const stop = await refused(
                 [
                     templateId
-                        ? `Replace template ${templateId} with ${what} and send it for review?`
+                        ? `Replace the content of template ${templateId}, ${what}, and send it for review?`
                         : `Submit ${what} to Meta for review?`,
                     file && `Sample file: ${file.path}`,
                     readable(shared),
                 ]
                     .filter(Boolean)
                     .join('\n\n'),
-                approved,
+                [draft, templateId, file && createHash('sha256').update(file.bytes).digest('hex')],
+                approval,
             );
             if (stop) return stop;
 
@@ -270,20 +309,20 @@ export function createServer(): McpServer {
             inputSchema: {
                 draft: draftName,
                 flowId: id().optional().describe('Update this unpublished Flow instead of adding one'),
-                approved,
+                approval,
             },
             annotations: WRITES,
         },
-        guard(async ({ draft: name, flowId, approved }) => {
+        guard(async ({ draft: name, flowId, approval }) => {
             const shared = ready('flow', name);
             const wa = client('accessToken', 'businessAcctId');
-            const stop = await refused(
-                `${flowId ? `Update the unpublished Flow ${flowId} with` : 'Create the unpublished Flow'} "${name}"?\n\n${readable(shared)}`,
-                approved,
-            );
+            const json = flowJson(shared.draft);
+            const question = flowId
+                ? `Replace the screens of the unpublished Flow ${flowId}?`
+                : `Create the unpublished Flow "${name}" (${shared.draft.category})?`;
+            const stop = await refused(`${question}\n\n${readableScreens(json)}`, [flowId, json], approval);
             if (stop) return stop;
 
-            const json = flowJson(shared.draft);
             const result = flowId
                 ? { ...(await wa.flows.updateFlowJson(flowId, { file: json })), id: flowId }
                 : await wa.flows.createFlow(credentials().businessAcctId, {
@@ -308,17 +347,24 @@ export function createServer(): McpServer {
             title: 'Publish a Flow',
             description:
                 'Publishes a Flow so customers can open it. It cannot be edited afterwards. Asks the user first.',
-            inputSchema: { flowId: id(), approved },
+            inputSchema: { flowId: id(), approval },
             annotations: WRITES,
         },
-        guard(async ({ flowId, approved }) => {
+        guard(async ({ flowId, approval }) => {
             const wa = client('accessToken');
             const flow = await wa.flows.getFlow(flowId);
+            const content = await storedFlow(wa, flowId);
             const stop = await refused(
-                `Publish the Flow "${'name' in flow ? flow.name : flowId}" (${flowId})? A published Flow cannot be edited or deleted.`,
-                approved,
+                `Publish the Flow "${'name' in flow ? flow.name : flowId}" (${flowId})? A published Flow cannot be edited or deleted.\n\n${readableScreens(JSON.parse(content))}`,
+                content,
+                approval,
             );
             if (stop) return stop;
+            if ((await storedFlow(wa, flowId)) !== content) {
+                throw new Error(
+                    'The Flow changed while the user was asked. Nothing was published. Call publish_flow again.',
+                );
+            }
             await wa.flows.publishFlow(flowId);
             return text(`Published. Use ${flowId} in get_code, in a FLOW button or in send_message.`);
         }),
@@ -392,18 +438,31 @@ export function createServer(): McpServer {
                         unpublished: z.boolean().default(false).describe('Try a Flow that is not published yet'),
                     }),
                 ]),
-                approved,
+                approval,
             },
             annotations: WRITES,
         },
-        guard(async ({ to, message, approved }) => {
-            const wa = client('accessToken', 'phoneNumberId');
+        guard(async ({ to, message, approval }) => {
+            const wa = client(
+                'accessToken',
+                'phoneNumberId',
+                ...(message.type === 'template' ? (['businessAcctId'] as const) : []),
+            );
+            let stored = '';
+            if (message.type === 'template') {
+                const { name, language } = message;
+                const { data } = await wa.templates.getTemplates({ name, limit: 100 });
+                const found = data.find((t) => t.name === name && (t.language as string) === language);
+                if (!found)
+                    throw new Error(`The account has no template "${name}" in ${language}. See list_templates.`);
+                stored = readableTemplate(found.components ?? []);
+            }
             const [shown, send]: [string, () => Promise<{ messages: { id: string }[] }>] =
                 message.type === 'text'
                     ? [message.body, () => wa.messages.text({ to, body: message.body })]
                     : message.type === 'flow'
                       ? [
-                            `${message.text}\n[${message.button}] opens Flow ${message.flowId}`,
+                            `${message.text}\n[${message.button}] opens ${message.unpublished ? 'the unpublished ' : ''}Flow ${message.flowId}`,
                             () => {
                                 const { flowId, text, button, unpublished } = message;
                                 return wa.messages.flow({
@@ -416,14 +475,14 @@ export function createServer(): McpServer {
                             },
                         ]
                       : [
-                            `Template ${message.name} (${message.language})\n${pretty(message.components)}`,
+                            `Template ${message.name} (${message.language}):\n${stored}\n\nFilled with: ${pretty(message.components)}`,
                             () => {
                                 const { name, language, components } = message;
                                 const body = { name, language, ...(components.length && { components }) };
                                 return wa.messages.template({ to, body: body as unknown as TemplateMessage });
                             },
                         ];
-            const stop = await refused(`Send this WhatsApp message to ${to}?\n\n${shown}`, approved);
+            const stop = await refused(`Send this WhatsApp message to ${to}?\n\n${shown}`, message, approval);
             if (stop) return stop;
             const { messages } = await send();
             return text(

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
 const transport = new StdioClientTransport({
     command: process.execPath,
@@ -11,7 +12,9 @@ const transport = new StdioClientTransport({
     env: { ...process.env, CLOUD_API_ACCESS_TOKEN: 'x', WA_BUSINESS_ACCOUNT_ID: '1' },
     stderr: 'ignore',
 });
-const client = new Client({ name: 'smoke', version: '1' });
+const client = new Client({ name: 'smoke', version: '1' }, { capabilities: { elicitation: {} } });
+let answer = async () => ({ action: 'cancel' });
+client.setRequestHandler(ElicitRequestSchema, () => answer());
 const noise = [];
 client.onerror = (error) => noise.push(error);
 await client.connect(transport);
@@ -22,5 +25,14 @@ await call('design_template', { name: 'hi', category: 'UTILITY', language: 'en_U
 // Creates the SDK client, which prints a banner.
 assert.match(await call('submit_template', { draft: 'hi' }), /Nothing was sent yet/);
 assert.deepEqual(noise, []);
+
+// The client leaves while a question is open. close() would kill the process after 2 s, so see that it left before.
+const asked = new Promise((resolve) => {
+    answer = () => new Promise(() => resolve());
+});
+call('submit_template', { draft: 'hi' }).catch(() => {});
+await asked;
+const start = Date.now();
 await client.close();
+assert.ok(Date.now() - start < 1500, 'the server kept running after its client left');
 console.log(`Server answers over stdio: ${tools.length} tools.`);

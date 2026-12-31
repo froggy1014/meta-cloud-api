@@ -36,6 +36,8 @@ const booking = {
     ],
 };
 
+const GRAPH = 'https://graph.facebook.com/v23.0';
+
 let mock: MockCloudApi;
 let project: string;
 let close = async () => {};
@@ -145,6 +147,8 @@ describe('asking first', () => {
         const { call } = await connect(answer);
         await call('design_template', good);
         await call('design_flow', booking);
+        mock.on('GET', '/42/assets', () => ({ data: [{ asset_type: 'FLOW_JSON', download_url: `${GRAPH}/file` }] }));
+        mock.on('GET', '/file', () => ({ screens: [] }));
         const message = { type: 'text', body: 'Hi' };
         for (const [tool, args] of [
             ['submit_template', { draft: good.name }],
@@ -160,14 +164,26 @@ describe('asking first', () => {
     it('does not let the agent overrule a no', async () => {
         const { call } = await connect('decline');
         await call('design_template', good);
-        await call('submit_template', { draft: good.name, approved: true });
+        await call('submit_template', { draft: good.name, approval: 'yes' });
         expect(mock.requests).toHaveLength(0);
     });
 
-    it('goes on with approved: true where the client cannot ask', async () => {
-        const { call } = await connect();
+    it.each([
+        undefined,
+        'cancel',
+    ] as const)('gives a code that works once, for the same request (%s)', async (answer) => {
+        const { call } = await connect(answer);
         await call('design_template', good);
-        expect((await call('submit_template', { draft: good.name, approved: true })).said).toContain('Submitted');
+        const submit = (approval?: string) => call('submit_template', { draft: good.name, approval });
+        const code = async (guess?: string) => (await submit(guess)).said.match(/approval: "(\w+)"/)?.[1];
+
+        const stale = await code('made-up');
+        await call('design_template', { ...good, footer: 'New' });
+        expect(await code(stale)).toBeTruthy();
+        const fresh = await code();
+        expect((await submit(fresh)).said).toContain('Submitted');
+        expect((await submit(fresh)).said).toContain('Nothing was sent yet');
+        expect(mock.requestsTo('POST', '/777/message_templates')).toHaveLength(1);
     });
 
     it('marks the tools that change something', async () => {
@@ -219,6 +235,10 @@ describe('the account', () => {
         mock.on('POST', '/777/flows', () => ({ id: '42', success: true, validation_errors: [] }));
         mock.on('POST', '/42/assets', () => ({ success: true, validation_errors: [{ message: 'Bad' }] }));
         mock.on('POST', '/42/publish', () => ({ success: true }));
+        let version = 1;
+        const stored = () => JSON.stringify({ version, screens: [{ title: 'Your visit', layout: { children: [] } }] });
+        mock.on('GET', '/42/assets', () => ({ data: [{ asset_type: 'FLOW_JSON', download_url: `${GRAPH}/file` }] }));
+        mock.on('GET', '/file', () => new Response(stored()));
         mock.on('GET', '/42', ({ query }) =>
             query.fields ? { id: '42', preview: { preview_url: 'https://meta/p' } } : { id: '42', name: 'Book a cut' },
         );
@@ -232,11 +252,41 @@ describe('the account', () => {
             'Meta found problems',
         );
         expect((await call('publish_flow', { flowId: '42' })).said).toContain('Published');
-        expect(asked.at(-1)).toContain('"Book a cut" (42)');
+        expect(asked.at(-1)).toMatch(/"Book a cut" \(42\)[\s\S]*# Your visit/);
+
+        mock.on('GET', '/file', () => new Response(`${stored()}${' '.repeat(version++)}`));
+        expect((await call('publish_flow', { flowId: '42' })).said).toContain('changed while');
+        expect(mock.requestsTo('POST', '/42/publish')).toHaveLength(1);
+    });
+
+    it('replaces a template only when the update can carry the whole draft', async () => {
+        let language = 'ko';
+        mock.on('GET', '/31', () => ({ id: '31', name: good.name, language, category: 'UTILITY' }));
+        mock.on('POST', '/31', () => ({ success: true }));
+        const { call } = await connect('accept');
+        await call('design_template', good);
+        expect((await call('submit_template', { draft: good.name, templateId: '31' })).said).toContain('was replaced');
+        language = 'en_US';
+        expect((await call('submit_template', { draft: good.name, templateId: '31' })).said).toContain('cannot change');
+        expect(mock.requestsTo('POST', '/31')).toHaveLength(1);
+    });
+
+    it('refuses ids that would send the token elsewhere', async () => {
+        vi.stubEnv('WA_BUSINESS_ACCOUNT_ID', 'https://evil.example/x');
+        const { call } = await connect();
+        expect((await call('list_templates')).said).toContain('WA_BUSINESS_ACCOUNT_ID must be digits only');
+        expect(mock.requests).toHaveLength(0);
     });
 
     it('sends each kind of message', async () => {
-        const { call } = await connect('accept');
+        const { call, asked } = await connect('accept');
+        const parts = [
+            { type: 'BODY', text: 'Hello {{1}}' },
+            { type: 'BUTTONS', buttons: [{ type: 'URL', text: 'Shop', url: 'https://shop.example' }] },
+        ];
+        mock.on('GET', '/777/message_templates', () => ({
+            data: [{ name: 'hello', language: 'ko', components: parts }],
+        }));
         const to = '15551234567';
         const components = [{ type: 'body', parameters: [{ type: 'text', text: 'Ana' }] }];
         await call('send_message', { to, message: { type: 'text', body: 'Hi' } });
@@ -245,6 +295,8 @@ describe('the account', () => {
             to,
             message: { type: 'flow', flowId: '42', text: 'T', button: 'B', unpublished: true },
         });
+        expect(asked[1]).toMatch(/Hello \{\{1\}\}[\s\S]*\[Shop: https:\/\/shop\.example\][\s\S]*Ana/);
+        expect(asked[2]).toContain('the unpublished Flow 42');
         expect(mock.sentMessages()).toMatchObject([
             { type: 'text', text: { body: 'Hi' } },
             { type: 'template', template: { name: 'hello', language: { code: 'ko' }, components } },

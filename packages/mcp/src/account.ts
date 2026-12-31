@@ -1,6 +1,6 @@
 /** The user's own WhatsApp account: credentials, the client, and uploads of sample files. */
 import { readFileSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import WhatsApp, { WhatsAppApiError } from 'meta-cloud-api';
@@ -40,6 +40,12 @@ export function client(...needs: Name[]): WhatsApp {
             `Missing ${missing.join(', ')}. The user adds it to .env.local in ${project()} themselves, from App Dashboard > WhatsApp > API Setup. Do not ask for a token in the chat. Designing drafts needs no account.`,
         );
     }
+    // Both end up in request paths, where a whole URL would send the token to another host.
+    const wrong = (['businessAcctId', 'phoneNumberId'] as const).filter((name) => /\D/.test(found[name]));
+    if (wrong.length) throw new Error(`${wrong.map((name) => NAMES[name]).join(' and ')} must be digits only`);
+    if (found.apiVersion && !/^v\d+\.\d+$/.test(found.apiVersion)) {
+        throw new Error('CLOUD_API_VERSION must look like v23.0');
+    }
     return new WhatsApp({ ...found, phoneNumberId: Number(found.phoneNumberId) });
 }
 
@@ -51,11 +57,18 @@ const FILES: Record<string, [header: string, type: string]> = {
     '.pdf': ['document', 'application/pdf'],
 };
 
+/** What Meta accepts for each header, in MB. */
+const MAX_MB: Record<string, number> = { image: 5, video: 16, document: 100 };
+
 export async function sampleFile(header: string, path: string) {
     const file = resolve(project(), path);
     const [kind, type] = FILES[extname(file).toLowerCase()] ?? [];
     if (!type || kind !== header)
         throw new Error(`An ${header} header takes a jpg, png, mp4 or pdf file that matches it`);
+    const info = await stat(file);
+    if (!info.isFile()) throw new Error(`${file} is not a file`);
+    if (info.size > MAX_MB[header] * 1024 * 1024)
+        throw new Error(`Meta takes ${header} files up to ${MAX_MB[header]} MB`);
     return { path: file, type, bytes: await readFile(file) };
 }
 
@@ -90,6 +103,19 @@ export async function uploadSample(wa: WhatsApp, file: Awaited<ReturnType<typeof
     });
     if (!h) throw new Error('Meta did not return a handle for the sample file');
     return h;
+}
+
+/** The Flow JSON that Meta holds, which publishing makes final. */
+export async function storedFlow(wa: WhatsApp, flowId: string): Promise<string> {
+    const { data } = await wa.flows.listAssets(flowId);
+    const url = data.find(({ asset_type }) => asset_type === 'FLOW_JSON')?.download_url;
+    const response = url ? await fetch(url) : undefined;
+    if (!response?.ok) {
+        throw new Error(
+            'The content of this Flow could not be read, so it cannot be shown for approval. Publish it in WhatsApp Manager.',
+        );
+    }
+    return response.text();
 }
 
 /** What went wrong, in Meta's own words where there are any. */

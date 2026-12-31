@@ -24,15 +24,6 @@ cd my-bot && npm run dev
 
 It opens in mock mode: you play the customer in the browser, your message runs through the SDK as a real webhook payload, and `lib/bot.ts` replies. Add credentials to `.env.local` and the same code talks to real WhatsApp. See [create-whatsapp-app](./packages/create-whatsapp-app).
 
-**Rather have an agent do it?** Say what you want to send. It designs the template or Flow, shows you a preview, submits it when you say so, and writes the code:
-
-```bash
-claude plugin marketplace add froggy1014/meta-cloud-api
-claude plugin install whatsapp@meta-cloud-api
-```
-
-Cursor, VS Code and other clients run the same tools with `npx -y meta-cloud-api-mcp@2`. See [Build with an AI agent](https://meta-cloud-api.site/getting-started/ai-agents).
-
 **Existing project?**
 
 ```bash

@@ -66,7 +66,7 @@ Do not paste the token into the chat. Clients that start the server outside your
 | `publish_flow` | Publish a Flow | Yes |
 | `send_message` | Send one message to one number | Yes |
 
-Clients that support MCP elicitation show you the question themselves. In the others the call stops and the agent has to ask you, so keep your client's own approval on for these four tools.
+Clients that support MCP elicitation show you the question themselves. In the others, or if you close the question without answering, the call stops and the agent has to ask you; what it asks and what it sends cannot differ, but nothing proves that it asked, so keep your client's own approval on for these four tools.
 
 ## Coming from 1.x
 
