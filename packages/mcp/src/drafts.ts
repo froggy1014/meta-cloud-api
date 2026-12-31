@@ -41,18 +41,25 @@ export const templateInput = {
         .describe('UTILITY: about something the customer did or booked. MARKETING: anything promotional.'),
     language: z.enum(keys(LANGUAGES)).describe('Language the text is written in'),
     header: z
-        .object({ type: z.enum(HEADERS), text: z.string().default('') })
+        .object({
+            type: z.enum(HEADERS).describe('What stands above the body; none for no header'),
+            text: z.string().default('').describe('Only for type text. Takes at most one variable.'),
+        })
         .default({ type: 'none', text: '' })
         .describe('Up to 60 characters for text. Image, video and document headers take their file on submit.'),
     body: z
         .string()
         .default('')
         .describe('The message. Variables as {{first_name}} or {{1}}; not at the start or end. *bold*, _italic_.'),
-    footer: z.string().default(''),
+    footer: z.string().default('').describe('Small text under the body, up to 60 characters, without variables'),
     buttons: z
         .array(
             z.object({
-                type: z.enum(BUTTONS),
+                type: z
+                    .enum(BUTTONS)
+                    .describe(
+                        'QUICK_REPLY: answers with its label. URL: opens a link. PHONE_NUMBER: calls. COPY_CODE: copies a coupon code. FLOW: opens a Flow.',
+                    ),
                 text: z.string().default('').describe('Label. Leave out for COPY_CODE.'),
                 value: z
                     .string()
@@ -61,13 +68,17 @@ export const templateInput = {
                 sample: z.string().default('').describe('URL ending in {{1}}: an example of that part'),
             }),
         )
-        .default([]),
+        .default([])
+        .describe('Up to 10, of which 2 URL, 1 PHONE_NUMBER and 1 COPY_CODE. Keep quick replies next to each other.'),
     samples: z.record(z.string(), z.string()).default({}).describe('An example for every variable, by its name'),
     auth: z
         .object({
             warning: z.boolean().default(true).describe('Adds "do not share this code"'),
             minutes: z.number().int().default(10).describe('Minutes the code is valid, 0 to leave it out'),
-            button: z.string().default('Copy code'),
+            button: z
+                .string()
+                .default('Copy code')
+                .describe('Label of the button that copies the code, up to 25 characters'),
         })
         .default({ warning: true, minutes: 10, button: 'Copy code' })
         .describe('AUTHENTICATION only. Meta writes the text of those templates.'),
@@ -75,20 +86,27 @@ export const templateInput = {
 
 export const flowInput = {
     name: z.string().describe('Name in WhatsApp Manager. Customers do not see it.'),
-    category: z.enum(keys(FLOW_CATEGORIES)),
+    category: z.enum(keys(FLOW_CATEGORIES)).describe('What the Flow is for; OTHER when nothing fits'),
     message: z.string().describe('The chat message that opens the Flow'),
     button: z.string().describe('Button under that message, up to 30 characters'),
     screens: z
         .array(
             z.object({
-                title: z.string(),
-                button: z.string().describe('Button at the bottom, e.g. Continue or Book'),
+                title: z.string().describe('Title at the top of the screen, up to 30 characters'),
+                button: z.string().describe('Button at the bottom, up to 35 characters, e.g. Continue or Book'),
                 fields: z
                     .array(
                         z.object({
-                            kind: z.enum(Object.keys(FIELD_KINDS) as [FieldKind, ...FieldKind[]]),
+                            kind: z
+                                .enum(Object.keys(FIELD_KINDS) as [FieldKind, ...FieldKind[]])
+                                .describe(
+                                    'heading and text only show words. input: short answer. area: long answer. date: date picker. dropdown and radio: pick one. checkbox: pick several. optin: agreement to tick.',
+                                ),
                             label: z.string().describe('The question, or the text itself for heading and text'),
-                            required: z.boolean().optional(),
+                            required: z
+                                .boolean()
+                                .optional()
+                                .describe('Whether it must be answered. Left out: yes, except for area.'),
                             input: z.enum(INPUT_TYPES).default('text').describe('Keyboard for kind input'),
                             options: z.array(z.string()).default([]).describe('For dropdown, radio and checkbox'),
                             live: z
@@ -99,11 +117,13 @@ export const flowInput = {
                                 ),
                         }),
                     )
-                    .max(MAX_FIELDS),
+                    .max(MAX_FIELDS)
+                    .describe('Texts and questions, from top to bottom'),
             }),
         )
         .min(1)
-        .max(MAX_SCREENS),
+        .max(MAX_SCREENS)
+        .describe('Screens in the order the customer goes through them. At least one has to ask something.'),
 };
 
 const template = z.object(templateInput);

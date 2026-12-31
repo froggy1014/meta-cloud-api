@@ -40,6 +40,20 @@ const booking = {
     ],
 };
 
+/** Paths of arguments an agent would have to guess, down to the parts of lists and objects. */
+function undescribed(schema: any, path: string): string[] {
+    const inside = [
+        ...Object.entries(schema.properties ?? {})
+            .filter(([, part]: [string, any]) => !('const' in part))
+            .flatMap(([key, part]: [string, any]) => [
+                ...(part.description ? [] : [`${path}.${key}`]),
+                ...undescribed(part, `${path}.${key}`),
+            ]),
+        ...(schema.anyOf ?? schema.oneOf ?? []).flatMap((part: any, i: number) => undescribed(part, `${path}|${i}`)),
+    ];
+    return schema.items ? [...inside, ...undescribed(schema.items, `${path}[]`)] : inside;
+}
+
 const GRAPH = 'https://graph.facebook.com/v23.0';
 
 let mock: MockCloudApi;
@@ -143,6 +157,14 @@ describe('designing', () => {
         const { said } = await call('get_code', { kind: 'flow', draft: booking.name, flowId: '42' });
         expect(said).toContain("flowId: '42'");
         expect(said).toContain('nfm_reply');
+    });
+});
+
+describe('the tool list', () => {
+    it('describes every argument', async () => {
+        const { client } = await connect();
+        const { tools } = await client.listTools();
+        expect(tools.flatMap(({ name, inputSchema }) => undescribed(inputSchema, name))).toEqual([]);
     });
 });
 
@@ -461,6 +483,7 @@ describe('the hosted server', () => {
 
         const { tools } = await client.listTools();
         expect(tools.map(({ name }) => name)).toEqual(['design_template', 'design_flow', 'open_draft', 'get_code']);
+        expect(tools.flatMap(({ name, inputSchema }) => undescribed(inputSchema, name))).toEqual([]);
         const link = (await call('design_flow', booking)).match(/https:\S+\/d\/\S+/)?.[0] ?? '';
         expect(await call('get_code', { link, flowId: '42' })).toContain("flowId: '42'");
         expect(await call('open_draft', { link })).toContain('Book a cut');

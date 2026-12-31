@@ -146,7 +146,15 @@ export function designTools(server: McpServer, drafts: Drafts, hosted = false) {
     } else {
         server.registerTool(
             'get_code',
-            { ...CODE, inputSchema: { kind: z.enum(['template', 'flow']), draft: draftName, flowId, all } },
+            {
+                ...CODE,
+                inputSchema: {
+                    kind: z.enum(['template', 'flow']).describe('What the draft is'),
+                    draft: draftName,
+                    flowId,
+                    all,
+                },
+            },
             guard(async ({ kind, draft, flowId, all }) => code(ready(kind, draft), flowId, all)),
         );
     }
