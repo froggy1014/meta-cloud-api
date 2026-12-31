@@ -3,7 +3,12 @@
     "outputDirectory": "dist",
     "framework": "astro",
     "devCommand": "pnpm dev",
+    "trailingSlash": true,
     "redirects": [
+        { "source": "/guides/getting-started", "destination": "/getting-started/quick-start/", "permanent": true },
+        { "source": "/guides/getting-started/", "destination": "/getting-started/quick-start/", "permanent": true },
+        { "source": "/guides/interactive-messages", "destination": "/api/messages/", "permanent": true },
+        { "source": "/guides/interactive-messages/", "destination": "/api/messages/", "permanent": true },
         {
             "source": "/:path(.*)",
             "has": [{ "type": "host", "value": "www.meta-cloud-api.site" }],

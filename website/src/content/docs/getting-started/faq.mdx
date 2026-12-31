@@ -3,6 +3,10 @@ title: WhatsApp Cloud API SDK FAQ
 description: "Answers about WhatsApp Node.js SDKs: which one to use now that Meta's is archived, what it costs, ban risk, the 24-hour window and runtimes."
 ---
 
+## What is the Meta Cloud API?
+
+"Meta Cloud API" is a common name for the WhatsApp Cloud API, the version of the WhatsApp Business Platform that Meta hosts. Your server sends messages with HTTPS requests to Meta's Graph API and receives messages through webhooks. You get access through a Meta developer app and a WhatsApp Business account, as [Meta's documentation](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/) explains. meta-cloud-api, the subject of this site, is an independent SDK that calls that API from Node.js and TypeScript.
+
 ## Which Node.js SDK should I use for the WhatsApp Cloud API?
 
 Use a maintained client for the official Cloud API. Meta's own `whatsapp` package has been [archived since June 2023](https://github.com/WhatsApp/WhatsApp-Nodejs-SDK). meta-cloud-api, @great-detail/whatsapp, @kapso/whatsapp-cloud-api and whatsapp-api-js are maintained alternatives. meta-cloud-api is the one of the four that also covers Marketing Messages, payments in India, commerce settings, thread control and webhook deduplication. The [comparison](/getting-started/why-meta-cloud-api/) lists every difference, including what the others do better.
