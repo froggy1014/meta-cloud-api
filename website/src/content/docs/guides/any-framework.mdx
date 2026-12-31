@@ -276,7 +276,7 @@ More in the [Hono guide](/guides/hono/), including secrets on Cloudflare Workers
 ```typescript
 // src/routes/webhook/+server.ts
 import type { RequestHandler } from './$types';
-import { whatsapp } from '$lib/server/whatsapp';
+import { whatsapp } from '../../lib/server/whatsapp';
 
 export const GET: RequestHandler = ({ request }) => whatsapp.webhook(request);
 export const POST: RequestHandler = ({ request }) => whatsapp.webhook(request);
