@@ -712,6 +712,50 @@ body {
     color: var(--soft);
 }
 
+/* ---------- Film ---------- */
+
+.lp-film {
+    display: grid;
+    gap: 2rem;
+}
+.lp-film landing-film {
+    position: relative;
+    display: block;
+    width: min(100%, 72rem, max(20rem, (100svh - 14rem) * 16 / 9));
+}
+.lp-film video {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 0.875rem;
+    background: var(--field);
+}
+.lp-film button {
+    position: absolute;
+    right: 0.875rem;
+    bottom: 0.875rem;
+    min-height: 2.75rem;
+    padding: 0 1.125rem;
+    border: 0;
+    border-radius: 1.5rem;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgb(11 31 23 / 0.2);
+    color: #0b1f17;
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 550;
+    cursor: pointer;
+}
+.lp-film button[hidden] {
+    display: none;
+}
+@media (max-width: 40rem) {
+    .lp-film button {
+        position: static;
+        margin-top: 0.75rem;
+    }
+}
+
 /* ---------- Command chat ---------- */
 
 .wa-command {
