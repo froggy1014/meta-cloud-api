@@ -1,6 +1,6 @@
-import type { WebhookMessage, WhatsApp } from 'meta-cloud-api';
+import type { LocationMessageHandler } from 'meta-cloud-api';
 
-export const handleLocationMessage = async (whatsapp: WhatsApp, message: WebhookMessage) => {
+export const handleLocationMessage: LocationMessageHandler = async (whatsapp, { message }) => {
     console.log(`📍 Location message received from ${message.from}`);
 
     await whatsapp.messages.markAsRead({ messageId: message.id });

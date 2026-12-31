@@ -11,4 +11,6 @@ const whatsapp = fetchWebhookHandler(config);
 app.all('/webhook', toNodeHandler(whatsapp.webhook));
 ```
 
+A signed webhook that is not JSON is answered with 400 instead of 500.
+
 Your config and `processor.on*` code stay as they are. Both functions are also in 3.18, so you can move over before you upgrade. [How to move over](https://meta-cloud-api.site/guides/any-framework/#coming-from-the-per-framework-handlers).

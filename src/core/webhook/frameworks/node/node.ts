@@ -65,7 +65,8 @@ function toHeaders(headers: NodeWebhookRequest['headers']): Headers {
 
 function toUrl({ url = '/', headers }: NodeWebhookRequest): URL {
     const path = url.startsWith('/') ? url : `/${url}`;
-    const base = `http://${headers.host ?? headers[':authority'] ?? 'localhost'}`;
+    const isHttps = /^\s*https\s*(,|$)/i.test(String(headers['x-forwarded-proto'] ?? ''));
+    const base = `${isHttps ? 'https' : 'http'}://${headers.host ?? headers[':authority'] ?? 'localhost'}`;
     return new URL((URL.canParse(base) ? new URL(base).origin : 'http://localhost') + path);
 }
 

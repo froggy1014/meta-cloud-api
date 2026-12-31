@@ -7,11 +7,9 @@ This example demonstrates how to use the `meta-cloud-api` package with Next.js 1
 - ✅ **Next.js 15 App Router** - Using the latest Next.js features with native Web APIs
 - ✅ **TypeScript** - Full type safety throughout
 - ✅ **Complete Message Handlers** - All message types supported
-- ✅ **Message Builders** - Using builder pattern for all message types
 - ✅ **Flow Handler** - Manages WhatsApp Flow interactions with dedicated route
 - ✅ **Clean Architecture** - Organized message handlers with path aliases
 - ✅ **Event Logging** - Comprehensive logging for debugging
-- ✅ **Tree-shakable Imports** - Optimal bundle size with `meta-cloud-api/webhook/nextjs-app`
 - ✅ **Web Standard APIs** - Uses native `Request` and `Response` objects
 - ✅ **Performance Optimized** - Leverages Next.js 15 runtime optimizations
 
@@ -21,27 +19,27 @@ The example includes comprehensive message handlers for all WhatsApp message typ
 
 ### 📨 Text Messages (`src/lib/messageHandlers/text.ts`)
 - Echoes back received text messages
-- Uses `TextMessageBuilder` with URL preview support
+- Uses `whatsapp.messages.text()` with URL preview support
 - Includes typing indicators and read receipts
 
 ### 📷 Image Messages (`src/lib/messageHandlers/image.ts`)
-- Responds with sample images using `ImageMessageBuilder`
+- Responds with sample images using `whatsapp.messages.image()`
 - Supports captions and external image URLs
 
 ### 📄 Document Messages (`src/lib/messageHandlers/document.ts`)
-- Sends PDF documents using `DocumentMessageBuilder`
+- Sends PDF documents using `whatsapp.messages.document()`
 - Includes filename and caption support
 
 ### 👤 Contact Messages (`src/lib/messageHandlers/contact.ts`)
-- Responds with contact cards using `ContactMessageBuilder`
+- Responds with contact cards using `whatsapp.messages.contacts()`
 - Includes phone, email, organization, and URL details
 
 ### 📍 Location Messages (`src/lib/messageHandlers/location.ts`)
-- Sends location data using `LocationMessageBuilder`
+- Sends location data using `whatsapp.messages.location()`
 - Supports coordinates, names, and addresses
 
 ### 🔘 Interactive Messages (`src/lib/messageHandlers/interactive.ts`)
-- Creates list and button menus using `InteractiveMessageBuilder`
+- Creates list and button menus using `whatsapp.messages.interactive()`
 - Handles user interactions and selections
 
 ### 👍 Reactions (`src/lib/messageHandlers/reaction.ts`)
@@ -49,7 +47,7 @@ The example includes comprehensive message handlers for all WhatsApp message typ
 - Supports any emoji reaction
 
 ### 📋 Templates (`src/lib/messageHandlers/template.ts`)
-- Sends approved template messages using `TemplateMessageBuilder`
+- Sends approved template messages using `whatsapp.messages.template()`
 - Supports parameterized templates
 
 ## API Routes Structure
@@ -59,61 +57,23 @@ The example includes comprehensive message handlers for all WhatsApp message typ
 Complete webhook handler with all message types registered:
 
 ```typescript
-import { webhookHandler } from 'meta-cloud-api/webhook/nextjs-app';
-import { 
+import { fetchWebhookHandler } from 'meta-cloud-api';
+import {
     handleTextMessage,
     handleImageMessage,
     handleDocumentMessage,
     // ... other handlers
 } from '@/lib/messageHandlers';
 
-const Whatsapp = webhookHandler(config);
+const Whatsapp = fetchWebhookHandler(config);
 
 // Register all message handlers
-Whatsapp.processor.onMessage(MessageTypesEnum.Text, handleTextMessage);
-Whatsapp.processor.onMessage(MessageTypesEnum.Image, handleImageMessage);
+Whatsapp.processor.onText(handleTextMessage);
+Whatsapp.processor.onImage(handleImageMessage);
 // ... register other handlers
 
 // Clean export pattern
-export const { GET, POST } = Whatsapp.webhook;
-```
-
-### Flow Route (`app/api/flow/route.ts`)
-
-Manages WhatsApp Flow interactions with proper event handling:
-
-```typescript
-import { webhookHandler } from 'meta-cloud-api/webhook/nextjs-app';
-
-const WhatsappFlow = webhookHandler(config);
-
-// Register flow handlers
-WhatsappFlow.processor.onFlow(FlowTypeEnum.DataExchange, handler);
-WhatsappFlow.processor.onFlow(FlowTypeEnum.Init, handler);
-
-export const { GET, POST } = WhatsappFlow.flow;
-```
-
-## Package Imports
-
-The example uses tree-shakable imports for optimal bundle size:
-
-```typescript
-// Import only the Next.js App Router webhook handler
-import { webhookHandler } from 'meta-cloud-api/webhook/nextjs-app';
-
-// Import specific message types and enums
-import { MessageTypesEnum, FlowTypeEnum } from 'meta-cloud-api/types/enums';
-
-// Import builders for message construction
-import { 
-    TextMessageBuilder,
-    ImageMessageBuilder,
-    InteractiveMessageBuilder,
-    ContactMessageBuilder,
-    LocationMessageBuilder,
-    DocumentMessageBuilder
-} from 'meta-cloud-api/api/messages/builders';
+export const { GET, POST } = Whatsapp;
 ```
 
 ## Project Structure
@@ -133,10 +93,8 @@ src/
 │       └── template.ts       # Template message utilities
 app/
 ├── api/
-│   ├── webhook/
-│   │   └── route.ts          # Main webhook handler
-│   └── flow/
-│       └── route.ts          # Flow handler
+│   └── webhook/
+│       └── route.ts          # Main webhook handler
 ```
 
 ## Key Differences from Page Router
@@ -173,10 +131,10 @@ Comment out handlers you don't need in `app/api/webhook/route.ts`:
 
 ```typescript
 // Text message handler (enabled by default)
-Whatsapp.processor.onMessage(MessageTypesEnum.Text, handleTextMessage);
+Whatsapp.processor.onText(handleTextMessage);
 
 // Image message handler - uncomment to enable
-// Whatsapp.processor.onMessage(MessageTypesEnum.Image, handleImageMessage);
+// Whatsapp.processor.onImage(handleImageMessage);
 ```
 
 ### Modify Message Responses
@@ -185,37 +143,11 @@ Each handler in `src/lib/messageHandlers/` can be customized:
 
 ```typescript
 // Customize text responses in text.ts
-const textMessage = new TextMessageBuilder()
-    .setBody(`Custom response: ${message.text?.body}`)
-    .setPreviewUrl(true)
-    .build();
-```
-
-## Builder Pattern Examples
-
-All message types use the builder pattern for clean, type-safe message construction:
-
-```typescript
-// Text with preview
-const text = new TextMessageBuilder()
-    .setBody('Check this link: https://example.com')
-    .setPreviewUrl(true)
-    .build();
-
-// Image with caption
-const image = new ImageMessageBuilder()
-    .setLink('https://example.com/image.jpg')
-    .setCaption('Beautiful image!')
-    .build();
-
-// Interactive list
-const interactive = new InteractiveMessageBuilder()
-    .setType(InteractiveTypesEnum.List)
-    .setTextHeader('Menu')
-    .setBody('Choose an option')
-    .setListButtonText('View Options')
-    .addListSections([...])
-    .build();
+await whatsapp.messages.text({
+    to: message.from,
+    body: `Custom response: ${message.text.body}`,
+    previewUrl: true,
+});
 ```
 
 ## Deployment

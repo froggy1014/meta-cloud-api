@@ -37,7 +37,7 @@ By participating in this project, you are expected to uphold our Code of Conduct
 
 ### Development Setup
 
-You need Node.js 22+ and pnpm 10+. The repository is a pnpm workspace (SDK at the root, plus
+You need the Node.js version in `.nvmrc` (24) and pnpm 10+. The SDK itself supports Node.js 22+. The repository is a pnpm workspace (SDK at the root, plus
 `website/`, `examples/*` and `packages/*`).
 
 1. **Fork and clone the repository**
@@ -97,7 +97,7 @@ meta-cloud-api/
 │   │       └── __test__/unit.test.ts
 │   ├── core/
 │   │   ├── whatsapp/        # The WhatsApp class that composes every API
-│   │   └── webhook/         # WebhookProcessor, framework adapters, webhook types
+│   │   └── webhook/         # WebhookProcessor, web and Node handlers, webhook types
 │   ├── types/               # Shared enums and public types
 │   ├── utils/               # HTTP requester, errors, Flow encryption, helpers
 │   └── __test__/            # Cross-cutting tests (exports, OpenAPI contract)

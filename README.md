@@ -104,7 +104,7 @@ Other maintained TypeScript clients for the same official API:
 | Runtime dependencies | None | ky, openapi-fetch | zod | None |
 | Minimum Node.js | 22 | 22 | 20.19 | 22.13 |
 
-Read from the published npm packages on 31 December 2026 (3.17.1, 9.2.0, 0.4.0 and 6.4.1). "No" means the package has no method for it. @great-detail/whatsapp also exports an experimental client generated from Meta's OpenAPI file, which is not counted here. Found a mistake? [Open an issue](https://github.com/froggy1014/meta-cloud-api/issues).
+Read from the published npm packages on 31 December 2026 (4.0.0, 9.2.0, 0.4.0 and 6.4.1). "No" means the package has no method for it. @great-detail/whatsapp also exports an experimental client generated from Meta's OpenAPI file, which is not counted here. Found a mistake? [Open an issue](https://github.com/froggy1014/meta-cloud-api/issues).
 
 **Coming from the `whatsapp` package?** The [migration guide](https://meta-cloud-api.site/getting-started/migrate-from-whatsapp-nodejs-sdk) maps every API of the archived SDK (config, messages, templates, webhooks, errors) to meta-cloud-api, with a checklist.
 

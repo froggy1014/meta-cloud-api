@@ -1,6 +1,6 @@
-import type { WebhookMessage, WhatsApp } from 'meta-cloud-api';
+import type { ContactsMessageHandler } from 'meta-cloud-api';
 
-export const handleContactMessage = async (whatsapp: WhatsApp, message: WebhookMessage) => {
+export const handleContactMessage: ContactsMessageHandler = async (whatsapp, { message }) => {
     console.log(`👤 Contact message received from ${message.from}`);
 
     await whatsapp.messages.markAsRead({ messageId: message.id });

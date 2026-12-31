@@ -487,7 +487,16 @@ export async function processWebhookMessages(
             }
         }
 
-        const body = JSON.parse(rawBody);
+        let body: any;
+        try {
+            body = JSON.parse(rawBody);
+        } catch {
+            LOGGER.warn('Webhook body is not JSON');
+            return new Response(JSON.stringify({ error: 'Invalid request body' }), {
+                status: 400,
+                headers: { 'Content-Type': 'application/json' },
+            });
+        }
         const context: WebhookHandlerContext = {
             headers: request.headers,
             rawBody,

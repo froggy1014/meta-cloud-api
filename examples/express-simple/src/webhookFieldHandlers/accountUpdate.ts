@@ -1,4 +1,4 @@
-import type { ProcessedAccountUpdate, WhatsApp } from 'meta-cloud-api';
+import type { ProcessedWebhookField, WhatsApp } from 'meta-cloud-api';
 
 /**
  * Example handler for account_update webhook field
@@ -6,12 +6,12 @@ import type { ProcessedAccountUpdate, WhatsApp } from 'meta-cloud-api';
  */
 export async function handleAccountUpdateWebhook(
     _whatsapp: WhatsApp,
-    processed: ProcessedAccountUpdate,
+    processed: ProcessedWebhookField<'account_update'>,
 ): Promise<void> {
     console.log('🏢 Account update webhook received:');
     console.log('  WABA ID:', processed.wabaId);
     console.log('  Event:', processed.value.event);
-    console.log('  Phone Number ID:', processed.value.phone_number_id);
+    console.log('  Phone number:', processed.value.phone_number);
 
     switch (processed.value.event) {
         case 'VERIFIED_ACCOUNT':
@@ -23,11 +23,11 @@ export async function handleAccountUpdateWebhook(
             break;
         case 'ACCOUNT_VIOLATION':
             console.log('  ⚠️  Account policy violation');
-            console.log('  Violations:', processed.value.violations);
+            console.log('  Violations:', processed.value.violation_info);
             break;
         case 'ACCOUNT_RESTRICTION':
             console.log('  🚫 Account restricted');
-            console.log('  Restrictions:', processed.value.restrictions);
+            console.log('  Restrictions:', processed.value.restriction_info);
             break;
     }
 }

@@ -48,6 +48,12 @@ jobs:
       - name: Docs API usage
         run: pnpm docs:check-api
 
+      - name: Examples type check
+        run: |
+          pnpm --filter meta-cloud-api-express-simple typecheck
+          cd examples/nextjs-page-router-example && pnpm exec tsc --noEmit
+          cd ../nextjs-app-router-example && pnpm exec next typegen && pnpm exec tsc --noEmit
+
       # examples/express-production is the "production-ready" reference app.
       # Typecheck and test it against the SDK built above so it cannot rot.
       - name: Example (express-production)
@@ -86,7 +92,7 @@ jobs:
       # each target runtime. The smoke test sends a message through a mocked
       # fetch, verifies a signed webhook and round-trips an encrypted Flow.
       - name: Build
-        run: pnpm build
+        run: pnpm build && pnpm --filter meta-cloud-api-mcp build
 
       - name: Setup target Node.js
         if: startsWith(matrix.runtime, 'node-')
@@ -109,6 +115,9 @@ jobs:
         run: |
           node scripts/runtime-smoke/run.mjs
           node scripts/runtime-smoke/node-crypto.mjs
+          node packages/mcp/test/stdio.mjs
+          node packages/create-whatsapp-app/bin/index.mjs "$RUNNER_TEMP/app" --yes --no-install --pm npm
+          grep '"meta-cloud-api": "^4' "$RUNNER_TEMP/app/package.json"
 
       - name: Smoke (Bun)
         if: matrix.runtime == 'bun'
