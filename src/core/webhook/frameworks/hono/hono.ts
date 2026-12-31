@@ -88,13 +88,15 @@ export function honoWebhookHandler(config: HonoWebhookConfig): HonoWebhookHandle
 
 function createHandlers(config: HonoWebhookConfig) {
     const web = createFetchHandlers(config);
+    const post = withRequest(web.POST);
 
     return {
         GET: (c: HonoWebhookContext): Promise<Response> => web.GET(c.req.raw),
-        POST: withRequest(web.POST),
+        POST: post,
 
         // Auto-routing webhook handler (`app.all('/webhook', wa.webhook)`)
-        webhook: withRequest(web.webhook),
+        webhook: (c: HonoWebhookContext): Promise<Response> =>
+            c.req.raw.method.toUpperCase() === 'POST' ? post(c) : web.webhook(c.req.raw),
 
         // Flow handler
         flow: withRequest(web.flow),

@@ -65,11 +65,12 @@ describe('honoWebhookHandler with a real Hono app', () => {
                 await next();
             });
             app.post('/webhook', wa.POST);
-            app.post('/auto', wa.webhook);
+            app.all('/auto', wa.webhook);
             app.post('/flow', wa.flow);
             for (const path of ['/webhook', '/auto', '/flow']) {
                 expect((await app.request(path, post(compactBody))).status).toBe(500);
             }
+            expect((await app.request('/auto', { method: 'PUT', body: '{}' })).status).toBe(405);
             log.mockRestore();
         });
 
