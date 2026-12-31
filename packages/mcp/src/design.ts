@@ -32,7 +32,7 @@ const fullLink = z
 const CODE = {
     title: 'Get the TypeScript',
     description:
-        'TypeScript for the meta-cloud-api SDK that sends the draft and handles the answer in a webhook. Fit it to the project instead of pasting it: its framework, its client, its handler.',
+        'TypeScript for the meta-cloud-api SDK that sends the draft and handles the answer in a webhook, plus the endpoint and keys of a Flow with live choices. Fit it to the project instead of pasting it: its framework, its client, its handler.',
     annotations: OFFLINE,
 };
 
@@ -59,7 +59,7 @@ function passing<S extends Shared>(shared: S): S {
 const code = (shared: Shared, flowId: string | undefined, all: boolean) =>
     text(
         ...(shared.mode === 'flow' ? flowCode(shared.draft) : templateCode(shared.draft))
-            .filter((tab) => all || tab.id === 'send' || tab.id === 'receive')
+            .filter((tab) => all || (tab.id !== 'create' && tab.id !== 'json'))
             .map(({ file, note, lang, code }) => {
                 const filled = flowId ? code.replace('YOUR_FLOW_ID', flowId) : code;
                 return `${file}: ${note}\n\`\`\`${lang}\n${filled}\n\`\`\``;

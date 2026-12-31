@@ -38,6 +38,8 @@ export interface FieldDraft {
     input: (typeof INPUT_TYPES)[number];
     /** Choices, for dropdowns and pick-one or pick-several questions. */
     options: string[];
+    /** The choices come from the business's own server when the screen opens. `options` are then only examples. */
+    live?: boolean;
 }
 
 export interface ScreenDraft {
@@ -57,6 +59,9 @@ export interface FlowDraft {
 }
 
 export const hasOptions = (kind: FieldKind) => kind === 'dropdown' || kind === 'radio' || kind === 'checkbox';
+export const isLive = (field: Pick<FieldDraft, 'kind' | 'live'>) => hasOptions(field.kind) && field.live === true;
+/** Whether the Flow talks to the business's server while it is open. */
+export const needsEndpoint = (draft: FlowDraft) => draft.screens.some(({ fields }) => fields.some(isLive));
 /** Meta takes 50 parts on a screen, and the button is one. */
 export const MAX_FIELDS = 49;
 export const MAX_SCREENS = 8;
@@ -141,8 +146,15 @@ export function nameScreens(draft: FlowDraft): NamedScreen[] {
 
 export function flowJson(draft: FlowDraft): FlowDefinition {
     const screens = nameScreens(draft);
+    const endpoint = needsEndpoint(draft);
     return {
         version: FLOW_VERSION,
+        ...(endpoint && {
+            data_api_version: '3.0',
+            routing_model: Object.fromEntries(
+                screens.map(({ id }, i) => [id, screens.slice(i + 1, i + 2).map((s) => s.id)]),
+            ),
+        }),
         screens: screens.map((screen, i) => {
             const last = i === screens.length - 1;
             const answers = screens
@@ -155,9 +167,28 @@ export function flowJson(draft: FlowDraft): FlowDefinition {
                             id === screen.id ? `\${form.${name}}` : `\${screen.${id}.form.${name}}`,
                         ]),
                 );
+            const payload = Object.fromEntries(answers);
+            const live = screen.fields.filter(isLive);
+            // The server fills the next screen, and checks the answers once more before the Flow closes.
+            const asksServer = endpoint && (last || screens[i + 1].fields.some(isLive));
             return {
                 id: screen.id,
                 title: screen.title,
+                ...(live.length && {
+                    data: Object.fromEntries(
+                        live.map(({ name, choices }) => [
+                            name,
+                            {
+                                type: 'array',
+                                items: {
+                                    type: 'object',
+                                    properties: { id: { type: 'string' }, title: { type: 'string' } },
+                                },
+                                __example__: choices,
+                            },
+                        ]),
+                    ),
+                }),
                 ...(last && { terminal: true }),
                 layout: {
                     type: 'SingleColumnLayout',
@@ -171,15 +202,23 @@ export function flowJson(draft: FlowDraft): FlowDefinition {
                                 label: field.label,
                                 ...(field.kind === 'input' && { 'input-type': field.input }),
                                 required: field.required,
-                                ...(field.choices.length && { 'data-source': field.choices }),
+                                ...(field.choices.length && {
+                                    'data-source': isLive(field) ? `\${data.${field.name}}` : field.choices,
+                                }),
                             };
                         }),
                         {
                             type: 'Footer',
                             label: screen.button,
-                            'on-click-action': last
-                                ? { name: 'complete', payload: Object.fromEntries(answers) }
-                                : { name: 'navigate', next: { type: 'screen', name: screens[i + 1].id }, payload: {} },
+                            'on-click-action': asksServer
+                                ? { name: 'data_exchange', payload }
+                                : last
+                                  ? { name: 'complete', payload }
+                                  : {
+                                        name: 'navigate',
+                                        next: { type: 'screen', name: screens[i + 1].id },
+                                        payload: {},
+                                    },
                         },
                     ],
                 },
@@ -208,7 +247,14 @@ export function checkFlow(draft: FlowDraft): Problem[] {
         screen.fields.forEach((field, f) => {
             const path = `screens.${s}.fields.${f}`;
             text(`${path}.label`, field.label, FIELD_KINDS[field.kind].max);
+            if (field.live && !hasOptions(field.kind))
+                problems.push({ path: `${path}.label`, message: 'Only questions with choices can ask your server' });
             if (!hasOptions(field.kind)) return;
+            if (field.live && s === 0)
+                problems.push({
+                    path: `${path}.options`,
+                    message: 'Move this to a later screen: your server is asked after the first one',
+                });
             const max = maxOptions(field.kind);
             if (!field.options.length) problems.push({ path: `${path}.options`, message: 'Add a choice' });
             else if (field.options.length > max)

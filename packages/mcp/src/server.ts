@@ -3,7 +3,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type WhatsApp from 'meta-cloud-api';
 import { z } from 'zod';
-import { flowJson } from '../../../website/src/builder/flow.ts';
+import { flowJson, needsEndpoint } from '../../../website/src/builder/flow.ts';
 import { templateJson } from '../../../website/src/builder/template.ts';
 import { client, credentials, explain, NAMES, sampleFile, storedFlow, uploadSample } from './account.ts';
 import { designTools, draftName, guarded, id, pretty, text, version } from './design.ts';
@@ -20,6 +20,7 @@ const INSTRUCTIONS = `Design WhatsApp message templates and Flows (forms inside 
 2. Give the user the preview link. They can edit there and paste the link back: read it with open_draft.
 3. submit_template, submit_flow, publish_flow and send_message change the user's account or reach real people. Call them only when the user asked for that.
 4. Add the code from get_code to the user's project.
+When choices depend on real data, such as free times, mark them live and put the get_code endpoint online before publish_flow.
 A template with a FLOW button needs the id of a published Flow, so make the Flow first.`;
 
 const READS = { readOnlyHint: true, openWorldHint: true };
@@ -199,12 +200,23 @@ export function createServer(): McpServer {
             inputSchema: {
                 draft: draftName,
                 flowId: id().optional().describe('Update this unpublished Flow instead of adding one'),
+                endpoint: z
+                    .url({ protocol: /^https$/ })
+                    .optional()
+                    .describe('Where the endpoint from get_code runs. Needed for live choices.'),
                 approval,
             },
             annotations: WRITES,
         },
-        guard(async ({ draft: name, flowId, approval }) => {
+        guard(async ({ draft: name, flowId, endpoint, approval }) => {
             const shared = ready('flow', name);
+            const live = needsEndpoint(shared.draft);
+            if (live && !flowId && !endpoint) {
+                throw new Error(
+                    'This Flow gets choices from a server. Pass its https address as endpoint; get_code writes the code.',
+                );
+            }
+            if (endpoint && !live) throw new Error('No question of this Flow is live, so it needs no endpoint.');
             const wa = client('accessToken', 'businessAcctId');
             const json = flowJson(shared.draft);
             const question = flowId
@@ -212,18 +224,20 @@ export function createServer(): McpServer {
                 : `Create the unpublished Flow "${name}" (${shared.draft.category})?`;
             const stop = await refused(
                 wa,
-                `${question}\n\nAccount: ${wa.config.WA_BUSINESS_ACCOUNT_ID}\n\n${readableScreens(json)}`,
-                [flowId, json],
+                `${question}\n\nAccount: ${wa.config.WA_BUSINESS_ACCOUNT_ID}${endpoint ? `\nAnswers go to: ${endpoint}` : ''}\n\n${readableScreens(json)}`,
+                [flowId, json, endpoint],
                 approval,
             );
             if (stop) return stop;
 
+            if (flowId && endpoint) await wa.flows.updateFlowMetadata(flowId, { endpoint_uri: endpoint });
             const result = flowId
                 ? { ...(await wa.flows.updateFlowJson(flowId, { file: json })), id: flowId }
                 : await wa.flows.createFlow(wa.config.WA_BUSINESS_ACCOUNT_ID, {
                       name,
                       categories: [shared.draft.category] as unknown as FlowBody['categories'],
                       flow_json: JSON.stringify(json),
+                      ...(endpoint && { endpoint_uri: endpoint }),
                   });
             // The Flow exists by now, so a failed preview must not look like a failed call.
             const preview = await wa.flows.getFlowPreview(result.id).catch(() => undefined);
@@ -231,6 +245,8 @@ export function createServer(): McpServer {
                 `${flowId ? 'Updated' : 'Created'}. Flow id ${result.id}, not published.`,
                 !!result.validation_errors?.length &&
                     `Meta found problems. Fix the draft and call submit_flow with this flowId:\n${pretty(result.validation_errors)}`,
+                live &&
+                    'Before publish_flow: the endpoint from get_code has to be online, with the key that flow-keys.ts uploads.',
                 !!preview?.preview?.preview_url && `Meta's preview: ${preview.preview.preview_url}`,
             );
         }),

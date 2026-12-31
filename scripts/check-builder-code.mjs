@@ -6,7 +6,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flowCode, templateCode } from '../website/src/builder/code.ts';
-import { checkFlow, emptyField, FIELD_KINDS } from '../website/src/builder/flow.ts';
+import { checkFlow, emptyField, FIELD_KINDS, flowJson, hasOptions } from '../website/src/builder/flow.ts';
 import { fromHash, toHash } from '../website/src/builder/share.ts';
 import { flowStarters, templateStarters } from '../website/src/builder/starters.ts';
 import { BUTTONS, checkTemplate, emptyButton, HEADERS } from '../website/src/builder/template.ts';
@@ -28,6 +28,21 @@ const [{ draft: flow }] = flowStarters;
 const flows = [
     ...flowStarters.map(({ id, draft }) => [id, draft]),
     ['optional-only', { ...flow, screens: [{ title: 'Ask', button: 'Send', fields: ['checkbox', 'optin'].map((kind) => ({ ...emptyField(kind), required: false })) }] }],
+    [
+        'every-live-field',
+        {
+            ...flow,
+            screens: ['Start', 'Class', 'Between', 'End'].map((title, s) => ({
+                title,
+                button: 'Next',
+                fields: Object.keys(FIELD_KINDS).map((kind) => ({
+                    ...emptyField(kind),
+                    ...(kind === 'radio' && { required: false }),
+                    ...(hasOptions(kind) && (s === 1 || s === 3) && { live: true }),
+                })),
+            })),
+        },
+    ],
     [
         'every-field',
         {
@@ -59,6 +74,11 @@ expect('six agreements to be too many', checkFlow(oneScreen(...Array(6).fill(emp
 expect('five agreements to pass', checkFlow(oneScreen(...Array(5).fill(emptyField('optin')))).length === 0);
 expect('the reply to repeat the required answer', code(flowCode(oneScreen(field('input', 'Name', false), field('input', 'City'))), 'receive').includes('${answers.city}'));
 expect('a fallback for an optional answer', code(flowCode(oneScreen(field('input', 'Name', false))), 'receive').includes("answers.name ? `Got it: ${answers.name}` : 'Got it.'"));
+const live = flowStarters.find(({ id }) => id === 'live').draft;
+expect('live choices on the first screen to be refused', checkFlow({ ...live, screens: live.screens.slice(1) }).length === 1);
+expect('a live Flow to route every screen', JSON.stringify(flowJson(live).routing_model) === '{"BOOK_A_CUT":["FREE_TIMES"],"FREE_TIMES":[]}');
+expect('a plain Flow to need no server', !JSON.stringify(flowJson(flow)).includes('data_exchange') && !('data_api_version' in flowJson(flow)));
+expect('an endpoint only for live choices', !flowCode(flow).some(({ id }) => id === 'endpoint'));
 expect('signed webhooks only', code(flowCode(flow), 'receive').includes('verifyWebhookSignature: true'));
 for (const shared of [...templates.map(([, draft]) => ({ mode: 'template', draft })), ...flows.map(([, draft]) => ({ mode: 'flow', draft }))]) {
     expect(`${shared.draft.name} to survive its link`, JSON.stringify(fromHash(toHash(shared))) === JSON.stringify(shared));

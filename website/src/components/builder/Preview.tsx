@@ -184,6 +184,23 @@ export function FlowPreview({
                             screen={flow.screens[screen]?.id}
                             onScreenChange={(id) => onScreen(flow.screens.findIndex((s) => s.id === id))}
                             onClose={() => show(false)}
+                            onDataExchange={async (request) => {
+                                onEvent({
+                                    version: '3.0',
+                                    action: 'data_exchange',
+                                    ...request,
+                                    flow_token: 'unused',
+                                });
+                                // Long enough to notice that a server is asked. It answers with the example choices.
+                                await new Promise((resolve) => setTimeout(resolve, 600));
+                                const next = flow.screens.findIndex(({ id }) => id === request.screen) + 1;
+                                return next < flow.screens.length
+                                    ? { screen: flow.screens[next].id }
+                                    : {
+                                          screen: 'SUCCESS',
+                                          data: { extension_message_response: { params: request.data } },
+                                      };
+                            }}
                             onComplete={(payload) => {
                                 const told = repeated(nameScreens(draft).flatMap(({ fields }) => fields));
                                 const answer = told && payload[told.name];

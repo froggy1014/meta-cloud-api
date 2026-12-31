@@ -263,6 +263,29 @@ describe('the account', () => {
         expect(mock.requestsTo('POST', '/42/publish')).toHaveLength(1);
     });
 
+    it('sends a Flow with live choices only with its endpoint', async () => {
+        mock.on('POST', '/777/flows', () => ({ id: '42', success: true, validation_errors: [] }));
+        mock.on('POST', '/42/assets', () => ({ success: true, validation_errors: [] }));
+        mock.on('POST', '/42', () => ({ success: true }));
+        mock.on('GET', '/42', () => ({ id: '42' }));
+        const { call, asked } = await connect('accept');
+        const live = flowStarters.find(({ id }) => id === 'live')?.draft as (typeof flowStarters)[0]['draft'];
+        const endpoint = 'https://example.com/api/flow';
+        expect((await call('design_flow', { ...live })).said).toContain('- Time: (from the server)');
+        expect((await call('submit_flow', { draft: live.name })).said).toContain('as endpoint');
+        expect(mock.requests).toHaveLength(0);
+        expect((await call('submit_flow', { draft: live.name, endpoint })).said).toContain('Before publish_flow');
+        expect(asked.at(-1)).toContain(`Answers go to: ${endpoint}`);
+        expect(mock.requestsTo('POST', '/777/flows')[0].body).toMatchObject({ endpoint_uri: endpoint });
+        await call('submit_flow', { draft: live.name, endpoint, flowId: '42' });
+        expect(mock.requestsTo('POST', '/42')[0].body).toMatchObject({ endpoint_uri: endpoint });
+        const { said } = await call('get_code', { kind: 'flow', draft: live.name });
+        for (const file of ['send.ts', 'app/api/flow/route.ts', 'flow-keys.ts']) expect(said).toContain(`${file}:`);
+
+        await call('design_flow', booking);
+        expect((await call('submit_flow', { draft: booking.name, endpoint })).said).toContain('needs no endpoint');
+    });
+
     it('replaces a template only when the update can carry the whole draft', async () => {
         let language = 'ko';
         mock.on('GET', '/777/message_templates', () => ({

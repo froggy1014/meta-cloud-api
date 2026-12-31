@@ -28,7 +28,15 @@ interface Props {
     onScreen: (index: number) => void;
 }
 
-function Field({ field, path, onChange }: { field: FieldDraft; path: string; onChange: (field: FieldDraft) => void }) {
+interface FieldProps {
+    field: FieldDraft;
+    path: string;
+    /** Whether a screen comes before it, whose answers the server can use. */
+    later: boolean;
+    onChange: (field: FieldDraft) => void;
+}
+
+function Field({ field, path, later, onChange }: FieldProps) {
     const set = (change: Partial<FieldDraft>) => onChange({ ...field, ...change });
     return (
         <>
@@ -43,6 +51,18 @@ function Field({ field, path, onChange }: { field: FieldDraft; path: string; onC
             />
             {hasOptions(field.kind) && (
                 <div className="bd-options">
+                    {(later || field.live) && (
+                        <Check
+                            label="Get the choices from my server"
+                            checked={field.live === true}
+                            onChange={(live) => set({ live: live || undefined })}
+                        />
+                    )}
+                    {field.live && (
+                        <p className="bd-live">
+                            Your server gets the answers so far and returns what is free. These are examples:
+                        </p>
+                    )}
                     {field.options.map((option, i) => (
                         // biome-ignore lint/suspicious/noArrayIndexKey: options have no identity besides their position
                         <div key={i}>
@@ -188,6 +208,7 @@ export default function FlowForm({ draft, onChange, screen: index, onScreen }: P
                         <Field
                             field={field}
                             path={`${path}.fields.${i}`}
+                            later={index > 0}
                             onChange={(next) => setScreen({ fields: replaceAt(screen.fields, i, next) })}
                         />
                     </div>

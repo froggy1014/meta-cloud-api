@@ -156,6 +156,48 @@ export const flowStarters: Starter<FlowDraft>[] = [
         },
     },
     {
+        id: 'live',
+        label: 'Live times',
+        business: 'Fade & Co',
+        draft: {
+            name: 'Haircut booking',
+            category: 'APPOINTMENT_BOOKING',
+            message: 'Pick a day and we’ll show you the times that are still free.',
+            button: 'Book a cut',
+            screens: [
+                {
+                    title: 'Book a cut',
+                    button: 'See free times',
+                    fields: [
+                        { kind: 'date', label: 'Date', required: true, input: 'text', options: [] },
+                        {
+                            kind: 'radio',
+                            label: 'Barber',
+                            required: true,
+                            input: 'text',
+                            options: ['Anyone', 'Mina', 'Leo'],
+                        },
+                    ],
+                },
+                {
+                    title: 'Free times',
+                    button: 'Book this time',
+                    fields: [
+                        {
+                            kind: 'radio',
+                            label: 'Time',
+                            required: true,
+                            input: 'text',
+                            options: ['10:00', '11:30', '15:00'],
+                            live: true,
+                        },
+                        { kind: 'input', label: 'Name', required: true, input: 'text', options: [] },
+                    ],
+                },
+            ],
+        },
+    },
+    {
         id: 'feedback',
         label: 'Feedback',
         business: 'Northside Parcel',
