@@ -126,20 +126,35 @@ interface FlowPart {
     [key: string]: unknown;
 }
 
+/** What a part does when it is used: `opens DETAILS`, `data_exchange`. */
+function actions(part: FlowPart): string {
+    return Object.entries(part)
+        .filter(([key, value]) => /^on-.*-action$/.test(key) && value)
+        .map(([, value]) => {
+            const { name, next, url } = value as { name?: string; next?: { name?: string }; url?: string };
+            return ` (${name === 'navigate' ? `opens ${next?.name}` : [name, url].filter(Boolean).join(' ')})`;
+        })
+        .join('');
+}
+
 /** The screens of a Flow JSON, ours or the one Meta holds. */
-export function readableScreens(json: { screens: { title?: string; layout: { children: object[] } }[] }): string {
+export function readableScreens(json: {
+    screens: { id?: string; title?: string; layout: { children: object[] } }[];
+}): string {
     const line = (part: FlowPart): string[] => {
         const inside = [part.children, part.then, part.else].filter(Array.isArray).flat() as FlowPart[];
         if (inside.length) return inside.flatMap(line);
-        if (part.type === 'Footer') return [`[${part.label}]`];
+        if (part.type === 'Footer') return [`[${part.label}]${actions(part)}`];
         const options = part['data-source'];
         const choices = Array.isArray(options) ? options.map(({ title }) => title).join(' / ') : options;
         return [
-            `- ${part.label ?? [part.text ?? part.type].flat().join(' ')}${choices ? `: ${choices}` : ''}${part.required === false ? ' (optional)' : ''}`,
+            `- ${part.label ?? [part.text ?? part.type].flat().join(' ')}${choices ? `: ${choices}` : ''}${part.required === false ? ' (optional)' : ''}${actions(part)}`,
         ];
     };
     return json.screens
-        .map(({ title, layout }) => [`# ${title ?? ''}`, ...(layout.children as FlowPart[]).flatMap(line)].join('\n'))
+        .map(({ id, title, layout }) =>
+            [`# ${title ?? ''} (${id})`, ...(layout.children as FlowPart[]).flatMap(line)].join('\n'),
+        )
         .join('\n\n');
 }
 

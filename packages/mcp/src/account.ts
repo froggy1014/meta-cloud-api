@@ -1,6 +1,6 @@
 /** The user's own WhatsApp account: credentials, the client, and uploads of sample files. */
-import { readFileSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { constants, readFileSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import WhatsApp, { WhatsAppApiError } from 'meta-cloud-api';
@@ -65,11 +65,19 @@ export async function sampleFile(header: string, path: string) {
     const [kind, type] = FILES[extname(file).toLowerCase()] ?? [];
     if (!type || kind !== header)
         throw new Error(`An ${header} header takes a jpg, png, mp4 or pdf file that matches it`);
-    const info = await stat(file);
-    if (!info.isFile()) throw new Error(`${file} is not a file`);
-    if (info.size > MAX_MB[header] * 1024 * 1024)
-        throw new Error(`Meta takes ${header} files up to ${MAX_MB[header]} MB`);
-    return { path: file, type, bytes: await readFile(file) };
+    const limit = MAX_MB[header] * 1024 * 1024;
+    // Not blocking, so that a pipe is refused instead of waited for.
+    const handle = await open(file, constants.O_RDONLY | constants.O_NONBLOCK);
+    try {
+        const info = await handle.stat();
+        if (!info.isFile()) throw new Error(`${file} is not a file`);
+        if (info.size > limit) throw new Error(`Meta takes ${header} files up to ${MAX_MB[header]} MB`);
+        const { buffer, bytesRead } = await handle.read(Buffer.alloc(info.size), 0, info.size, 0);
+        if (bytesRead !== info.size) throw new Error(`${file} changed while it was read`);
+        return { path: file, type, bytes: buffer };
+    } finally {
+        await handle.close();
+    }
 }
 
 /**
@@ -77,7 +85,7 @@ export async function sampleFile(header: string, path: string) {
  * Docs: https://developers.facebook.com/docs/graph-api/guides/upload
  */
 export async function uploadSample(wa: WhatsApp, file: Awaited<ReturnType<typeof sampleFile>>): Promise<string> {
-    const { accessToken } = credentials();
+    const accessToken = wa.config.CLOUD_API_ACCESS_TOKEN;
     const graph = async (path: string, init: RequestInit = {}) => {
         const response = await fetch(`https://graph.facebook.com/${path}`, {
             ...init,

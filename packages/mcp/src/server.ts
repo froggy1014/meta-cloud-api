@@ -58,6 +58,10 @@ const fullLink = z
         'The short link opens on this computer while this session runs. True gives a long one that always works.',
     );
 
+/** Meta also finds names that only contain the one asked for. */
+const storedTemplates = async (wa: WhatsApp, name: string) =>
+    (await wa.templates.getTemplates({ name, limit: 100 })).data.filter((template) => template.name === name);
+
 export function createServer(): McpServer {
     const server = new McpServer(
         { name: 'whatsapp', version: typeof __VERSION__ === 'string' ? __VERSION__ : '0.0.0' },
@@ -83,9 +87,16 @@ export function createServer(): McpServer {
      * when the question was closed without an answer, the call stops and the agent has to ask: it gets a code that
      * works once, for this request only. Returns the answer to give instead of going on.
      */
-    async function refused(question: string, request: unknown, code?: string): Promise<CallToolResult | undefined> {
+    async function refused(
+        wa: WhatsApp,
+        question: string,
+        request: unknown,
+        code?: string,
+    ): Promise<CallToolResult | undefined> {
+        // The account counts too: the .env file may name another one by the next call.
+        const { CLOUD_API_ACCESS_TOKEN: token, WA_BUSINESS_ACCOUNT_ID: account, WA_PHONE_NUMBER_ID: phone } = wa.config;
         const key = createHash('sha256')
-            .update(JSON.stringify([question, request]))
+            .update(JSON.stringify([question, request, token, account, phone]))
             .digest('hex');
         if (code && waiting.get(code) === key) {
             waiting.delete(code);
@@ -258,9 +269,13 @@ export function createServer(): McpServer {
             const file = media && headerFile ? await sampleFile(type, headerFile) : undefined;
             if (templateId) {
                 // An update carries only the content, so the rest must already match.
-                const now = await wa.templates.getTemplate(templateId);
-                for (const key of ['name', 'language', 'category'] as const) {
-                    if (now[key] && (now[key] as string) !== draft[key]) {
+                const now = (await storedTemplates(wa, draft.name)).find((template) => template.id === templateId);
+                if (!now)
+                    throw new Error(
+                        `Template ${templateId} is not called "${draft.name}". An update cannot rename it.`,
+                    );
+                for (const key of ['language', 'category'] as const) {
+                    if ((now[key] as string) !== draft[key]) {
                         throw new Error(
                             `Template ${templateId} has ${key} ${now[key]}, which an update cannot change. The draft has ${draft[key]}.`,
                         );
@@ -269,10 +284,12 @@ export function createServer(): McpServer {
             }
             const what = `"${draft.name}" (${draft.category}, ${draft.language})`;
             const stop = await refused(
+                wa,
                 [
                     templateId
                         ? `Replace the content of template ${templateId}, ${what}, and send it for review?`
                         : `Submit ${what} to Meta for review?`,
+                    `Account: ${wa.config.WA_BUSINESS_ACCOUNT_ID}`,
                     file && `Sample file: ${file.path}`,
                     readable(shared),
                 ]
@@ -320,12 +337,17 @@ export function createServer(): McpServer {
             const question = flowId
                 ? `Replace the screens of the unpublished Flow ${flowId}?`
                 : `Create the unpublished Flow "${name}" (${shared.draft.category})?`;
-            const stop = await refused(`${question}\n\n${readableScreens(json)}`, [flowId, json], approval);
+            const stop = await refused(
+                wa,
+                `${question}\n\nAccount: ${wa.config.WA_BUSINESS_ACCOUNT_ID}\n\n${readableScreens(json)}`,
+                [flowId, json],
+                approval,
+            );
             if (stop) return stop;
 
             const result = flowId
                 ? { ...(await wa.flows.updateFlowJson(flowId, { file: json })), id: flowId }
-                : await wa.flows.createFlow(credentials().businessAcctId, {
+                : await wa.flows.createFlow(wa.config.WA_BUSINESS_ACCOUNT_ID, {
                       name,
                       categories: [shared.draft.category] as unknown as FlowBody['categories'],
                       flow_json: JSON.stringify(json),
@@ -355,6 +377,7 @@ export function createServer(): McpServer {
             const flow = await wa.flows.getFlow(flowId);
             const content = await storedFlow(wa, flowId);
             const stop = await refused(
+                wa,
                 `Publish the Flow "${'name' in flow ? flow.name : flowId}" (${flowId})? A published Flow cannot be edited or deleted.\n\n${readableScreens(JSON.parse(content))}`,
                 content,
                 approval,
@@ -404,7 +427,7 @@ export function createServer(): McpServer {
         },
         guard(async () => {
             const wa = client('accessToken', 'businessAcctId');
-            return text(pretty((await wa.flows.listFlows(credentials().businessAcctId)).data));
+            return text(pretty((await wa.flows.listFlows(wa.config.WA_BUSINESS_ACCOUNT_ID)).data));
         }),
     );
 
@@ -448,14 +471,24 @@ export function createServer(): McpServer {
                 'phoneNumberId',
                 ...(message.type === 'template' ? (['businessAcctId'] as const) : []),
             );
-            let stored = '';
-            if (message.type === 'template') {
+            const { WA_PHONE_NUMBER_ID: sender, WA_BUSINESS_ACCOUNT_ID: account } = wa.config;
+            const read = async () => {
+                if (message.type !== 'template') return [];
                 const { name, language } = message;
-                const { data } = await wa.templates.getTemplates({ name, limit: 100 });
-                const found = data.find((t) => t.name === name && (t.language as string) === language);
+                const found = (await storedTemplates(wa, name)).find((t) => (t.language as string) === language);
                 if (!found)
                     throw new Error(`The account has no template "${name}" in ${language}. See list_templates.`);
-                stored = readableTemplate(found.components ?? []);
+                return found.components ?? [];
+            };
+            const stored = await read();
+            if (message.type === 'template') {
+                // Meta looks the name up in the sender's account, so the text shown has to come from there.
+                const { data } = await wa.phoneNumbers.getPhoneNumbers();
+                if (!data.some((phone) => phone.id === String(sender))) {
+                    throw new Error(
+                        `Phone number ${sender} does not belong to account ${account}. Correct .env.local.`,
+                    );
+                }
             }
             const [shown, send]: [string, () => Promise<{ messages: { id: string }[] }>] =
                 message.type === 'text'
@@ -475,15 +508,25 @@ export function createServer(): McpServer {
                             },
                         ]
                       : [
-                            `Template ${message.name} (${message.language}):\n${stored}\n\nFilled with: ${pretty(message.components)}`,
+                            `Template ${message.name} (${message.language}):\n${readableTemplate(stored)}\n\nFilled with: ${pretty(message.components)}`,
                             () => {
                                 const { name, language, components } = message;
                                 const body = { name, language, ...(components.length && { components }) };
                                 return wa.messages.template({ to, body: body as unknown as TemplateMessage });
                             },
                         ];
-            const stop = await refused(`Send this WhatsApp message to ${to}?\n\n${shown}`, message, approval);
+            const stop = await refused(
+                wa,
+                `Send this WhatsApp message to ${to}, from the phone number with id ${sender}?\n\n${shown}`,
+                [message, stored],
+                approval,
+            );
             if (stop) return stop;
+            if (pretty(await read()) !== pretty(stored)) {
+                throw new Error(
+                    'The template changed while the user was asked. Nothing was sent. Call send_message again.',
+                );
+            }
             const { messages } = await send();
             return text(
                 `Meta accepted it: ${messages[0]?.id}. That is not delivery yet; the status arrives at the webhook.`,

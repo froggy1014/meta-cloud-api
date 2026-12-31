@@ -261,14 +261,18 @@ describe('the account', () => {
 
     it('replaces a template only when the update can carry the whole draft', async () => {
         let language = 'ko';
-        mock.on('GET', '/31', () => ({ id: '31', name: good.name, language, category: 'UTILITY' }));
+        mock.on('GET', '/777/message_templates', () => ({
+            data: [{ id: '31', name: good.name, language, category: 'UTILITY' }],
+        }));
         mock.on('POST', '/31', () => ({ success: true }));
         const { call } = await connect('accept');
         await call('design_template', good);
         expect((await call('submit_template', { draft: good.name, templateId: '31' })).said).toContain('was replaced');
         language = 'en_US';
         expect((await call('submit_template', { draft: good.name, templateId: '31' })).said).toContain('cannot change');
+        expect((await call('submit_template', { draft: good.name, templateId: '32' })).said).toContain('is not called');
         expect(mock.requestsTo('POST', '/31')).toHaveLength(1);
+        expect(mock.requestsTo('POST', '/32')).toHaveLength(0);
     });
 
     it('refuses ids that would send the token elsewhere', async () => {
@@ -287,6 +291,7 @@ describe('the account', () => {
         mock.on('GET', '/777/message_templates', () => ({
             data: [{ name: 'hello', language: 'ko', components: parts }],
         }));
+        mock.on('GET', '/777/phone_numbers', () => ({ data: [{ id: '555' }] }));
         const to = '15551234567';
         const components = [{ type: 'body', parameters: [{ type: 'text', text: 'Ana' }] }];
         await call('send_message', { to, message: { type: 'text', body: 'Hi' } });
@@ -302,6 +307,51 @@ describe('the account', () => {
             { type: 'template', template: { name: 'hello', language: { code: 'ko' }, components } },
             { type: 'interactive', interactive: { action: { parameters: { flow_id: '42', mode: 'draft' } } } },
         ]);
+    });
+
+    it('sends a template only as it was shown, from its own account', async () => {
+        let body = 'Hello';
+        let phone = '556';
+        mock.on('GET', '/777/phone_numbers', () => ({ data: [{ id: phone }] }));
+        mock.on('GET', '/777/message_templates', () => ({
+            data: [{ name: 'hello', language: 'ko', components: [{ type: 'BODY', text: body }] }],
+        }));
+        const { call } = await connect();
+        const send = async (approval?: string) =>
+            (
+                await call('send_message', {
+                    to: '15551234567',
+                    message: { type: 'template', name: 'hello', language: 'ko' },
+                    approval,
+                })
+            ).said;
+        expect(await send()).toContain('does not belong');
+        phone = '555';
+        const code = (await send()).match(/approval: "(\w+)"/)?.[1];
+        body = 'Changed';
+        expect(await send(code)).toContain('Nothing was sent yet');
+        body = 'Hello';
+        expect(await send(code)).toContain('Meta accepted it');
+        expect(mock.sentMessages()).toHaveLength(1);
+    });
+
+    it('does not carry an approval over to another account', async () => {
+        const { call } = await connect();
+        const message = { type: 'text', body: 'Hi' };
+        const send = (approval?: string) => call('send_message', { to: '15551234567', message, approval });
+        const code = (await send()).said.match(/approval: "(\w+)"/)?.[1];
+        vi.stubEnv('WA_PHONE_NUMBER_ID', '556');
+        expect((await send(code)).said).toContain('id 556');
+        expect(mock.sentMessages()).toHaveLength(0);
+    });
+
+    it('refuses sample files that are too large', async () => {
+        writeFileSync(join(project, 'big.png'), Buffer.alloc(5 * 1024 * 1024 + 1));
+        const { call, asked } = await connect('accept');
+        await call('design_template', { ...good, header: { type: 'image' } });
+        const { said } = await call('submit_template', { draft: good.name, headerFile: 'big.png' });
+        expect(said).toContain('up to 5 MB');
+        expect(asked).toHaveLength(0);
     });
 
     it('asks Meta for the reason of a rejection', async () => {
