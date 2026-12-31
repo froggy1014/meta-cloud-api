@@ -1,5 +1,16 @@
 # meta-cloud-api-mcp
 
+## 3.0.0
+
+### Major Changes
+
+- 3a78f90: Node.js 22 or later is required. The hosted server is unchanged.
+
+### Patch Changes
+
+- Updated dependencies [3a78f90]
+  - meta-cloud-api@4.0.0
+
 ## 2.3.0
 
 ### Minor Changes
