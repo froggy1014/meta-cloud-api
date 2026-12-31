@@ -3,6 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generateXHub256Sig, generateXHub256SigAsync } from '../generateXHub256Sig';
 import { isValidWebhookSignature, verifyWebhookSignature } from '../webhookUtils';
 
+/**
+ * Hides node:crypto from the SDK, as on edge runtimes. `process` itself stays,
+ * because Vitest needs it while a test is waiting.
+ */
+function withoutNodeCrypto() {
+    vi.stubGlobal('process', Object.create(process, { getBuiltinModule: { value: undefined } }));
+}
+
 const secret = 'app-secret';
 const body = '{"object":"whatsapp_business_account","entry":[{"id":"1","changes":[]}]}';
 const signature = createHmac('sha256', secret).update(body).digest('hex');
@@ -33,7 +41,7 @@ describe('verifyWebhookSignature (Web Crypto)', () => {
     });
 
     it('works without node:crypto (edge runtimes)', async () => {
-        vi.stubGlobal('process', undefined);
+        withoutNodeCrypto();
         expect(await verifyWebhookSignature(body, `sha256=${signature}`, secret)).toBe(true);
         expect(() => isValidWebhookSignature(body, `sha256=${signature}`, secret)).toThrow(/node:crypto/);
     });

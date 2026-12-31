@@ -8,6 +8,14 @@ import {
     encryptFlowResponseAsync,
 } from '../flowEncryptionUtils';
 
+/**
+ * Hides node:crypto from the SDK, as on edge runtimes. `process` itself stays,
+ * because Vitest needs it while a test is waiting.
+ */
+function withoutNodeCrypto() {
+    vi.stubGlobal('process', Object.create(process, { getBuiltinModule: { value: undefined } }));
+}
+
 const passphrase = 'test-passphrase';
 const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
 const keys = {
@@ -81,14 +89,14 @@ describe('decryptFlowRequestAsync', () => {
     it('decrypts an unencrypted PKCS#8 key without node:crypto (edge runtimes)', async () => {
         const { body } = metaRequest(payload);
         const cfg = config(keys.pkcs8Plain, '');
-        vi.stubGlobal('process', undefined);
+        withoutNodeCrypto();
         expect((await decryptFlowRequestAsync(body, cfg)).decryptedBody).toEqual(payload);
     });
 
     it('explains how to convert an encrypted key when node:crypto is missing', async () => {
         const { body } = metaRequest(payload);
         const cfg = config(keys.pkcs8Encrypted);
-        vi.stubGlobal('process', undefined);
+        withoutNodeCrypto();
         await expect(decryptFlowRequestAsync(body, cfg)).rejects.toThrow(/openssl pkcs8 -topk8 -nocrypt/);
     });
 
@@ -132,7 +140,7 @@ describe('encryptFlowResponseAsync', () => {
     it('round-trips with decryptFlowRequestAsync without node:crypto', async () => {
         const { body, aesKey, iv } = metaRequest(payload);
         const cfg = config(keys.pkcs8Plain, '');
-        vi.stubGlobal('process', undefined);
+        withoutNodeCrypto();
         const { aesKeyBuffer, initialVectorBuffer } = await decryptFlowRequestAsync(body, cfg);
         const encrypted = await encryptFlowResponseAsync(
             { data: { status: 'active' } },
