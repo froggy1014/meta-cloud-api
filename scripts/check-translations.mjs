@@ -6,9 +6,12 @@
 // A translation must keep the code blocks, inline code, headings, components and links of its original, and its
 // links must lead to pages and headings that exist. scripts/translations.json holds the hash of the original each
 // translation was made from. When the original has changed since, the translation is reported as out of date and only
-// its links are checked; that is a warning, so an English fix never waits for a translation.
+// its links are checked. That is a warning, so an English fix never waits for a translation, but an error for a
+// translation this branch edits: it has to be brought up to date first. The branch is compared with TRANSLATIONS_BASE,
+// or with where it left origin/main.
 //
 // --accept records the current originals for the given translations (all of them without a list), after updating them.
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -140,6 +143,20 @@ function linkProblems({ file, locale }, links) {
     return problems;
 }
 
+/** The files this branch changes, committed or not. Empty when the base is not known, as in a shallow clone. */
+function changedFiles() {
+    const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' }).trim();
+    try {
+        const base = process.env.TRANSLATIONS_BASE || git('merge-base', 'origin/main', 'HEAD');
+        const files = git('-c', 'core.quotePath=false', 'diff', '--name-only', base);
+        return new Set(files.split('\n'));
+    } catch (error) {
+        // CI names its base, so there a failure is a mistake in the workflow.
+        if (process.env.TRANSLATIONS_BASE) throw error;
+        return new Set();
+    }
+}
+
 /** What is only in one of two lists, as text. */
 function difference(expected, actual) {
     const left = [...actual];
@@ -183,6 +200,7 @@ const all = translations();
 const [flag, ...files] = process.argv.slice(2);
 const accept = flag === '--accept';
 let recorded = manifest;
+const changed = changedFiles();
 
 if (accept) {
     const accepted = files.map((file) => relative(root, resolve(file)));
@@ -218,6 +236,8 @@ for (const translation of all) {
     }
     for (const problem of linkProblems(translation, parse(file).links)) fail(file, problem);
     if (!recorded[file]) fail(file, 'not in scripts/translations.json, run pnpm docs:check-translations --accept');
+    else if (recorded[file] !== hash(source) && changed.has(file))
+        fail(file, `edited while out of date, bring it up to date with ${source} and run --accept ${file}`);
     else if (recorded[file] !== hash(source)) warn(file, `out of date, ${source} has changed`);
     else for (const problem of compare(translation)) fail(file, problem);
 }
