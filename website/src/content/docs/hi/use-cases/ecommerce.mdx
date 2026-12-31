@@ -1,0 +1,246 @@
+---
+title: WhatsApp E-Commerce Notifications
+description: official Cloud API से, Node.js और TypeScript में WhatsApp order confirmations, shipping updates और product catalog भेजें।
+---
+
+## आप क्या बनाएँगे
+
+एक e-commerce notification system, जो WhatsApp पर order confirmations, shipping updates और delivery alerts भेजता है। customers interactive list messages से product catalogs भी browse कर सकते हैं और rich media वाले product previews पा सकते हैं।
+
+## Architecture
+
+data flow ऐसे चलता है:
+
+1. customer आपकी website या app पर order देता है।
+2. आपका order management system SDK के ज़रिए WhatsApp notification trigger करता है।
+3. order details वाले, पहले से approved template message से order confirmation भेजा जाता है।
+4. order आगे बढ़ने पर shipping और delivery updates अपने-आप भेजे जाते हैं।
+5. customers जवाब देकर interactive messages से आपका product catalog browse कर सकते हैं।
+6. delivery status webhooks confirm करते हैं कि notifications मिले और पढ़े गए।
+
+## Step-by-Step Implementation
+
+### 1. SDK Initialize करें
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+import { ComponentTypesEnum, LanguagesEnum, ParametersTypesEnum } from 'meta-cloud-api/enums';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID!,
+});
+```
+
+### 2. Order Confirmation भेजें
+
+customer के checkout पूरा करने के बाद order details वाला confirmation template भेजें।
+
+```typescript
+interface Order {
+    id: string;
+    customerPhone: string;
+    customerName: string;
+    total: string;
+    items: Array<{ name: string; quantity: number }>;
+}
+
+async function sendOrderConfirmation(order: Order) {
+    await client.messages.template({
+        to: order.customerPhone,
+        body: {
+            name: 'order_confirmation',
+            language: { policy: 'deterministic', code: LanguagesEnum.English_US },
+            components: [
+                {
+                    type: ComponentTypesEnum.Body,
+                    parameters: [
+                        { type: ParametersTypesEnum.Text, text: order.customerName },
+                        { type: ParametersTypesEnum.Text, text: order.id },
+                        { type: ParametersTypesEnum.Text, text: order.total },
+                    ],
+                },
+            ],
+        },
+    });
+}
+```
+
+### 3. Shipping Updates भेजें
+
+order ship होने पर customers को tracking information के साथ बताएँ।
+
+```typescript
+async function sendShippingUpdate(customerPhone: string, orderId: string, trackingUrl: string) {
+    await client.messages.template({
+        to: customerPhone,
+        body: {
+            name: 'shipping_update',
+            language: { policy: 'deterministic', code: LanguagesEnum.English_US },
+            components: [
+                {
+                    type: ComponentTypesEnum.Body,
+                    parameters: [
+                        { type: ParametersTypesEnum.Text, text: orderId },
+                        { type: ParametersTypesEnum.Text, text: trackingUrl },
+                    ],
+                },
+            ],
+        },
+    });
+}
+```
+
+### 4. Image के साथ Delivery Confirmation भेजें
+
+order deliver होने पर, दरवाज़े पर रखे package की photo के साथ confirmation भेजें।
+
+```typescript
+async function sendDeliveryConfirmation(customerPhone: string, orderId: string, photoUrl?: string) {
+    if (photoUrl) {
+        await client.messages.image({
+            to: customerPhone,
+            body: {
+                link: photoUrl,
+                caption: `Your order ${orderId} has been delivered! Here is a photo of your package.`,
+            },
+        });
+    }
+
+    await client.messages.interactive({
+        to: customerPhone,
+        body: {
+            type: 'button',
+            body: {
+                text: `Order ${orderId} has been delivered. How was your experience?`,
+            },
+            action: {
+                buttons: [
+                    { type: 'reply', reply: { id: `rate_good_${orderId}`, title: 'Great!' } },
+                    { type: 'reply', reply: { id: `rate_issue_${orderId}`, title: 'Had an issue' } },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 5. Product Catalog Browsing
+
+customers को interactive list messages से products browse करने दें।
+
+```typescript
+async function sendProductCatalog(to: string) {
+    await client.messages.interactive({
+        to,
+        body: {
+            type: 'list',
+            header: { type: 'text', text: 'Our Products' },
+            body: {
+                text: 'Browse our latest collection. Tap a product to learn more.',
+            },
+            action: {
+                button: 'View Products',
+                sections: [
+                    {
+                        title: 'New Arrivals',
+                        rows: [
+                            { id: 'prod_wireless_earbuds', title: 'Wireless Earbuds', description: '$49.99 - Noise cancelling' },
+                            { id: 'prod_smart_watch', title: 'Smart Watch Pro', description: '$199.99 - Heart rate & GPS' },
+                            { id: 'prod_phone_case', title: 'Premium Phone Case', description: '$29.99 - Shock resistant' },
+                        ],
+                    },
+                    {
+                        title: 'Best Sellers',
+                        rows: [
+                            { id: 'prod_charger', title: 'Fast Charger 65W', description: '$34.99 - USB-C compatible' },
+                            { id: 'prod_backpack', title: 'Tech Backpack', description: '$79.99 - Laptop compartment' },
+                        ],
+                    },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 6. Image के साथ Product Details भेजें
+
+customer के कोई product चुनने पर एक rich preview भेजें।
+
+```typescript
+const PRODUCTS: Record<string, { name: string; price: string; imageUrl: string; description: string }> = {
+    prod_wireless_earbuds: { name: 'Wireless Earbuds', price: '$49.99', imageUrl: 'https://shop.example.com/images/earbuds.jpg', description: 'Premium noise-cancelling earbuds with 24-hour battery life and IPX5 water resistance.' },
+    prod_smart_watch: { name: 'Smart Watch Pro', price: '$199.99', imageUrl: 'https://shop.example.com/images/watch.jpg', description: 'Advanced fitness tracking with heart rate, GPS, sleep monitoring, and 5-day battery.' },
+};
+
+async function sendProductDetail(to: string, productId: string) {
+    const product = PRODUCTS[productId];
+    if (!product) return;
+
+    await client.messages.image({
+        to,
+        body: {
+            link: product.imageUrl,
+            caption: `*${product.name}* - ${product.price}\n\n${product.description}`,
+        },
+    });
+
+    await client.messages.interactive({
+        to,
+        body: {
+            type: 'button',
+            body: { text: `Would you like to order ${product.name}?` },
+            action: {
+                buttons: [
+                    { type: 'reply', reply: { id: `buy_${productId}`, title: 'Buy Now' } },
+                    { type: 'reply', reply: { id: 'browse_more', title: 'Browse More' } },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 7. अपने Order System से जोड़ें
+
+अपने backend के order lifecycle events handle करें।
+
+```typescript
+// Call these from your order management system
+async function onOrderCreated(order: Order) {
+    await sendOrderConfirmation(order);
+}
+
+async function onOrderShipped(customerPhone: string, orderId: string, trackingUrl: string) {
+    await sendShippingUpdate(customerPhone, orderId, trackingUrl);
+}
+
+async function onOrderDelivered(customerPhone: string, orderId: string, photoUrl?: string) {
+    await sendDeliveryConfirmation(customerPhone, orderId, photoUrl);
+}
+```
+
+## पूरा Code उदाहरण
+
+ऊपर वाला system e-commerce notifications का पूरा lifecycle cover करता है:
+
+1. **Order confirmation** customer के नाम, order ID और total वाले template messages से
+2. **Shipping updates** tracking URL वाले templates से
+3. **Delivery confirmation** proof-of-delivery photo और satisfaction rating के साथ
+4. **Product catalog** की interactive lists से browsing
+5. **Product details** images और buy/browse buttons के साथ
+
+इस्तेमाल हुए मुख्य SDK methods:
+
+- order के transactional notifications के लिए `client.messages.template()`
+- product catalogs के लिए `type: 'list'` के साथ `client.messages.interactive()`
+- quick actions के लिए `type: 'button'` के साथ `client.messages.interactive()`
+- product photos और delivery confirmation के लिए `client.messages.image()`
+
+## अगले कदम
+
+- [Messages API](/hi/api/messages/) -- media और interactive समेत सभी message types
+- [Templates API](/hi/api/templates/) -- order confirmation और shipping templates बनाएँ
+- [Webhook का परिचय](/hi/webhooks/overview/) -- delivery status और customer के जवाब track करें

@@ -1,0 +1,51 @@
+---
+title: "WhatsApp TypeScript SDK: Pengantar"
+description: meta-cloud-api adalah TypeScript SDK open source untuk WhatsApp Cloud API milik Meta. Lihat cakupan, kebutuhan, dan contoh pesan pertama.
+---
+
+**meta-cloud-api** adalah TypeScript SDK open source untuk WhatsApp Cloud API resmi. SDK ini mengirim pesan, mengelola template, Flows, panggilan, dan nomor telepon, serta mengubah webhook menjadi pesan bertipe, tanpa dependensi runtime. Lisensinya MIT dan tidak berafiliasi dengan Meta.
+
+## Mengapa meta-cloud-api?
+
+- **Type-safe** — Mode strict TypeScript penuh dengan tipe untuk setiap endpoint
+- **Lengkap** — 22 modul, dari pesan dan template hingga Flows, panggilan, dan pembayaran
+- **Modular** — Impor yang bisa di-tree-shake, pakai hanya yang Anda perlukan
+- **Gunakan server Anda sendiri** — [Satu handler webhook](/id/guides/any-framework/) untuk Next.js, Express, NestJS, Fastify, Hono, Bun, Deno, Workers, dan lainnya
+
+## Contoh Singkat
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+
+// Send a text message
+await client.messages.text({ to: '15551234567', body: 'Hello!' });
+
+// Send a template message
+await client.messages.template({
+    to: '15551234567',
+    body: {
+        name: 'hello_world',
+        language: { code: 'en_US' },
+    },
+});
+```
+
+## Prasyarat
+
+- Node.js 22 atau yang lebih baru, atau [Bun, Deno, Cloudflare Workers atau Vercel Edge](/id/guides/runtimes/)
+- [Meta WhatsApp Business Account](https://business.facebook.com/)
+- Access token Cloud API, ID nomor telepon, dan WABA ID
+
+## Langkah Berikutnya
+
+- [Instalasi](/id/getting-started/installation/) — Tambahkan SDK ke proyek Anda
+- [Mulai Cepat](/id/getting-started/quick-start/) — Kirim pesan pertama Anda
+- [Arsitektur](/id/core-concepts/architecture/) — Pahami cara kerja SDK
+- [Bandingkan SDK WhatsApp](/id/getting-started/why-meta-cloud-api/) — Lihat alternatifnya secara berdampingan
+- [FAQ](/id/getting-started/faq/) — Biaya, batasan, dan cara memilih library

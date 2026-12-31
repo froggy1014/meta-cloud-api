@@ -1,0 +1,273 @@
+---
+title: WhatsApp Cloud API Node.js Quick Start
+description: 5 मिनट से कम में Node.js से पहला WhatsApp मैसेज भेजें, फिर typed calls से media, interactive और template मैसेज आज़माएँ।
+---
+
+यह guide आपको meta-cloud-api से 5 मिनट से कम में अपना पहला WhatsApp मैसेज भेजने में मदद करेगी।
+
+:::tip[नया प्रोजेक्ट शुरू कर रहे हैं?]
+`npm create whatsapp-app@latest my-bot` एक चलता हुआ app scaffold करता है जो बिना Meta account के चलता है। देखें [create-whatsapp-app](/hi/getting-started/create-whatsapp-app/)।
+:::
+
+## पहले से क्या चाहिए
+
+शुरू करने से पहले पक्का करें कि आपने:
+
+- ✓ meta-cloud-api install कर लिया है ([Installation Guide](/hi/getting-started/installation/))
+- ✓ अपने credentials के साथ environment variables set कर लिए हैं
+- ✓ मैसेज पाने के लिए एक test phone number रख लिया है
+
+## Step 1: Client Initialize करें
+
+एक नई file `index.ts` बनाएँ और WhatsApp client initialize करें:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+```
+
+## Step 2: Text मैसेज भेजें
+
+अपना पहला text मैसेज भेजें:
+
+```typescript
+async function sendMessage() {
+    try {
+        const response = await client.messages.text({
+            to: '15551234567', // Replace with your phone number
+            body: 'Hello from meta-cloud-api! 👋',
+        });
+
+        console.log('Message sent successfully!');
+        console.log('Message ID:', response.messages[0].id);
+    } catch (error) {
+        console.error('Failed to send message:', error);
+    }
+}
+
+sendMessage();
+```
+
+:::tip[Phone Number का Format]
+बिना + या spaces के international format इस्तेमाल करें: `15551234567` (US), `821012345678` (Korea), `447123456789` (UK)
+:::
+
+## Step 3: अपना Code चलाएँ
+
+अपनी script चलाएँ:
+
+```bash
+tsx index.ts
+# or
+node --loader ts-node/esm index.ts
+```
+
+आपको यह दिखना चाहिए:
+```
+Message sent successfully!
+Message ID: wamid.ABC123...
+```
+
+🎉 बधाई हो! आपने अपना पहला WhatsApp मैसेज भेज दिया!
+
+## आगे क्या?
+
+आपने एक basic text मैसेज भेज लिया है, अब और features आज़माएँ:
+
+### Media मैसेज भेजें
+
+```typescript
+// Send an image
+await client.messages.image({
+    to: '15551234567',
+    body: {
+        link: 'https://example.com/image.jpg',
+        caption: 'Check out this image!',
+    },
+});
+
+// Send a document
+await client.messages.document({
+    to: '15551234567',
+    body: {
+        link: 'https://example.com/document.pdf',
+        filename: 'invoice.pdf',
+        caption: 'Your invoice',
+    },
+});
+```
+
+### Interactive मैसेज भेजें
+
+```typescript
+// Button message
+await client.messages.interactive({
+    to: '15551234567',
+    body: {
+        type: 'button',
+        body: {
+            text: 'Choose an option:',
+        },
+        action: {
+            buttons: [
+                {
+                    type: 'reply',
+                    reply: {
+                        id: 'option_1',
+                        title: 'Option 1',
+                    },
+                },
+                {
+                    type: 'reply',
+                    reply: {
+                        id: 'option_2',
+                        title: 'Option 2',
+                    },
+                },
+            ],
+        },
+    },
+});
+```
+
+### टेम्पलेट मैसेज भेजें
+
+```typescript
+// Template with parameters
+await client.messages.template({
+    to: '15551234567',
+    body: {
+        name: 'hello_world',
+        language: {
+            policy: 'deterministic',
+            code: 'en_US',
+        },
+    },
+});
+```
+
+## आम Patterns
+
+### Error Handling
+
+API calls को हमेशा try-catch में रखें:
+
+```typescript
+import { WhatsAppApiError } from 'meta-cloud-api';
+
+try {
+    await client.messages.text({
+        to: '15551234567',
+        body: 'Hello!',
+    });
+} catch (error) {
+    if (error instanceof WhatsAppApiError) {
+        // API error response
+        console.error('API Error:', error.error);
+    } else {
+        // Network or other error
+        console.error('Error:', error.message);
+    }
+}
+```
+
+### Environment Configuration
+
+हर environment के लिए अलग config रखें:
+
+```typescript
+import 'dotenv/config';
+
+const isDev = process.env.NODE_ENV === 'development';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+    debug: isDev,
+});
+```
+
+### Async/Await Best Practices
+
+```typescript
+// ✅ Good: Proper async handling
+async function sendWelcomeMessage(phoneNumber: string) {
+    const response = await client.messages.text({
+        to: phoneNumber,
+        body: 'Welcome!',
+    });
+    return response.messages[0].id;
+}
+
+// ❌ Bad: Missing await
+function sendWelcomeMessage(phoneNumber: string) {
+    const response = client.messages.text({ // Missing await!
+        to: phoneNumber,
+        body: 'Welcome!',
+    });
+    // @ts-expect-error `response` is still a Promise here
+    return response.messages[0].id; // Will fail!
+}
+```
+
+## पूरा Example
+
+यह रहा एक पूरा, चलने वाला example:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+import 'dotenv/config';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+});
+
+async function main() {
+    try {
+        // Send text message
+        const textResponse = await client.messages.text({
+            to: '15551234567',
+            body: 'Hello! This is a test message.',
+        });
+        console.log('Text sent:', textResponse.messages[0].id);
+
+        // Send button message
+        const buttonResponse = await client.messages.interactive({
+            to: '15551234567',
+            body: {
+                type: 'button',
+                body: { text: 'Choose an action:' },
+                action: {
+                    buttons: [
+                        {
+                            type: 'reply',
+                            reply: { id: 'help', title: 'Get Help' },
+                        },
+                        {
+                            type: 'reply',
+                            reply: { id: 'status', title: 'Check Status' },
+                        },
+                    ],
+                },
+            },
+        });
+        console.log('Button message sent:', buttonResponse.messages[0].id);
+
+        console.log('✓ All messages sent successfully!');
+    } catch (error) {
+        console.error('Error:', error);
+        process.exit(1);
+    }
+}
+
+main();
+```
+
+इसे `example.ts` के नाम से save करें और `tsx example.ts` से चलाएँ!

@@ -1,0 +1,188 @@
+---
+title: Jendela 24 Jam, Percobaan Ulang, dan Rate Limit
+description: Cek jendela layanan pelanggan 24 jam WhatsApp, urutkan webhook status, baca header rate limit, coba ulang tepat waktu, dan upload media besar.
+sidebar:
+    label: Helper Produksi
+    order: 7
+---
+
+Helper untuk menjalankan integrasi WhatsApp di produksi. Pengecekan jendela dan tipe input upload bersifat
+tambahan. Header rate limit ditangkap secara otomatis, dan percobaan ulang kini secara default mengikuti
+jeda yang diberikan server (lihat [di bawah](#percobaan-ulang-mengikuti-server)).
+
+## Jendela layanan pelanggan
+
+Meta hanya mengizinkan Anda mengirim pesan bebas (non-template) selama **jendela layanan pelanggan**
+masih terbuka. Jendela ini berlangsung 24 jam dan dimulai ulang setiap kali pengguna mengirim pesan atau
+menelepon Anda; setelah tertutup, Anda hanya bisa mengirim template yang sudah disetujui: "When a WhatsApp user messages you or calls you, a 24-hour timer called a customer service
+window starts. If the user messages or calls you again before the timer expires, the timer resets to
+24 hours. [...] When the window closes, you can only send pre-approved template messages."
+([Send messages](https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages/))
+
+Simpan `timestamp` dari pesan masuk terakhir pengguna yang diterima webhook, lalu periksa sebelum
+mengirim:
+
+```typescript
+import { canSendFreeformMessage, getCustomerServiceWindow } from 'meta-cloud-api';
+// or: from 'meta-cloud-api/utils'
+
+processor.onText(async (_wa, { message }) => {
+    await db.saveLastInbound(message.from, message.timestamp); // "1727856000" (Unix seconds)
+});
+
+const lastInboundAt = await db.getLastInbound(to);
+if (canSendFreeformMessage(lastInboundAt)) {
+    await client.messages.text({ to, body: 'Your order shipped!' });
+} else {
+    await client.messages.template({ to, body: { name: 'order_shipped', language: { policy: 'deterministic', code: 'en' } } });
+}
+
+const { isOpen, expiresAt, remainingMs } = getCustomerServiceWindow(lastInboundAt);
+```
+
+- Timestamp bisa berupa `Date`, angka (milidetik, atau detik jika di bawah `1e11`), string
+  numerik seperti `timestamp` webhook (detik Unix), atau string ISO 8601.
+- Jendela berlangsung tepat 24 jam: pada `lastInboundAt + 24h` jendela sudah tertutup.
+- `null` atau `undefined` (pengguna belum pernah mengirim pesan) mengembalikan `{ isOpen: false, expiresAt: null, remainingMs: 0 }`.
+- Timestamp dengan format salah melempar `WhatsAppValidationError`.
+- `now` menimpa waktu saat ini, berguna untuk test.
+- `safetyMarginMs` menutup jendela lebih awal untuk menyerap selisih jam antara server Anda dan Meta serta
+  waktu yang dihabiskan pengiriman di perjalanan. `remainingMs` tidak pernah melebihi 24 jam, bahkan jika
+  timestamp yang tersimpan lebih maju dari jam Anda.
+
+Meta masih bisa menolak pengiriman pesan bebas dengan error `131047`, misalnya jika timestamp yang Anda
+simpan sudah usang, jadi tetap sediakan fallback template di jalur error.
+
+### Jendela free entry point
+
+Untuk trafik iklan click-to-WhatsApp yang memenuhi syarat di Android atau iOS, membalas dalam jendela
+layanan pelanggan akan membuka jendela **free entry point (FEP)** sejak balasan Anda. Menurut dokumentasi
+Meta, jendela ini bisa berlangsung hingga 7 hari, dan pesan gratis selama jendela terbuka
+([Pricing](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/)).
+
+Jendela FEP hanya memengaruhi **penagihan**. Menurut Meta: "the customer service window is independent of the FEP
+window, so if the customer service window closes, you will only be able to send template messages."
+Karena itu `canSendFreeformMessage` mengabaikannya. Gunakan `getFreeEntryPointWindow` untuk memperkirakan
+jendela penagihan; helper ini tidak bisa menjamin kelayakan penagihan:
+
+```typescript
+import { getFreeEntryPointWindow, MAX_FREE_ENTRY_POINT_WINDOW_MS } from 'meta-cloud-api';
+
+// Best: the exact expiry from the status webhook (conversation.expiration_timestamp)
+getFreeEntryPointWindow(firstReplyAt, { expiresAt: status.conversation?.expiration_timestamp });
+
+// Only use a duration confirmed for your window; the SDK fallback estimate is 72 hours
+getFreeEntryPointWindow(firstReplyAt, { durationMs: MAX_FREE_ENTRY_POINT_WINDOW_MS });
+```
+
+Meta tidak memberi tahu di awal berapa lama suatu jendela FEP berlangsung, jadi lebih baik gunakan `expiresAt`
+daripada menebak `durationMs`.
+
+## Webhook status yang datang tidak berurutan
+
+Meta tidak menjamin urutan webhook status. `sent`, `delivered`, dan `read` untuk satu pesan
+sering tiba dalam detik yang sama, dan `read` bisa datang sebelum `delivered`. Jika setiap webhook disimpan
+begitu saja sesuai kedatangannya, pesan yang sudah dibaca bisa kembali menjadi terkirim. Selesaikan setiap
+update dengan `resolveMessageStatus`, yang tidak pernah memundurkan status:
+
+```typescript
+import { resolveMessageStatus } from 'meta-cloud-api';
+
+handler.processor.onStatus(async (_whatsapp, { status }) => {
+    const row = await db.messages.find(status.id);
+    const next = resolveMessageStatus(row?.status, status.status);
+    if (next !== row?.status) await db.messages.update(status.id, { status: next });
+});
+```
+
+Urutannya adalah `sent` < `failed` < `delivered` < `read`: `failed` menggantikan `sent`, tetapi tidak bisa membatalkan
+`delivered` atau `read` yang sudah dilaporkan Meta. `isMessageStatusAdvance(current, incoming)` menjawab
+pertanyaan yang sama dalam bentuk boolean, dan `compareMessageStatus` mengurutkan status.
+
+## Memantau rate limit
+
+Respons Graph API membawa header penggunaan. Pada respons WhatsApp Cloud API, Meta mengirim
+`X-Business-Use-Case-Usage` (tipe rate limit `whatsapp_business_management` dan `whatsapp`) serta
+`X-App-Usage`. Respons yang di-throttle juga bisa mengirim `Retry-After` (detik). Lihat
+[Graph API rate limiting](https://developers.facebook.com/docs/graph-api/overview/rate-limiting/).
+
+SDK mem-parsing header ini di setiap respons. Baca nilai terbaru, atau subscribe ke semuanya:
+
+```typescript
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    onRateLimitInfo(info, { method, endpoint, statusCode }) {
+        metrics.gauge('whatsapp.usage_percent', info.maxUsagePercent ?? 0);
+        if ((info.maxUsagePercent ?? 0) >= 80) logger.warn({ endpoint, info }, 'close to the Meta rate limit');
+    },
+});
+
+await client.templates.getTemplates();
+client.getLastRateLimitInfo();
+// {
+//   appUsage: { callCount: 0, totalCputime: 0, totalTime: 0 },
+//   businessUseCaseUsage: [
+//     { businessId: '102290129340398', type: 'whatsapp_business_management', callCount: 1,
+//       totalCputime: 1, totalTime: 1, estimatedTimeToRegainAccessMinutes: 0 },
+//     { businessId: '102290129340398', type: 'whatsapp', callCount: 1, ... },
+//   ],
+//   maxUsagePercent: 1,
+// }
+```
+
+| Field | Sumber |
+|---|---|
+| `appUsage` | `X-App-Usage` (`call_count`, `total_cputime`, `total_time`, dalam persentase) |
+| `businessUseCaseUsage` | `X-Business-Use-Case-Usage`, diratakan lintas business ID |
+| `retryAfterMs` | `Retry-After`, dalam detik atau sebagai HTTP-date |
+| `maxUsagePercent` | Persentase tertinggi dari semua metrik. Meta melakukan throttle pada 100 |
+| `retryDelayMs` | Nilai terbesar antara `retryAfterMs` dan `estimated_time_to_regain_access` terbesar (menit) |
+
+- `getLastRateLimitInfo()` mengembalikan respons yang terakhir selesai. Untuk request bersamaan, gunakan
+  `onRateLimitInfo`.
+- Error yang dilempar listener diabaikan.
+- JSON header yang formatnya salah diabaikan.
+- Request yang gagal menyertakan objek yang sama sebagai `error.rateLimit`.
+- Untuk mem-parsing header dari panggilan `fetch` Anda sendiri, gunakan `parseRateLimitHeaders(response.headers)`.
+
+### Percobaan ulang mengikuti server
+
+SDK sudah mencoba ulang `WhatsAppThrottlingError` dengan backoff (`retry.maxAttempts`, default 3). Sekarang SDK
+menunggu nilai terbesar antara jeda backoff dan waktu tunggu yang diminta Meta (`retryDelayMs`), dengan batas
+`retry.maxServerDelayMs`:
+
+```typescript
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    retry: {
+        maxAttempts: 3,
+        initialDelayMs: 1000,
+        respectServerDelay: true, // default
+        maxServerDelayMs: 30_000, // default
+    },
+});
+```
+
+- Jumlah percobaan tidak pernah berubah. Hanya jeda di antaranya yang berubah.
+- Waktu tunggu yang melebihi batas dipotong menjadi sebesar batas, jadi percobaan ulang bisa saja kena throttle lagi. Saat itu
+  `error.rateLimit.retryDelayMs` memberi tahu kapan harus menjadwalkan ulang.
+- Tanpa waktu tunggu dari server, percobaan ulang berperilaku seperti sebelumnya.
+- `respectServerDelay: false` mematikan fitur ini.
+
+## Upload media dari byte dan stream
+
+`client.media.uploadMedia` menerima `File`, `Blob`, `Uint8Array` (termasuk `Buffer`),
+`ArrayBuffer`, atau `ReadableStream<Uint8Array>` web di semua runtime, tanpa API khusus Node.js:
+
+```typescript
+// Cloudflare Workers: forward an R2 object or an incoming request body
+const object = await env.MEDIA.get('invoice.pdf');
+await client.media.uploadMedia(object!.body, { type: 'application/pdf', filename: 'invoice.pdf' });
+```
+
+`ReadableStream` **dibaca seluruhnya ke memori** sebelum request dikirim. Endpoint Meta menerima
+`multipart/form-data`, dan `fetch` hanya menerima part `Blob` di dalam `FormData`, jadi upload tidak
+di-stream dari ujung ke ujung. Siapkan memori lebih besar dari ukuran file untuk setiap upload bersamaan, untuk buffering dan encoding multipart (Meta membatasi media
+hingga 100 MB untuk dokumen, 16 MB untuk audio dan video, 5 MB untuk gambar). Lihat halaman
+[Media API](/id/api/media/#upload-bytes-blobs-and-streams) untuk semua tipe input.

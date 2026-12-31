@@ -1,3 +1,7 @@
+<!-- languages -->
+<p align="center"><strong>English</strong> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/i18n/README.id.md">Bahasa Indonesia</a> · <a href="docs/i18n/README.hi.md">हिन्दी</a> · <a href="docs/i18n/README.ar.md">العربية</a> · <a href="docs/i18n/README.tr.md">Türkçe</a> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.fr.md">Français</a></p>
+<!-- /languages -->
+
 <div align="center">
   <img src="public/README.svg" alt="meta-cloud-api" width="120">
   <h1>meta-cloud-api</h1>

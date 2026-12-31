@@ -1,0 +1,81 @@
+---
+title: Flows com opções em tempo real
+description: Crie um Flow de agendamento no WhatsApp que mostra os horários realmente livres, consulta seu servidor enquanto está aberto e recusa um horário já ocupado.
+---
+
+import { Aside, LinkButton, Steps } from '@astrojs/starlight/components';
+
+Um Flow simples já vem com as opções escritas nele. Em um agendamento, você quer as que estão livres agora. Um Flow assim consulta seu servidor enquanto o cliente ainda está nele.
+
+<LinkButton href="/builder/">Abrir o builder</LinkButton>
+
+Escolha **Flow** e depois **Live times** para experimentar. No seu próprio Flow, marque **Get the choices from my server** em uma pergunta do tipo dropdown, pick-one ou pick-several. Ela precisa estar na última tela: seu servidor escolhe as opções com base nas respostas anteriores, e um cliente cujo horário acabou de ser ocupado pode escolher outro ali mesmo.
+
+Com um agente, é só pedir: "Make a booking Flow that shows only the free times." Veja [Crie com um agente de IA](/pt-br/getting-started/ai-agents/).
+
+## O que acontece
+
+1. O cliente escolhe uma data e toca no botão.
+2. A Meta envia ao seu endpoint, criptografadas, as respostas dadas até ali. Você retorna os horários livres, e a próxima tela os mostra.
+3. O cliente escolhe um horário e envia. Seu endpoint confere mais uma vez. Se alguém foi mais rápido, a tela continua aberta com os horários que restam.
+4. O Flow fecha, e seu [webhook](/pt-br/webhooks/overview/) recebe todas as respostas, como em qualquer Flow.
+
+## Coloque no ar
+
+O builder escreve todos os arquivos citados aqui.
+
+<Steps>
+
+1. **Preencha o endpoint.** Em `app/api/flow/route.ts`, troque as opções de exemplo por uma consulta à sua agenda e salve o agendamento onde o comentário indica. A rota recebe um `Request` e retorna um `Response`, então também serve para outros frameworks. Ela precisa do Node.js ou de um runtime com `node:crypto`, que abre a chave privada.
+
+2. **Crie as chaves.** Escolha uma senha (passphrase), defina-a como `FLOW_API_PASSPHRASE` e rode o `flow-keys.ts` uma vez. Ele envia a chave pública para a Meta e grava a privada em um arquivo. Coloque-a em `FLOW_API_PRIVATE_PEM` no seu servidor e apague o arquivo.
+
+3. **Faça o deploy.** O endpoint precisa de um endereço `https` público e destas variáveis: as duas acima, `CLOUD_API_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID` e `M4D_APP_SECRET`, que comprova que as requisições vêm da Meta. Responda em até 10 segundos, ou o cliente verá um erro.
+
+4. **Crie e publique.** Coloque o endereço em `create-flow.ts` e rode-o. A Meta confere se o endpoint responde antes de publicar o Flow.
+
+</Steps>
+
+<Aside type="caution">
+Um número de telefone tem uma única chave para todos os seus Flows. Se você já tem um Flow com endpoint nesse número, use a chave dele em vez de criar outra.
+</Aside>
+
+## Quem está agendando
+
+O endpoint não recebe o número de telefone do cliente. Ele recebe o `flow_token` que você enviou com a mensagem, então guarde o token junto com o número no momento do envio:
+
+```typescript
+const token = crypto.randomUUID();
+await saveToken(token, customer.phone);
+
+await wa.messages.flow({
+    to: customer.phone,
+    text: 'Pick a day and we’ll show you the times that are still free.',
+    button: 'Book a cut',
+    flowId: process.env.BOOKING_FLOW_ID!,
+    token,
+});
+```
+
+No endpoint, procure o `flow_token` antes de salvar e recuse um que você não enviou ou que já tenha um agendamento.
+
+## Dois clientes, um horário
+
+Conferir e salvar são dois passos, e dois clientes podem passar juntos pela conferência. Deixe o banco de dados decidir: coloque uma restrição de unicidade no horário e, quando o insert falhar, retorne a mesma tela com um `error_message`, como o endpoint já faz quando um horário não está mais disponível.
+
+## O que o SDK responde por você
+
+O SDK responde com os status que o WhatsApp espera, antes ou depois de seu handler rodar:
+
+| Requisição | Status | O que o WhatsApp faz |
+|---|---|---|
+| Criptografada para uma chave antiga ou diferente | 421 | Busca sua chave pública de novo e tenta outra vez |
+| Assinatura errada ou ausente | 432 | Mostra um erro genérico |
+| Não é uma requisição de Flow | 400 | Mostra um erro genérico |
+| Seu handler lança uma exceção, ou a chave privada está ausente ou não pode ser lida | 500 | Mostra um erro genérico |
+
+Quando uma resposta anterior sua não era válida, a Meta envia uma notificação de erro. O SDK a registra no log e a confirma. Para agir com base nela, registre um handler para `FlowTypeEnum.Error`; o motivo está em `data.error_message`, e o que o handler retorna não é enviado. Não dê a um campo de formulário o nome `error` ou `error_message`: uma requisição só com esses dois parece uma notificação.
+
+## Teste
+
+`createFlowRequest()`, do `meta-cloud-api/testing`, criptografa e assina uma requisição como a Meta faz, então você pode testar o endpoint sem uma conta. Veja o [guia de testes](/pt-br/guides/testing/).

@@ -1,0 +1,447 @@
+---
+title: Migrasi dari WhatsApp-Nodejs-SDK
+description: Pindah dari paket npm `whatsapp` Meta yang diarsipkan ke meta-cloud-api, dengan pemetaan konfigurasi, pesan, webhook, dan error
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+SDK Node.js resmi Meta ([`WhatsApp/WhatsApp-Nodejs-SDK`](https://github.com/WhatsApp/WhatsApp-Nodejs-SDK), dipublikasikan di npm sebagai `whatsapp`) sudah diarsipkan sejak 2023. Kedua SDK memanggil Cloud API resmi yang sama, sehingga migrasinya sebagian besar bersifat mekanis: environment variable yang sama, nama method `wa.messages.*` yang sama, dan objek payload dengan nama field yang sama. Halaman ini memetakan setiap API publik SDK yang diarsipkan ke padanannya di meta-cloud-api.
+
+<Aside type="tip">
+Setiap blok `typescript` di halaman ini diperiksa tipenya terhadap source meta-cloud-api di CI, sehingga signature yang ditampilkan di sini adalah yang sebenarnya.
+</Aside>
+
+## Sekilas
+
+| SDK `whatsapp` yang diarsipkan | meta-cloud-api |
+| --- | --- |
+| `npm install whatsapp` | `npm install meta-cloud-api` |
+| `import WhatsApp from 'whatsapp'` | `import WhatsApp from 'meta-cloud-api'` |
+| `new WhatsApp(senderNumberId?)` | `new WhatsApp({ accessToken, phoneNumberId, ... })` atau `new WhatsApp()` (hanya env) |
+| Memuat `.env` sendiri (via `dotenv`) di luar produksi | Membaca `process.env` tetapi tidak memuat `.env`; gunakan `node --env-file=.env` atau `import 'dotenv/config'` |
+| `CLOUD_API_VERSION` wajib | Opsional, default `v23.0` |
+| `wa.messages.text(body, recipient, replyMessageId?)` | `wa.messages.text({ body, to, replyMessageId? })` |
+| `recipient: number` | `to: string` (format internasional, hanya angka) |
+| Resolve ke objek response HTTP mentah | Resolve ke JSON yang sudah di-parse (`MessagesResponse`) |
+| Tidak reject pada 4xx/5xx; Anda memeriksa `statusCode()` | Melempar error bertipe (`WhatsAppApiError` dan subclass-nya) |
+| `wa.messages.status({ status: 'read', message_id })` | `wa.messages.markAsRead({ messageId })` |
+| `wa.phoneNumbers.requestCode(...)` / `verifyCode(...)` | `wa.phoneNumbers.requestVerificationCode(...)` / `verifyCode(...)` |
+| `wa.twoStepVerification.setPin(123456)` | `wa.twoStepVerification.setTwoStepVerificationCode('123456')` |
+| `wa.webhooks.start(callback)` (server HTTP bawaan) | `fetchWebhookHandler` di server Anda sendiri, dengan `toNodeHandler` untuk Express dan server Node.js lainnya |
+| Tidak ada API media, template, atau Flows | `wa.media`, `wa.templates`, `wa.flows`, dan 15+ modul lainnya |
+
+## 1. Instal
+
+```bash
+npm uninstall whatsapp
+npm install meta-cloud-api
+```
+
+meta-cloud-api tidak memiliki dependensi runtime dan memerlukan Node.js 22+ (atau Bun, Deno, Cloudflare Workers, Vercel Edge). SDK yang diarsipkan menargetkan Node.js 16.
+
+## 2. Konfigurasi dan environment variable
+
+meta-cloud-api membaca nama environment variable yang sama dengan SDK yang diarsipkan, sehingga `.env` yang sudah ada tetap berfungsi:
+
+| Variabel | SDK yang diarsipkan | meta-cloud-api | Opsi constructor |
+| --- | --- | --- | --- |
+| `CLOUD_API_ACCESS_TOKEN` | Wajib | Wajib (env atau opsi) | `accessToken` |
+| `WA_PHONE_NUMBER_ID` | Wajib (atau argumen constructor) | Diperlukan untuk apa pun yang dikirim dari sebuah nomor | `phoneNumberId` |
+| `CLOUD_API_VERSION` | Wajib | Opsional, default `v23.0` | `apiVersion` |
+| `WA_BUSINESS_ACCOUNT_ID` | Opsional | Diperlukan untuk API tingkat WABA (template, flow) | `businessAcctId` |
+| `M4D_APP_ID` | Opsional | Opsional | `appId` |
+| `M4D_APP_SECRET` | Dipakai untuk memverifikasi tanda tangan webhook | Dipakai untuk memverifikasi tanda tangan webhook | `appSecret` |
+| `WEBHOOK_VERIFICATION_TOKEN` | Pemeriksaan subscribe webhook | Pemeriksaan subscribe webhook | `webhookVerificationToken` |
+| `REQUEST_TIMEOUT` | Default 20000 ms | Default 20000 ms | `requestTimeout` |
+| `DEBUG` | `true` mengaktifkan log | `true` mengaktifkan log | `debug` |
+| `WEBHOOK_ENDPOINT`, `LISTENER_PORT` | Path dan port server bawaan | Dibaca tetapi tidak dipakai: Anda memasang handler di route Anda sendiri | `webhookEndpoint`, `listenerPort` |
+| `MAX_RETRIES_AFTER_WAIT` | Default 30 | Dibaca tetapi tidak dipakai | `maxRetriesAfterWait` |
+| `WA_BASE_URL` | Mengganti host Graph API | Tidak didukung | — |
+| — | — | Private key endpoint Flow | `privatePem` / `FLOW_API_PRIVATE_PEM` |
+| — | — | Percobaan ulang saat throttling | `retry: { maxAttempts, backoff, initialDelayMs }` |
+
+<Tabs syncKey="sdk">
+<TabItem label="whatsapp (archived)">
+
+```js
+import WhatsApp from 'whatsapp';
+
+// Reads CLOUD_API_ACCESS_TOKEN, CLOUD_API_VERSION, ... from .env (loaded by the SDK).
+// The argument overrides WA_PHONE_NUMBER_ID.
+const wa = new WhatsApp(123456789012345);
+```
+
+</TabItem>
+<TabItem label="meta-cloud-api">
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+// Option 1: same env vars, no arguments (load .env yourself, e.g. node --env-file=.env)
+const fromEnv = new WhatsApp();
+
+// Option 2: explicit config (required on Cloudflare Workers, where there is no process.env)
+const wa = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+    retry: { maxAttempts: 3, backoff: 'exponential' },
+});
+```
+
+</TabItem>
+</Tabs>
+
+Setter runtime mempertahankan namanya: `wa.updateAccessToken(token)`, `wa.updateSenderNumberId(id)`, dan `wa.updateTimeout(ms)` ada di keduanya. Di meta-cloud-api, nilai kembaliannya `void`, bukan `true`.
+
+## 3. Mengirim pesan
+
+Setiap method kirim menerima satu objek, bukan argumen posisional. Payload yang dulu Anda berikan sebagai argumen pertama pindah ke `body`, penerima pindah ke `to` (sekarang string), dan `replyMessageId` menjadi field bernama.
+
+<Tabs syncKey="sdk">
+<TabItem label="whatsapp (archived)">
+
+```js
+const res = await wa.messages.text({ body: 'Hello world' }, 15551234567);
+const json = await res.responseBodyToJSON();
+console.log(json.messages[0].id);
+
+// Reply to a message
+await wa.messages.text({ body: 'Got it' }, 15551234567, 'wamid.HBgL...');
+```
+
+</TabItem>
+<TabItem label="meta-cloud-api">
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const wa = new WhatsApp();
+
+const res = await wa.messages.text({ to: '15551234567', body: 'Hello world' });
+console.log(res.messages[0]?.id);
+
+// Reply to a message
+await wa.messages.text({ to: '15551234567', body: 'Got it', replyMessageId: 'wamid.HBgL...' });
+
+// `body` also accepts the old TextObject shape
+await wa.messages.text({ to: '15551234567', body: { body: 'https://example.com', preview_url: false } });
+```
+
+</TabItem>
+</Tabs>
+
+<Aside>
+`text()` mengaktifkan `preview_url` secara default. Berikan `previewUrl: false` untuk mempertahankan perilaku SDK yang diarsipkan, yaitu tanpa pratinjau tautan.
+</Aside>
+
+Jenis pesan lainnya mengikuti pola yang sama. Objek payload media, lokasi, kontak, dan interaktif tetap memakai nama field Cloud API, sehingga objek yang sudah Anda susun bisa diteruskan sebagai `body` tanpa perubahan:
+
+| SDK yang diarsipkan | meta-cloud-api |
+| --- | --- |
+| `messages.image(body, recipient, replyId?)` | `messages.image({ body, to, replyMessageId? })` |
+| `messages.video(...)`, `audio(...)`, `document(...)`, `sticker(...)` | `messages.video({ ... })`, `audio`, `document`, `sticker` |
+| `messages.location(body, recipient)` | `messages.location({ body, to })` |
+| `messages.contacts([contact], recipient)` | `messages.contacts({ body: [contact], to })` |
+| `messages.interactive(body, recipient)` | `messages.interactive({ body, to })`, atau helper bertipe seperti `interactiveReplyButtons`, `interactiveList`, `interactiveCtaUrl`, `interactiveFlow` |
+| `messages.template(body, recipient)` | `messages.template({ body, to })` |
+| `messages.status({ status: 'read', message_id })` | `messages.markAsRead({ messageId })` |
+| — | `messages.reaction(...)`, `showTypingIndicator(...)`, `interactiveCarousel(...)`, dan lainnya |
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const wa = new WhatsApp();
+const to = '15551234567';
+
+await wa.messages.image({ to, body: { link: 'https://example.com/cat.png', caption: 'A cat' } });
+await wa.messages.document({ to, body: { id: 'MEDIA_ID', filename: 'invoice.pdf' } });
+await wa.messages.location({ to, body: { latitude: 37.48, longitude: 127.04, name: 'Office' } });
+
+await wa.messages.interactiveReplyButtons({
+    to,
+    body: {
+        type: 'button',
+        body: { text: 'Did this answer your question?' },
+        action: {
+            buttons: [
+                { type: 'reply', reply: { id: 'yes', title: 'Yes' } },
+                { type: 'reply', reply: { id: 'no', title: 'No' } },
+            ],
+        },
+    },
+});
+
+await wa.messages.markAsRead({ messageId: 'wamid.HBgL...' });
+```
+
+## 4. Template
+
+Mengirim template memakai `MessageTemplateObject` yang sama (`name`, `language`, `components`), hanya dipindahkan ke `body`:
+
+<Tabs syncKey="sdk">
+<TabItem label="whatsapp (archived)">
+
+```js
+await wa.messages.template(
+    { name: 'hello_world', language: { policy: 'deterministic', code: 'en_US' } },
+    15551234567,
+);
+```
+
+</TabItem>
+<TabItem label="meta-cloud-api">
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const wa = new WhatsApp();
+
+await wa.messages.template({
+    to: '15551234567',
+    body: { name: 'hello_world', language: { policy: 'deterministic', code: 'en_US' } },
+});
+```
+
+</TabItem>
+</Tabs>
+
+SDK yang diarsipkan hanya bisa mengirim template. meta-cloud-api juga mengelolanya (set `businessAcctId` / `WA_BUSINESS_ACCOUNT_ID`):
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const wa = new WhatsApp();
+
+const { data } = await wa.templates.getTemplates({ limit: 20 });
+console.log(data.map((t) => `${t.name}: ${t.status}`));
+
+await wa.templates.deleteTemplate({ name: 'old_promo' });
+```
+
+Lihat [Template](/id/api/templates/) untuk `createTemplate` dan tipe komponennya.
+
+## 5. Media
+
+SDK yang diarsipkan tidak memiliki API media: untuk mengirim file sendiri, Anda harus memanggil `POST /{phone-number-id}/media` secara manual. meta-cloud-api membungkus upload, lookup, download, dan delete. `uploadMedia` menerima `File` standar, sehingga bekerja sama di Node.js maupun runtime edge.
+
+```typescript
+import { readFile } from 'node:fs/promises';
+import WhatsApp from 'meta-cloud-api';
+
+const wa = new WhatsApp();
+
+const file = new File([await readFile('./invoice.pdf')], 'invoice.pdf', { type: 'application/pdf' });
+const { id } = await wa.media.uploadMedia(file);
+await wa.messages.document({ to: '15551234567', body: { id, filename: 'invoice.pdf' } });
+
+// Incoming media: resolve the ID from the webhook, then download it
+const info = await wa.media.getMediaById('INCOMING_MEDIA_ID');
+const blob = await wa.media.downloadMedia(info.url);
+console.log(info.mime_type, blob.size);
+```
+
+## 6. Webhook
+
+Ini perubahan terbesar. SDK yang diarsipkan menjalankan server `http` sendiri di `LISTENER_PORT` dan memanggil satu callback dengan potongan request mentah; Anda mem-parse `body.entry[0].changes[0]...` sendiri dan harus mengakhiri response-nya. meta-cloud-api memberi Anda handler untuk dipasang di server yang sudah ada, lalu meneruskan setiap event ke handler bertipe. SDK juga menjawab Meta dengan `200` untuk Anda.
+
+<Tabs syncKey="sdk">
+<TabItem label="whatsapp (archived)">
+
+```js
+import WhatsApp from 'whatsapp';
+
+const wa = new WhatsApp();
+
+wa.webhooks.start((statusCode, headers, body, resp, err) => {
+    if (err) return console.error(err);
+
+    const message = body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
+    if (message?.type === 'text') {
+        wa.messages.text({ body: `Echo: ${message.text.body}` }, Number(message.from));
+    }
+
+    if (resp) {
+        resp.writeHead(200, { 'Content-Type': 'text/plain' });
+        resp.end();
+    }
+});
+```
+
+</TabItem>
+<TabItem label="meta-cloud-api (Express)">
+
+```typescript
+import express from 'express';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
+
+const app = express();
+
+const webhook = fetchWebhookHandler({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+    appSecret: process.env.M4D_APP_SECRET!,
+    verifyWebhookSignature: true,
+});
+
+webhook.processor.onText(async (wa, { message }) => {
+    await wa.messages.text({ to: message.from, body: `Echo: ${message.text.body}` });
+});
+
+webhook.processor.onStatus((_wa, { status }) => {
+    console.log(`${status.id} is now ${status.status}`);
+});
+
+// Before express.json(): the signature covers the exact bytes Meta sent
+app.all('/webhook', toNodeHandler(webhook.webhook));
+app.listen(3000);
+```
+
+</TabItem>
+<TabItem label="meta-cloud-api (fetch / edge)">
+
+```typescript
+import { fetchWebhookHandler } from 'meta-cloud-api';
+
+const whatsapp = fetchWebhookHandler({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+    appSecret: process.env.M4D_APP_SECRET!,
+    verifyWebhookSignature: true,
+});
+
+whatsapp.processor.onText(async (wa, { message }) => {
+    await wa.messages.text({ to: message.from, body: `Echo: ${message.text.body}` });
+});
+
+// Works with Bun.serve, Deno.serve, SvelteKit, Astro, or any (Request) => Response server
+export const handle = whatsapp.webhook;
+```
+
+</TabItem>
+</Tabs>
+
+<Aside type="caution" title="Aktifkan kembali verifikasi tanda tangan">
+SDK yang diarsipkan selalu memeriksa `X-Hub-Signature-256` terhadap `M4D_APP_SECRET`. Di meta-cloud-api, pemeriksaan ini bersifat opt-in demi kompatibilitas ke belakang. Set `appSecret` dan `verifyWebhookSignature: true` agar Anda tetap menolak POST palsu setelah migrasi.
+</Aside>
+
+Pemetaan argumen callback lama:
+
+| Callback `start(cb)` lama | meta-cloud-api |
+| --- | --- |
+| `statusCode` (200/401/500) | Dikembalikan ke Meta untuk Anda; `401` jika tanda tangan salah, `403` jika verify token salah |
+| `headers` | `context.headers` (argumen ketiga handler, sebuah objek `Headers`) |
+| `body` (`WebhookObject` mentah) | Objek `processed` bertipe per handler (`processed.message`, `processed.status`, ...); payload lengkap lewat `onRaw()` |
+| `resp` (Anda harus mengakhirinya) | Ditangani untuk Anda |
+| `err` | Tanda tangan dan verify token yang salah tidak pernah sampai ke handler Anda |
+| `wa.webhooks.stop(cb)` | Hentikan server Anda sendiri; `webhook.destroy()` menghapus handler yang terdaftar |
+
+Tersedia handler bertipe untuk setiap jenis pesan (`onText`, `onImage`, `onInteractive`, `onButton`, `onLocation`, ...) dan untuk field webhook tingkat akun (`onMessageTemplateStatusUpdate`, `onAccountUpdate`, `onCalls`, `onFlows`, ...). Lihat [Webhooks](/id/webhooks/overview/), dan [Next.js App Router](/id/guides/nextjs-app/) jika Anda men-deploy di sana.
+
+## 7. Nomor telepon dan verifikasi dua langkah
+
+<Tabs syncKey="sdk">
+<TabItem label="whatsapp (archived)">
+
+```js
+await wa.phoneNumbers.requestCode({ code_method: 'SMS', language: 'en_US' });
+await wa.phoneNumbers.verifyCode({ code: '123456' });
+await wa.twoStepVerification.setPin(123456);
+```
+
+</TabItem>
+<TabItem label="meta-cloud-api">
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const wa = new WhatsApp();
+
+await wa.phoneNumbers.requestVerificationCode({ code_method: 'SMS', language: 'en_US' });
+await wa.phoneNumbers.verifyCode({ code: '123456' });
+await wa.twoStepVerification.setTwoStepVerificationCode('123456');
+
+// New: register the number with the Cloud API, read its settings
+await wa.registration.register('123456');
+const phone = await wa.phoneNumbers.getPhoneNumberById();
+console.log(phone.display_phone_number, phone.quality_rating);
+```
+
+</TabItem>
+</Tabs>
+
+## 8. Penanganan error
+
+SDK yang diarsipkan me-resolve promise untuk setiap response HTTP, termasuk `400` dan `401`; ia hanya reject pada error jaringan. Anda harus memeriksa `res.statusCode()` dan mem-parse body untuk menemukan error Graph API. meta-cloud-api melempar error, dan class error-nya memberi tahu apa yang salah:
+
+<Tabs syncKey="sdk">
+<TabItem label="whatsapp (archived)">
+
+```js
+const res = await wa.messages.text({ body: 'Hi' }, 15551234567);
+if (res.statusCode() !== 200) {
+    const { error } = await res.responseBodyToJSON();
+    console.error(error.code, error.message);
+}
+```
+
+</TabItem>
+<TabItem label="meta-cloud-api">
+
+```typescript
+import WhatsApp, {
+    WhatsAppApiError,
+    WhatsAppNetworkError,
+    WhatsAppThrottlingError,
+    WhatsAppValidationError,
+} from 'meta-cloud-api';
+
+const wa = new WhatsApp();
+
+try {
+    await wa.messages.text({ to: '15551234567', body: 'Hi' });
+} catch (error) {
+    if (error instanceof WhatsAppThrottlingError) {
+        // Rate limited (codes 4, 130429, ...). Retried for you when `retry` is configured.
+    } else if (error instanceof WhatsAppApiError) {
+        console.error(error.statusCode, error.error.code, error.error.message, error.error.fbtrace_id);
+    } else if (error instanceof WhatsAppValidationError) {
+        // Rejected before any request was sent, e.g. a malformed phone number
+    } else if (error instanceof WhatsAppNetworkError) {
+        console.error('Network failure', error.cause);
+    }
+}
+```
+
+</TabItem>
+</Tabs>
+
+`WhatsAppApiError` memiliki subclass untuk error authorization, throttling, integrity, send-message, Flow, block-user, calling, dan group. Lihat [Penanganan Error](/id/core-concepts/error-handling/) untuk rentang kodenya.
+
+## Apa yang baru dibanding SDK yang diarsipkan
+
+- **Tipe untuk setiap request dan response.** SDK yang diarsipkan memberi tipe pada body request dan mengembalikan response HTTP tanpa tipe. meta-cloud-api mengembalikan response yang sudah di-parse dan bertipe, memberi tipe pada setiap payload webhook, serta menyediakan entry point `meta-cloud-api/types` dan `meta-cloud-api/enums`.
+- **20+ modul API.** Media, template, Flows, profil bisnis, registrasi, WABA, kode QR, calling, grup, pembayaran (India), marketing messages, block users, enkripsi, dan lainnya, mengikuti versi Cloud API terkini.
+- **Server Anda sendiri.** `fetchWebhookHandler` menggantikan server bawaan satu proses, sehingga webhook berjalan di dalam aplikasi yang sudah Anda deploy, [apa pun dasarnya](/id/guides/any-framework/).
+- **Runtime edge.** Tanpa dependensi runtime dan tanpa impor statis `node:*`: paket yang sama berjalan di Node.js, Bun, Deno, Cloudflare Workers, dan Vercel Edge. Lihat [Edge & Runtime Lain](/id/guides/runtimes/).
+- **WhatsApp Flows, termasuk enkripsi endpoint.** Buat dan publikasikan Flows dengan `wa.flows`, dan sajikan data endpoint Flow dengan `processor.onFlow(...)`; dekripsi request dan enkripsi response ditangani untuk Anda (`decryptFlowRequestAsync` / `encryptFlowResponseAsync` jika Anda memerlukannya secara langsung). Lihat [Flows](/id/api/flows/).
+- **Percobaan ulang saat throttling** lewat opsi `retry`, dan class error bertipe menggantikan pemeriksaan status code.
+- **Scaffolder.** `npm create whatsapp-app@latest` menghasilkan bot yang langsung jalan dengan mode mock tanpa akun Meta. Lihat [create-whatsapp-app](/id/getting-started/create-whatsapp-app/).
+
+## Checklist migrasi
+
+- [ ] Ganti dependensi `whatsapp` dengan `meta-cloud-api` dan perbarui import.
+- [ ] Muat `.env` sendiri (`node --env-file=.env` atau `import 'dotenv/config'`); SDK tidak lagi melakukannya.
+- [ ] Pastikan `WA_PHONE_NUMBER_ID` (atau `phoneNumberId`) sudah diisi. Hanya access token yang diperiksa saat startup.
+- [ ] Jika mau, hapus `CLOUD_API_VERSION` agar memakai default SDK, atau biarkan tetap terkunci.
+- [ ] Tulis ulang pemanggilan `wa.messages.*(body, recipient, replyId)` menjadi `wa.messages.*({ body, to, replyMessageId })`, dengan `to` berupa string.
+- [ ] Berikan `previewUrl: false` ke `text()` di tempat yang sebelumnya mengandalkan tanpa pratinjau tautan.
+- [ ] Ganti `messages.status({ status: 'read', ... })` dengan `messages.markAsRead({ messageId })`.
+- [ ] Baca ID pesan dari objek yang dikembalikan (`res.messages[0].id`), bukan dari `responseBodyToJSON()`.
+- [ ] Ganti pemeriksaan `statusCode()` dengan `try/catch` pada `WhatsAppApiError`.
+- [ ] Ganti `wa.webhooks.start()` dengan `fetchWebhookHandler` yang dipasang di route Anda sendiri, dan hapus penanganan `LISTENER_PORT` / `WEBHOOK_ENDPOINT`.
+- [ ] Set `appSecret` dan `verifyWebhookSignature: true`, dan pasang handler sebelum body parser apa pun.
+- [ ] Ubah nama `phoneNumbers.requestCode` menjadi `requestVerificationCode`, dan `twoStepVerification.setPin(number)` menjadi `setTwoStepVerificationCode(string)`.
+- [ ] Hapus pemanggilan Graph API buatan sendiri untuk media, template, atau Flows yang kini sudah dicakup SDK.

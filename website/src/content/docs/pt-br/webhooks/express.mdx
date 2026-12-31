@@ -1,0 +1,615 @@
+---
+title: Adaptador de webhook do WhatsApp para Express.js
+description: Verifique, receba e responda webhooks da WhatsApp Cloud API no Express.js com uma única rota e handlers de mensagens tipados.
+sidebar:
+    label: Integração com Express.js
+    order: 3
+---
+
+import { Aside, Code, Tabs, TabItem } from '@astrojs/starlight/components';
+
+O `fetchWebhookHandler` cuida tanto da verificação do webhook quanto do processamento das mensagens, e o `toNodeHandler` o monta no Express. Este guia mostra como criar um bot do WhatsApp completo com Express.
+
+## Início rápido
+
+### Instalação
+
+```bash
+npm install meta-cloud-api express
+# or
+pnpm add meta-cloud-api express
+```
+
+### Configuração básica
+
+```typescript
+// server.ts
+import express from 'express';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
+
+const app = express();
+
+// Create webhook handler
+const whatsapp = fetchWebhookHandler({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
+    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+});
+
+// Register a text message handler
+whatsapp.processor.onText(async (client, { message }) => {
+    console.log('Received:', message.text.body);
+
+    await client.messages.text({
+        to: message.from,
+        body: `Echo: ${message.text.body}`,
+    });
+});
+
+// Set up routes
+app.all('/webhook', toNodeHandler(whatsapp.webhook));
+
+// Start server
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
+});
+```
+
+<Aside type="tip" title="Monte antes de express.json()">
+A Meta assina os bytes exatos do corpo, então o `toNodeHandler` lê a requisição por conta própria. Se um parser precisar rodar antes, veja [como manter o corpo bruto](/pt-br/guides/any-framework/#quando-um-parser-precisa-rodar-antes).
+</Aside>
+
+`whatsapp.webhook` responde à requisição de verificação da Meta (`GET`) e aos eventos (`POST`) em uma única rota. Para um WhatsApp Flow, monte `whatsapp.flow` do mesmo jeito: `app.post('/flow', toNodeHandler(whatsapp.flow))`.
+
+## Handlers de mensagens
+
+O SDK fornece handlers com tipagem segura para todos os tipos de mensagem:
+
+### Mensagens de texto
+
+```typescript
+processor.onText(async (whatsapp, { message }) => {
+    console.log(`From: ${message.from}`);
+    console.log(`Text: ${message.text.body}`);
+
+    await whatsapp.messages.text({
+        to: message.from,
+        body: `You said: ${message.text.body}`,
+    });
+});
+```
+
+### Mensagens de mídia
+
+<Tabs>
+<TabItem label="Imagens">
+
+```typescript
+processor.onImage(async (whatsapp, { message }) => {
+    const { id, mime_type, caption } = message.image;
+
+    console.log(`Received image: ${id} (${mime_type})`);
+    if (caption) {
+        console.log(`Caption: ${caption}`);
+    }
+
+    // Download the image
+    const mediaUrl = await whatsapp.media.getMediaById(id);
+
+    await whatsapp.messages.text({
+        to: message.from,
+        body: `Thanks for the image! URL: ${mediaUrl.url}`,
+    });
+});
+```
+
+</TabItem>
+<TabItem label="Vídeos">
+
+```typescript
+processor.onVideo(async (whatsapp, { message }) => {
+    const { id, mime_type } = message.video;
+
+    await whatsapp.messages.text({
+        to: message.from,
+        body: `Received your video (${mime_type})`,
+    });
+});
+```
+
+</TabItem>
+<TabItem label="Áudio">
+
+```typescript
+processor.onAudio(async (whatsapp, { message }) => {
+    const { id, voice } = message.audio;
+
+    const messageType = voice ? 'voice message' : 'audio file';
+
+    await whatsapp.messages.text({
+        to: message.from,
+        body: `Received your ${messageType}`,
+    });
+});
+```
+
+</TabItem>
+<TabItem label="Documentos">
+
+```typescript
+processor.onDocument(async (whatsapp, { message }) => {
+    const { id, filename, mime_type } = message.document;
+
+    console.log(`Received document: ${filename}`);
+
+    await whatsapp.messages.text({
+        to: message.from,
+        body: `Thanks for ${filename}`,
+    });
+});
+```
+
+</TabItem>
+</Tabs>
+
+### Mensagens interativas
+
+```typescript
+// Handle button responses
+processor.onInteractive(async (whatsapp, { message }) => {
+    const { interactive } = message;
+
+    if (interactive.type === 'button_reply') {
+        const buttonId = interactive.button_reply.id;
+        console.log(`Button clicked: ${buttonId}`);
+
+        await whatsapp.messages.text({
+            to: message.from,
+            body: `You clicked: ${interactive.button_reply.title}`,
+        });
+    }
+
+    if (interactive.type === 'list_reply') {
+        const listId = interactive.list_reply.id;
+        console.log(`List item selected: ${listId}`);
+
+        await whatsapp.messages.text({
+            to: message.from,
+            body: `You selected: ${interactive.list_reply.title}`,
+        });
+    }
+
+    if (interactive.type === 'nfm_reply') {
+        // Flow response
+        const flowData = JSON.parse(interactive.nfm_reply.response_json);
+        console.log('Flow response:', flowData);
+    }
+});
+```
+
+### Mensagens de localização
+
+```typescript
+processor.onLocation(async (whatsapp, { message }) => {
+    const { latitude, longitude, name, address } = message.location;
+
+    console.log(`Location: ${latitude}, ${longitude}`);
+    if (name) console.log(`Name: ${name}`);
+
+    await whatsapp.messages.text({
+        to: message.from,
+        body: `Received location: ${name || 'Unknown'}`,
+    });
+});
+```
+
+### Mensagens de contato
+
+```typescript
+processor.onContacts(async (whatsapp, { message }) => {
+    const contacts = message.contacts;
+
+    for (const contact of contacts) {
+        console.log(`Contact: ${contact.name.formatted_name}`);
+
+        if (contact.phones) {
+            contact.phones.forEach(phone => {
+                console.log(`Phone: ${phone.phone}`);
+            });
+        }
+    }
+
+    await whatsapp.messages.text({
+        to: message.from,
+        body: `Received ${contacts.length} contact(s)`,
+    });
+});
+```
+
+### Mensagens de reação
+
+```typescript
+processor.onReaction(async (whatsapp, { message }) => {
+    const { message_id, emoji } = message.reaction;
+
+    if (emoji) {
+        console.log(`Reacted with ${emoji} to message ${message_id}`);
+    } else {
+        console.log(`Removed reaction from message ${message_id}`);
+    }
+});
+```
+
+## Atualizações de status
+
+Acompanhe o status de entrega das mensagens:
+
+```typescript
+processor.onStatus(async (whatsapp, { status }) => {
+    console.log(`Message ${status.id}: ${status.status}`);
+
+    switch (status.status) {
+        case 'sent':
+            console.log('Message sent to WhatsApp');
+            break;
+        case 'delivered':
+            console.log('Message delivered to recipient');
+            break;
+        case 'read':
+            console.log('Message read by recipient');
+            break;
+        case 'failed':
+            console.log('Message failed:', status.errors);
+            break;
+    }
+});
+```
+
+## Handlers de campos do webhook
+
+Trate eventos de webhook que não são mensagens:
+
+### Atualizações da conta
+
+```typescript
+processor.onAccountUpdate(async (whatsapp, { wabaId, value }) => {
+    console.log('Account updated:', value.event);
+
+    // Handle account changes
+    if (value.waba_info) {
+        console.log('Account ID:', value.waba_info.waba_id, wabaId);
+    }
+});
+```
+
+### Atualizações de modelos
+
+```typescript
+processor.onMessageTemplateStatusUpdate(async (whatsapp, { value }) => {
+    console.log('Template status:', value);
+
+    const { event, message_template_id, message_template_name, reason } = value;
+
+    if (event === 'APPROVED') {
+        console.log(`Template ${message_template_name} was approved!`);
+    } else if (event === 'REJECTED') {
+        console.log(`Template ${message_template_name} was rejected: ${reason}`);
+    }
+});
+```
+
+### Qualidade do número de telefone
+
+```typescript
+processor.onPhoneNumberQualityUpdate(async (whatsapp, { value }) => {
+    console.log('Quality rating:', value);
+
+    const { current_limit, event } = value;
+
+    if (event === 'FLAGGED') {
+        console.warn('Phone number flagged! Current limit:', current_limit);
+    }
+});
+```
+
+## Exemplo completo
+
+Aqui está um servidor de webhook completo com Express:
+
+```typescript
+// server.ts
+import 'dotenv/config';
+import express from 'express';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
+import { MessageTypesEnum } from 'meta-cloud-api/enums';
+
+const app = express();
+
+// Configuration
+const whatsapp = fetchWebhookHandler({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
+    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+});
+
+// Text message handler
+whatsapp.processor.onText(async (client, { message }) => {
+    const text = message.text.body.toLowerCase();
+
+    // Mark as read
+    await client.messages.markAsRead({ messageId: message.id });
+
+    // Show typing indicator
+    await client.messages.showTypingIndicator({ messageId: message.id });
+
+    // Command handling
+    if (text === 'menu') {
+        await client.messages.interactive({
+            to: message.from,
+            body: {
+                type: 'button',
+                body: { text: 'Choose an option:' },
+                action: {
+                    buttons: [
+                        { type: 'reply', reply: { id: 'help', title: 'Help' } },
+                        { type: 'reply', reply: { id: 'about', title: 'About' } },
+                    ],
+                },
+            },
+        });
+        return;
+    }
+
+    // Echo
+    await client.messages.text({
+        to: message.from,
+        body: `You said: ${message.text.body}`,
+    });
+});
+
+// Interactive message handler
+whatsapp.processor.onInteractive(async (client, { message }) => {
+    if (message.interactive.type === 'button_reply') {
+        const buttonId = message.interactive.button_reply.id;
+
+        let response = '';
+        if (buttonId === 'help') {
+            response = 'Send "menu" to see options.';
+        } else if (buttonId === 'about') {
+            response = 'WhatsApp Bot built with meta-cloud-api';
+        }
+
+        await client.messages.text({
+            to: message.from,
+            body: response,
+        });
+    }
+});
+
+// Image handler
+whatsapp.processor.onImage(async (client, { message }) => {
+    await client.messages.text({
+        to: message.from,
+        body: 'Thanks for the image!',
+    });
+});
+
+// Status handler
+whatsapp.processor.onStatus(async (client, { status }) => {
+    console.log(`[${status.timestamp}] ${status.id}: ${status.status}`);
+});
+
+// Routes
+app.all('/webhook', toNodeHandler(whatsapp.webhook));
+
+// Health check
+app.get('/', (req, res) => {
+    res.json({ status: 'ok', message: 'WhatsApp webhook server' });
+});
+
+// Start server
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+    console.log(`Webhook: http://localhost:${PORT}/webhook`);
+});
+```
+
+## Tratamento de erros
+
+Trate os erros com elegância:
+
+```typescript
+// Global error handler
+processor.onText(async (whatsapp, { message }) => {
+    try {
+        await processMessage(message);
+    } catch (error) {
+        console.error('Error processing message:', error);
+
+        // Notify user
+        await whatsapp.messages.text({
+            to: message.from,
+            body: 'Sorry, something went wrong. Please try again.',
+        });
+    }
+});
+
+// Express error handler
+app.use((err: Error, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    console.error('Express error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+});
+```
+
+## Testes locais
+
+Use o ngrok para testar webhooks localmente:
+
+```bash
+# Terminal 1: Start server
+npm run dev
+
+# Terminal 2: Start ngrok
+ngrok http 3000
+
+# Use ngrok URL in Meta Developer Portal
+# https://abc123.ngrok.io/webhook
+```
+
+Teste seu webhook:
+
+```bash
+# Test verification
+curl "http://localhost:3000/webhook?hub.mode=subscribe&hub.verify_token=YOUR_TOKEN&hub.challenge=test"
+
+# Test webhook (mock payload)
+curl -X POST http://localhost:3000/webhook \
+  -H "Content-Type: application/json" \
+  -d '{
+    "object": "whatsapp_business_account",
+    "entry": [{
+      "id": "123",
+      "changes": [{
+        "value": {
+          "messaging_product": "whatsapp",
+          "metadata": {
+            "display_phone_number": "1234567890",
+            "phone_number_id": "123456789"
+          },
+          "contacts": [{"profile": {"name": "Test"}, "wa_id": "1234567890"}],
+          "messages": [{
+            "from": "1234567890",
+            "id": "wamid.test",
+            "timestamp": "1234567890",
+            "type": "text",
+            "text": {"body": "Hello"}
+          }]
+        },
+        "field": "messages"
+      }]
+    }]
+  }'
+```
+
+## Boas práticas
+
+### Use variáveis de ambiente
+
+```bash
+# .env
+WHATSAPP_ACCESS_TOKEN=your_token
+WHATSAPP_PHONE_NUMBER_ID=123456789
+WHATSAPP_BUSINESS_ACCOUNT_ID=987654321
+WEBHOOK_VERIFICATION_TOKEN=your_secret
+PORT=3000
+```
+
+### Processamento assíncrono
+
+Em operações demoradas, processe em segundo plano:
+
+```typescript
+processor.onText(async (whatsapp, { message }) => {
+    // Acknowledge immediately
+    setImmediate(async () => {
+        await performLongOperation(message);
+    });
+});
+```
+
+### Limite de taxa
+
+Implemente um limite de taxa para não sobrecarregar a API:
+
+```typescript
+import rateLimit from 'express-rate-limit';
+
+const limiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 100, // Limit each IP to 100 requests per window
+});
+
+app.use('/webhook', limiter);
+```
+
+### Monitoramento
+
+Adicione logs e monitoramento:
+
+```typescript
+import morgan from 'morgan';
+
+app.use(morgan('combined'));
+
+processor.onText(async (whatsapp, { message }) => {
+    console.log('[TEXT]', {
+        from: message.from,
+        text: message.text.body,
+        timestamp: message.timestamp,
+    });
+});
+```
+
+## Cache singleton
+
+A factory do handler de webhook usa cache singleton por `phoneNumberId`. Chamar `fetchWebhookHandler()` várias vezes com a mesma configuração retorna a mesma instância. Isso evita o registro duplicado de handlers na reavaliação por HMR em frameworks de desenvolvimento como Next.js ou Vite.
+
+```typescript
+// Both calls return the same instance
+const handler1 = fetchWebhookHandler({ accessToken, phoneNumberId: 123, /* ... */ });
+const handler2 = fetchWebhookHandler({ accessToken, phoneNumberId: 123, /* ... */ });
+// handler1 === handler2 ✓
+```
+
+### Destruição de instâncias
+
+Use `destroy()` para limpar o cache e remover todos os handlers. Isso é útil em testes ou quando você precisa reinicializar:
+
+```typescript
+const whatsapp = fetchWebhookHandler({ accessToken /* , ... */ });
+
+// Register handlers
+whatsapp.processor.onText(async (client, { message }) => { /* ... */ });
+
+// Later: clean up
+whatsapp.destroy();
+// Next call to fetchWebhookHandler() creates a fresh instance
+```
+
+## Deploy
+
+### Configuração do ambiente
+
+```bash
+# Production .env
+NODE_ENV=production
+WHATSAPP_ACCESS_TOKEN=your_production_token
+WHATSAPP_PHONE_NUMBER_ID=123456789
+WHATSAPP_BUSINESS_ACCOUNT_ID=987654321
+WEBHOOK_VERIFICATION_TOKEN=your_production_secret
+PORT=3000
+```
+
+### Gerenciadores de processos
+
+```bash
+# Install PM2
+npm install -g pm2
+
+# Start with PM2
+pm2 start dist/server.js --name whatsapp-bot
+
+# Monitor
+pm2 logs whatsapp-bot
+pm2 monit
+```
+
+## Recursos relacionados
+
+- [Documentação do Express.js](https://expressjs.com/)
+- [Documentação do ngrok](https://ngrok.com/docs)
+- [Webhooks da Meta](https://developers.facebook.com/docs/graph-api/webhooks)

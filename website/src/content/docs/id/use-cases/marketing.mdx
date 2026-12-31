@@ -1,0 +1,270 @@
+---
+title: Kampanye Marketing WhatsApp
+description: "Kirim kampanye marketing WhatsApp dari Node.js: buat template, kirim ke pelanggan yang berlangganan, tangani opt-out, dan lacak pengiriman."
+---
+
+## Yang Akan Anda Bangun
+
+Sistem kampanye marketing yang mengirim pesan promosi tertarget ke pelanggan yang sudah opt-in, mengelola preferensi opt-in/opt-out, melacak metrik pengiriman, dan mematuhi kebijakan pesan WhatsApp. Sistem ini memakai pesan template untuk kampanye keluar dan pemrosesan webhook untuk melacak engagement.
+
+## Arsitektur
+
+Alur datanya seperti berikut:
+
+1. Anda membuat template marketing dan mengajukannya untuk disetujui Meta lewat Templates API.
+2. Setelah disetujui, sistem kampanye memilih target audiens dari daftar pelanggan Anda.
+3. Pesan template dikirim ke setiap pelanggan yang sudah opt-in dengan parameter yang dipersonalisasi.
+4. Event status webhook melacak status sent, delivered, read, dan failed untuk setiap pesan.
+5. Pelanggan bisa opt-out dengan membalas kata kunci, yang diproses oleh handler webhook Anda.
+6. Analitik kampanye dikumpulkan dari webhook tanda terkirim dan dibaca.
+
+## Implementasi Langkah demi Langkah
+
+### 1. Inisialisasi SDK
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+import { ComponentTypesEnum, LanguagesEnum, ParametersTypesEnum } from 'meta-cloud-api/enums';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID!,
+});
+```
+
+### 2. Buat Template Marketing
+
+Sebelum mengirim kampanye, buat template dan ajukan untuk disetujui.
+
+```typescript
+import { CategoryEnum, LanguagesEnum } from 'meta-cloud-api';
+
+async function createCampaignTemplate() {
+    const result = await client.templates.createTemplate({
+        name: 'seasonal_promo',
+        category: CategoryEnum.Marketing,
+        language: LanguagesEnum.English_US,
+        components: [
+            {
+                type: 'HEADER',
+                format: 'IMAGE',
+            },
+            {
+                type: 'BODY',
+                text: 'Hi {{1}}, our {{2}} sale is live! Get up to {{3}} off your favorite items. Shop now before it ends on {{4}}.',
+            },
+            {
+                type: 'FOOTER',
+                text: 'Reply STOP to unsubscribe',
+            },
+            {
+                type: 'BUTTONS',
+                buttons: [
+                    { type: 'URL', text: 'Shop Now', url: 'https://shop.example.com/sale?ref={{1}}' },
+                ],
+            },
+        ],
+    });
+
+    console.log('Template created:', result.id);
+    return result;
+}
+```
+
+### 3. Definisikan Tipe Kampanye dan Pelanggan
+
+```typescript
+interface Subscriber {
+    phone: string;
+    name: string;
+    optedIn: boolean;
+    language: string;
+}
+
+interface Campaign {
+    id: string;
+    templateName: string;
+    parameters: {
+        saleName: string;
+        discount: string;
+        endDate: string;
+    };
+    imageUrl: string;
+    subscribers: Subscriber[];
+}
+```
+
+### 4. Kirim Pesan Kampanye
+
+Kirim pesan template yang dipersonalisasi ke semua pelanggan yang sudah opt-in, dengan rate limiting.
+
+```typescript
+interface CampaignResult {
+    sent: number;
+    failed: number;
+    skipped: number;
+    errors: Array<{ phone: string; error: string }>;
+}
+
+async function sendCampaign(campaign: Campaign): Promise<CampaignResult> {
+    const result: CampaignResult = { sent: 0, failed: 0, skipped: 0, errors: [] };
+
+    const activeSubscribers = campaign.subscribers.filter(s => s.optedIn);
+    result.skipped = campaign.subscribers.length - activeSubscribers.length;
+
+    for (const subscriber of activeSubscribers) {
+        try {
+            await client.messages.template({
+                to: subscriber.phone,
+                body: {
+                    name: campaign.templateName,
+                    language: { policy: 'deterministic', code: LanguagesEnum.English_US },
+                    components: [
+                        {
+                            type: ComponentTypesEnum.Header,
+                            parameters: [
+                                { type: ParametersTypesEnum.Image, image: { link: campaign.imageUrl } },
+                            ],
+                        },
+                        {
+                            type: ComponentTypesEnum.Body,
+                            parameters: [
+                                { type: ParametersTypesEnum.Text, text: subscriber.name },
+                                { type: ParametersTypesEnum.Text, text: campaign.parameters.saleName },
+                                { type: ParametersTypesEnum.Text, text: campaign.parameters.discount },
+                                { type: ParametersTypesEnum.Text, text: campaign.parameters.endDate },
+                            ],
+                        },
+                    ],
+                },
+            });
+            result.sent++;
+        } catch (error) {
+            result.failed++;
+            result.errors.push({ phone: subscriber.phone, error: String(error) });
+        }
+
+        // Rate limit: pause between messages to avoid throttling
+        await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    return result;
+}
+```
+
+### 5. Tangani Opt-Out lewat Webhook
+
+Proses pesan masuk untuk mengelola preferensi langganan.
+
+```typescript
+import express from 'express';
+
+const app = express();
+app.use(express.json());
+
+const OPT_OUT_KEYWORDS = ['stop', 'unsubscribe', 'opt out', 'cancel'];
+const OPT_IN_KEYWORDS = ['start', 'subscribe', 'opt in'];
+
+app.post('/webhook', async (req, res) => {
+    res.sendStatus(200);
+
+    const entry = req.body.entry?.[0];
+    const change = entry?.changes?.[0]?.value;
+    const message = change?.messages?.[0];
+    const status = change?.statuses?.[0];
+
+    // Handle opt-in/opt-out messages
+    if (message?.type === 'text') {
+        const text = message.text.body.toLowerCase().trim();
+        const from = message.from;
+
+        if (OPT_OUT_KEYWORDS.includes(text)) {
+            await unsubscribeUser(from);
+            await client.messages.text({
+                to: from,
+                body: 'You have been unsubscribed from marketing messages. Reply START to re-subscribe anytime.',
+            });
+        } else if (OPT_IN_KEYWORDS.includes(text)) {
+            await subscribeUser(from);
+            await client.messages.text({
+                to: from,
+                body: 'Welcome back! You are now subscribed to our updates and promotions.',
+            });
+        }
+    }
+
+    // Track delivery metrics
+    if (status) {
+        await trackDeliveryStatus(status.id, status.status, status.recipient_id);
+    }
+});
+```
+
+### 6. Lacak Metrik Pengiriman Kampanye
+
+Kumpulkan analitik dari webhook status.
+
+```typescript
+interface DeliveryMetrics {
+    messageId: string;
+    recipient: string;
+    status: 'sent' | 'delivered' | 'read' | 'failed';
+    timestamp: Date;
+}
+
+const metrics: DeliveryMetrics[] = [];
+
+async function trackDeliveryStatus(messageId: string, status: string, recipient: string) {
+    metrics.push({
+        messageId,
+        recipient,
+        status: status as DeliveryMetrics['status'],
+        timestamp: new Date(),
+    });
+}
+
+function getCampaignReport(): { sent: number; delivered: number; read: number; failed: number } {
+    return {
+        sent: metrics.filter(m => m.status === 'sent').length,
+        delivered: metrics.filter(m => m.status === 'delivered').length,
+        read: metrics.filter(m => m.status === 'read').length,
+        failed: metrics.filter(m => m.status === 'failed').length,
+    };
+}
+
+// Placeholder functions for subscriber management
+async function unsubscribeUser(phone: string) {
+    // Update your database: set opted_in = false for this phone number
+    console.log(`Unsubscribed: ${phone}`);
+}
+
+async function subscribeUser(phone: string) {
+    // Update your database: set opted_in = true for this phone number
+    console.log(`Subscribed: ${phone}`);
+}
+
+app.listen(3000, () => console.log('Marketing service running on port 3000'));
+```
+
+## Contoh Kode Lengkap
+
+Sistem di atas menyediakan alur kampanye marketing yang lengkap:
+
+1. **Pembuatan template** dengan gambar header, body yang dipersonalisasi, footer, dan tombol CTA
+2. **Pengiriman tertarget** hanya ke pelanggan yang sudah opt-in, dengan rate limiting
+3. **Pengelolaan opt-in/opt-out** lewat deteksi kata kunci di pesan webhook
+4. **Pelacakan pengiriman** menggunakan webhook status untuk status sent, delivered, read, dan failed
+5. **Laporan kampanye** dengan metrik pengiriman teragregasi
+
+Method SDK utama yang dipakai:
+
+- `client.templates.createTemplate()` untuk membuat template marketing
+- `client.messages.template()` untuk mengirim pesan kampanye yang dipersonalisasi
+- `client.messages.text()` untuk balasan konfirmasi opt-in/opt-out
+
+## Langkah Selanjutnya
+
+- [Templates API](/id/api/templates/) -- buat, kelola, dan pantau status persetujuan template
+- [Messages API](/id/api/messages/) -- referensi lengkap parameter pesan template
+- [Ringkasan Webhook](/id/webhooks/overview/) -- pahami event status untuk pelacakan pengiriman

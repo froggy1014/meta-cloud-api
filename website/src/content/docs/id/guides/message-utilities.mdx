@@ -1,0 +1,351 @@
+---
+title: Utilitas Pesan WhatsApp
+description: Type guard, ekstraksi teks, helper data terstruktur untuk pesan webhook, dan pemformatan teks untuk body pesan keluar
+sidebar:
+    label: Utilitas Pesan
+    order: 6
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+SDK menyediakan fungsi utilitas untuk mempermudah pengolahan pesan webhook yang masuk. Isinya mencakup type guard untuk mempersempit tipe pesan, ekstraktor teks universal, dan ekstraktor data terstruktur untuk field pesan yang umum. SDK juga menyertakan [helper pemformatan teks](#pemformatan-teks) untuk body pesan keluar.
+
+## Import
+
+```typescript
+import {
+    // Text extraction
+    extractMessageText,
+
+    // Type guards
+    isTextMessage,
+    isImageMessage,
+    isVideoMessage,
+    isAudioMessage,
+    isDocumentMessage,
+    isStickerMessage,
+    isInteractiveMessage,
+    isButtonMessage,
+    isLocationMessage,
+    isContactsMessage,
+    isReactionMessage,
+    isOrderMessage,
+    isSystemMessage,
+
+    // Interactive sub-type guards
+    isButtonReply,
+    isListReply,
+    isNfmReply,
+
+    // Structured extractors
+    getMediaInfo,
+    getInteractiveReply,
+    getLocationInfo,
+    getContactsInfo,
+    getReactionInfo,
+    getOrderInfo,
+
+    // Text formatting for outgoing bodies
+    bold,
+    italic,
+    strikethrough,
+    inlineCode,
+    monospace,
+    quote,
+    bulletList,
+    numberedList,
+} from 'meta-cloud-api';
+```
+
+## Ekstraksi Teks
+
+`extractMessageText` mengembalikan string tampilan yang mudah dibaca dari pesan masuk apa pun. Berguna untuk logging, notifikasi, pratinjau chat, dan ringkasan.
+
+```typescript
+processor.onMessage(MessageTypesEnum['*'], async (whatsapp, { message }) => {
+    const text = extractMessageText(message);
+    console.log(`${message.from}: ${text}`);
+});
+```
+
+**Output berdasarkan jenis pesan:**
+
+| Jenis Pesan | Output |
+|---|---|
+| Text | `message.text.body` |
+| Image | Caption atau `[Image]` |
+| Video | Caption atau `[Video]` |
+| Audio | `[Voice Message]` atau `[Audio]` |
+| Document | Caption, nama file, atau `[Document]` |
+| Sticker | `[Animated Sticker]` atau `[Sticker]` |
+| Interactive | Judul tombol/list atau `[Form Reply]` |
+| Button | `message.button.text` |
+| Location | Nama, alamat, atau koordinat |
+| Contacts | `👤 Name` atau `👤 N contacts` |
+| Reaction | Emoji atau `[Reaction removed]` |
+| Order | `🛒 Order: N items` |
+| System | `message.system.body` |
+
+## Type Guard
+
+Type guard mempersempit union type `WhatsAppMessage` ke jenis pesan tertentu, sehingga Anda mendapat type safety penuh:
+
+```typescript
+import { isTextMessage, isImageMessage } from 'meta-cloud-api';
+
+function handleMessage(message: WhatsAppMessage) {
+    if (isTextMessage(message)) {
+        // TypeScript knows: message is TextMessage
+        console.log(message.text.body);
+    }
+
+    if (isImageMessage(message)) {
+        // TypeScript knows: message is ImageMessage
+        console.log(message.image.id, message.image.caption);
+    }
+}
+```
+
+### Type Guard Sub-Tipe Interactive
+
+Untuk pesan interaktif, ada guard tambahan yang mempersempit ke jenis balasan tertentu:
+
+```typescript
+import { isButtonReply, isListReply, isNfmReply } from 'meta-cloud-api';
+
+processor.onInteractive(async (whatsapp, { message }) => {
+    if (isButtonReply(message)) {
+        console.log('Button:', message.interactive.button_reply.id);
+    }
+    if (isListReply(message)) {
+        console.log('List:', message.interactive.list_reply.id);
+    }
+    if (isNfmReply(message)) {
+        const data = JSON.parse(message.interactive.nfm_reply.response_json);
+        console.log('Flow data:', data);
+    }
+});
+```
+
+### Type Guard yang Tersedia
+
+| Fungsi | Mempersempit ke |
+|---|---|
+| `isTextMessage` | `TextMessage` |
+| `isImageMessage` | `ImageMessage` |
+| `isVideoMessage` | `VideoMessage` |
+| `isAudioMessage` | `AudioMessage` |
+| `isDocumentMessage` | `DocumentMessage` |
+| `isStickerMessage` | `StickerMessage` |
+| `isInteractiveMessage` | `InteractiveMessage` |
+| `isButtonMessage` | `ButtonMessage` |
+| `isLocationMessage` | `LocationMessage` |
+| `isContactsMessage` | `ContactsMessage` |
+| `isReactionMessage` | `ReactionMessage` |
+| `isOrderMessage` | `OrderMessage` |
+| `isSystemMessage` | `SystemMessage` |
+| `isButtonReply` | `InteractiveButtonReplyMessage` |
+| `isListReply` | `InteractiveListReplyMessage` |
+| `isNfmReply` | `InteractiveNfmReplyMessage` |
+| `isProductMessage` | `InteractiveProductMessage` |
+
+## Ekstraktor Data Terstruktur
+
+Fungsi-fungsi ini mengekstrak data yang sudah dinormalisasi dari jenis pesan tertentu, dan mengembalikan `null` jika pesannya tidak cocok.
+
+### getMediaInfo
+
+Mengekstrak metadata media dari pesan gambar, video, audio, dokumen, atau stiker:
+
+```typescript
+import { getMediaInfo } from 'meta-cloud-api';
+import type { MediaInfo } from 'meta-cloud-api';
+
+processor.onMessage(MessageTypesEnum['*'], async (whatsapp, { message }) => {
+    const media = getMediaInfo(message);
+    if (media) {
+        console.log(`Media ID: ${media.id}`);
+        console.log(`MIME: ${media.mimeType}`);
+        console.log(`Caption: ${media.caption}`);
+        console.log(`Filename: ${media.filename}`);   // documents only
+        console.log(`Animated: ${media.animated}`);    // stickers only
+        console.log(`Voice: ${media.voice}`);          // audio only
+
+        // Download the media
+        const url = await whatsapp.media.getMediaById(media.id);
+    }
+});
+```
+
+### getInteractiveReply
+
+Mengekstrak pilihan pengguna dari balasan tombol, list, atau Flow:
+
+```typescript
+import { getInteractiveReply } from 'meta-cloud-api';
+
+processor.onInteractive(async (whatsapp, { message }) => {
+    const reply = getInteractiveReply(message);
+    if (reply) {
+        console.log(`Type: ${reply.type}`);          // 'button_reply' | 'list_reply' | 'nfm_reply'
+        console.log(`ID: ${reply.id}`);
+        console.log(`Title: ${reply.title}`);
+        console.log(`Description: ${reply.description}`);  // list_reply only
+        console.log(`JSON: ${reply.responseJson}`);         // nfm_reply only
+    }
+});
+```
+
+### getLocationInfo
+
+```typescript
+import { getLocationInfo } from 'meta-cloud-api';
+
+processor.onLocation(async (whatsapp, { message }) => {
+    const loc = getLocationInfo(message);
+    if (loc) {
+        console.log(`${loc.name} - ${loc.address}`);
+        console.log(`Coordinates: ${loc.latitude}, ${loc.longitude}`);
+    }
+});
+```
+
+### getContactsInfo
+
+```typescript
+import { getContactsInfo } from 'meta-cloud-api';
+
+processor.onContacts(async (whatsapp, { message }) => {
+    const contacts = getContactsInfo(message);
+    for (const contact of contacts) {
+        console.log(`Name: ${contact.formattedName}`);
+        console.log(`Phones: ${contact.phones.join(', ')}`);
+        console.log(`Emails: ${contact.emails.join(', ')}`);
+    }
+});
+```
+
+### getReactionInfo
+
+```typescript
+import { getReactionInfo } from 'meta-cloud-api';
+
+processor.onReaction(async (whatsapp, { message }) => {
+    const reaction = getReactionInfo(message);
+    if (reaction) {
+        if (reaction.emoji) {
+            console.log(`Reacted with ${reaction.emoji} to ${reaction.messageId}`);
+        } else {
+            console.log(`Removed reaction from ${reaction.messageId}`);
+        }
+    }
+});
+```
+
+### getOrderInfo
+
+```typescript
+import { getOrderInfo } from 'meta-cloud-api';
+
+processor.onOrder(async (whatsapp, { message }) => {
+    const order = getOrderInfo(message);
+    if (order) {
+        console.log(`Catalog: ${order.catalogId}`);
+        for (const item of order.items) {
+            console.log(`  ${item.productId}: ${item.quantity}x ${item.currency} ${item.price}`);
+        }
+    }
+});
+```
+
+## Pemformatan Teks
+
+WhatsApp merender sekumpulan kecil markup di body teks, caption, dan teks pesan interaktif: `*bold*`,
+`_italic_`, `~strikethrough~`, `` `inline code` ``, ```` ```monospace``` ````, `> quote`, `- bullet`
+dan baris bernomor `1. numbered`. Helper berikut menuliskan penandanya untuk Anda:
+
+```typescript
+import { bold, bulletList, italic, monospace, quote } from 'meta-cloud-api';
+// or: from 'meta-cloud-api/utils'
+
+await client.messages.text({
+    to,
+    body: [
+        bold('Order #1042 shipped'),
+        '',
+        `Carrier: ${italic('DHL Express')}`,
+        bulletList(['2 × Notebook', '1 × Pen set']),
+        '',
+        quote('Reply STOP to opt out.'),
+        monospace('TRACK-8841-XY'),
+    ].join('\n'),
+});
+```
+
+Aturan yang diikuti helper, sesuai cara WhatsApp mem-parsing markup:
+
+- Penanda inline (`bold`, `italic`, `strikethrough`, `inlineCode`) harus menempel pada teks, jadi whitespace di awal dan akhir tetap berada di luar: `bold('  Hi ')` menjadi `'  *Hi* '`.
+- Penanda inline tidak bisa melewati pergantian baris, jadi helper tersebut menandai setiap baris secara terpisah: `bold('a\nb')` menjadi `'*a*\n*b*'`.
+- Input kosong atau hanya berisi whitespace dikembalikan tanpa perubahan.
+- Helper bisa digabung bertingkat: `bold(italic('Hi'))` menjadi `'*_Hi_*'`.
+- `monospace` membungkus seluruh teks dengan tiga backtick dan boleh lebih dari satu baris. `quote` menambahkan `> ` di awal setiap baris. `bulletList` dan `numberedList` menerima array dan menggabungkan item dengan baris baru.
+
+Pemformatan tidak didukung di komponen template; markup di sana dikirim apa adanya.
+
+## Contoh Praktis
+
+Menggabungkan utilitas dalam satu handler pesan:
+
+```typescript
+import {
+    extractMessageText,
+    getMediaInfo,
+    getInteractiveReply,
+    isTextMessage,
+} from 'meta-cloud-api';
+
+processor.onMessage(MessageTypesEnum['*'], async (whatsapp, processed) => {
+    const { message } = processed;
+    const preview = extractMessageText(message);
+
+    // Log all messages
+    await saveToDatabase({
+        from: message.from,
+        type: message.type,
+        preview,
+        timestamp: message.timestamp,
+    });
+
+    // Download media if present
+    const media = getMediaInfo(message);
+    if (media) {
+        const url = await whatsapp.media.getMediaById(media.id);
+        await downloadAndStore(url.url, media.mimeType);
+    }
+
+    // Handle interactive replies
+    const reply = getInteractiveReply(message);
+    if (reply) {
+        await handleUserSelection(message.from, reply.id, reply.type);
+        return;
+    }
+
+    // Handle text commands
+    if (isTextMessage(message) && message.text.body.startsWith('/')) {
+        await handleCommand(whatsapp, message);
+        return;
+    }
+
+    // Default echo
+    await whatsapp.messages.text({
+        to: message.from,
+        body: `Received: ${preview}`,
+    });
+});
+```
+
+## Sumber Terkait
+
+- [Referensi Tipe Webhook](/id/types/webhook-types/) - Definisi tipe lengkap
+- [Ringkasan Webhook](/id/webhooks/overview/) - Panduan setup webhook
+- [Integrasi Express](/id/webhooks/express/) - Handler webhook Express.js

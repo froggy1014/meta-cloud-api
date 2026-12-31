@@ -1,0 +1,81 @@
+---
+title: Flows con opciones en vivo
+description: Crea un Flow de reservas de WhatsApp que muestra los horarios realmente libres, consulta tu servidor mientras está abierto y rechaza uno ya ocupado.
+---
+
+import { Aside, LinkButton, Steps } from '@astrojs/starlight/components';
+
+Un Flow simple tiene sus opciones escritas dentro. Para una reserva quieres las que están libres en este momento. Un Flow así consulta a tu servidor mientras el cliente todavía está en él.
+
+<LinkButton href="/builder/">Abrir el constructor</LinkButton>
+
+Elige **Flow** y luego **Live times** para probar uno. En tu propio Flow, marca **Get the choices from my server** en una pregunta de tipo dropdown, pick-one o pick-several. Tiene que estar en la última pantalla: tu servidor elige a partir de las respuestas anteriores, y un cliente al que le acaban de ganar el horario puede elegir otro ahí mismo.
+
+Con un agente, solo pide: "Make a booking Flow that shows only the free times." Consulta [Desarrolla con un agente de IA](/es/getting-started/ai-agents/).
+
+## Qué ocurre
+
+1. El cliente elige una fecha y toca el botón.
+2. Meta envía cifradas a tu endpoint las respuestas dadas hasta ese momento. Tú devuelves los horarios libres y la siguiente pantalla los muestra.
+3. El cliente elige un horario y envía. Tu endpoint lo verifica una vez más. Si alguien fue más rápido, la pantalla sigue abierta con los horarios que quedan.
+4. El Flow se cierra y tu [webhook](/es/webhooks/overview/) recibe todas las respuestas, como con cualquier Flow.
+
+## Ponlo en línea
+
+El constructor escribe todos los archivos que se nombran aquí.
+
+<Steps>
+
+1. **Completa el endpoint.** En `app/api/flow/route.ts`, reemplaza las opciones de ejemplo por una consulta a tu calendario y guarda la reserva donde lo indica el comentario. La ruta recibe un `Request` y devuelve un `Response`, así que también encaja en otros frameworks. Necesita Node.js o un runtime con `node:crypto`, que abre la clave privada.
+
+2. **Crea las claves.** Elige una frase de contraseña, asígnala como `FLOW_API_PASSPHRASE` y ejecuta `flow-keys.ts` una vez. Sube la clave pública a Meta y escribe la privada en un archivo. Pon esa en `FLOW_API_PRIVATE_PEM` en tu servidor y borra el archivo.
+
+3. **Despliega.** El endpoint necesita una dirección `https` pública y estas variables: las dos anteriores, `CLOUD_API_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID` y `M4D_APP_SECRET`, que demuestra que las solicitudes vienen de Meta. Responde en menos de 10 segundos o el cliente verá un error.
+
+4. **Crea y publica.** Pon la dirección en `create-flow.ts` y ejecútalo. Meta comprueba que el endpoint responda antes de publicar el Flow.
+
+</Steps>
+
+<Aside type="caution">
+Un número de teléfono tiene una sola clave para todos sus Flows. Si ya tienes un Flow con endpoint en ese número, usa su clave en lugar de crear una nueva.
+</Aside>
+
+## Quién está reservando
+
+El endpoint no recibe el número de teléfono del cliente. Recibe el `flow_token` que enviaste con el mensaje, así que guarda el token junto con el número al enviar:
+
+```typescript
+const token = crypto.randomUUID();
+await saveToken(token, customer.phone);
+
+await wa.messages.flow({
+    to: customer.phone,
+    text: 'Pick a day and we’ll show you the times that are still free.',
+    button: 'Book a cut',
+    flowId: process.env.BOOKING_FLOW_ID!,
+    token,
+});
+```
+
+En el endpoint, busca el `flow_token` antes de guardar y rechaza uno que no hayas enviado o que ya tenga una reserva.
+
+## Dos clientes, un mismo horario
+
+Verificar y guardar son dos pasos, y dos clientes pueden pasar la verificación a la vez. Deja que decida tu base de datos: pon una restricción única en el horario y, cuando falle la inserción, devuelve la misma pantalla con un `error_message`, como ya hace el endpoint con un horario que dejó de estar libre.
+
+## Lo que el SDK responde por ti
+
+El SDK responde con los estados que WhatsApp espera, antes o después de que se ejecute tu handler:
+
+| Solicitud | Estado | Qué hace WhatsApp |
+|---|---|---|
+| Cifrada para una clave antigua o distinta | 421 | Vuelve a obtener tu clave pública y reintenta |
+| Firma incorrecta o ausente | 432 | Muestra un error general |
+| No es una solicitud de Flow | 400 | Muestra un error general |
+| Tu handler lanza una excepción, o la clave privada falta o no se puede leer | 500 | Muestra un error general |
+
+Cuando una respuesta tuya anterior no fue válida, Meta envía una notificación de error. El SDK la registra y la confirma. Para actuar sobre ella, registra un handler para `FlowTypeEnum.Error`; el motivo está en `data.error_message`, y lo que devuelva el handler no se envía. No llames `error` ni `error_message` a un campo del formulario: una solicitud que solo tenga esos dos parece una notificación.
+
+## Pruébalo
+
+`createFlowRequest()` de `meta-cloud-api/testing` cifra y firma una solicitud como lo hace Meta, así que puedes probar el endpoint sin una cuenta. Consulta la [guía de pruebas](/es/guides/testing/).

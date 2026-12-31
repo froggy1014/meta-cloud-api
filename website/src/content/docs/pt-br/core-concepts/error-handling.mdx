@@ -1,0 +1,277 @@
+---
+title: Erros da WhatsApp Cloud API
+description: As classes de erro lançadas pelo meta-cloud-api, o significado dos campos de erro da Graph API e quais erros do WhatsApp repetir.
+---
+
+Entender como a WhatsApp Cloud API reporta erros é essencial para criar integrações confiáveis. Esta página aborda o formato das respostas de erro, os códigos de erro comuns, estratégias de classificação e padrões de nova tentativa.
+
+**Referência oficial**: [WhatsApp Cloud API Error Codes](https://developers.facebook.com/docs/whatsapp/cloud-api/support/error-codes)
+
+## Formato da resposta de erro
+
+Todos os erros da WhatsApp Cloud API seguem uma estrutura JSON consistente:
+
+```json
+{
+    "error": {
+        "message": "Message failed to send because more than 24 hours have passed since the customer last replied.",
+        "type": "OAuthException",
+        "code": 131047,
+        "error_subcode": 2388001,
+        "fbtrace_id": "ABC123XYZ456"
+    }
+}
+```
+
+| Campo | Descrição |
+|---|---|
+| `message` | Descrição do erro legível por humanos |
+| `type` | Tipo do erro, geralmente `OAuthException` |
+| `code` | Código de erro principal |
+| `error_subcode` | Subcódigo mais específico (nem sempre presente) |
+| `fbtrace_id` | ID de rastreamento para solicitações ao suporte da Meta |
+
+## Códigos de erro comuns
+
+### Erros de autenticação
+
+| Código | Descrição | Solução |
+|---|---|---|
+| 100 | Parâmetro inválido / access token ausente | Verifique se o access token está definido e é válido |
+| 190 | O access token expirou | Renove ou rotacione o token (veja [Autenticação](/pt-br/core-concepts/authentication/)) |
+
+### Limite de taxa
+
+| Código | Descrição | Solução |
+|---|---|---|
+| 130429 | Limite de taxa atingido | Recue e tente novamente com atraso exponencial |
+| 4 | Throttling no nível da aplicação | Reduza a frequência das requisições |
+
+### Erros de mensagem
+
+| Código | Subcódigo | Descrição | Solução |
+|---|---|---|---|
+| 131047 | 2388001 | A janela de mensagens de 24 horas expirou | Envie uma mensagem de modelo para reabrir a janela |
+| 131031 | 2388003 | Falha no envio da mensagem | Verifique o número de telefone do destinatário |
+| 131053 | -- | O modelo não existe | Crie antes o modelo no Meta Business Suite |
+| 133016 | 131051 | Tipo de mensagem não suportado | Verifique a compatibilidade com a versão da API |
+
+### Erros de mídia
+
+| Código | Subcódigo | Descrição | Solução |
+|---|---|---|---|
+| 131026 | 2388082 | Falha no upload de mídia | Verifique o formato do arquivo, o tamanho (máx. 16 MB para a maioria dos tipos) e se a URL está acessível |
+
+### Erros do servidor
+
+| Código | Descrição | Solução |
+|---|---|---|
+| 500+ | Erro interno do servidor do lado da Meta | Tente novamente com backoff -- são erros transitórios |
+
+## Classificação de erros
+
+Nem todos os erros devem ser tratados da mesma forma. Classificá-los ajuda a decidir se você deve tentar novamente, emitir um alerta ou tomar uma ação corretiva:
+
+```typescript
+function classifyError(code: number, subcode?: number) {
+    // Authentication -- do not retry, fix credentials
+    if (code === 100 || code === 190) return 'authentication';
+
+    // Rate limiting -- retry after backoff
+    if (code === 130429 || code === 4) return 'rate_limit';
+
+    // Business policy -- do not retry, change approach
+    if (code === 131047) return 'business_policy';
+
+    // Invalid input -- do not retry, fix the request
+    if (code === 131031 || code === 131051 || code === 131053) return 'invalid_input';
+
+    // Media errors -- may be retryable
+    if (code === 131026) return 'media_error';
+
+    // Server errors -- retry with backoff
+    if (code >= 500) return 'server_error';
+
+    return 'unknown';
+}
+```
+
+A principal distinção: erros **retryable**, ou seja, que admitem nova tentativa (limites de taxa, erros de servidor, problemas transitórios de rede), devem disparar novas tentativas automáticas, enquanto erros **non-retryable** (autenticação, entrada inválida, violações de política) exigem correção humana ou programática.
+
+## Tratamento básico de erros
+
+Envolva as chamadas do SDK em try/catch e inspecione a resposta de erro:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+
+try {
+    const response = await client.messages.text({
+        to: '15551234567',
+        body: 'Hello!',
+    });
+    console.log('Message sent:', response.messages[0].id);
+} catch (error: any) {
+    const apiError = error.error;
+
+    if (apiError) {
+        console.error(`API Error [${apiError.code}]: ${apiError.message}`);
+        console.error(`Trace ID: ${apiError.fbtrace_id}`);
+    } else if (error instanceof WhatsAppNetworkError) {
+        // Network error -- no response received
+        console.error('Network error:', error.message);
+    } else {
+        console.error('Unexpected error:', error.message);
+    }
+}
+```
+
+## Nova tentativa com backoff exponencial
+
+Para erros que admitem nova tentativa, implemente backoff exponencial para não sobrecarregar a API:
+
+```typescript
+async function withRetry<T>(
+    fn: () => Promise<T>,
+    maxRetries = 3,
+    initialDelay = 1000,
+): Promise<T> {
+    let lastError: any;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+            return await fn();
+        } catch (error: any) {
+            lastError = error;
+            const code = error.error?.code;
+
+            // Do not retry non-retryable errors
+            if (code === 100 || code === 190 || code === 131047) {
+                throw error;
+            }
+
+            if (attempt < maxRetries) {
+                const delay = initialDelay * Math.pow(2, attempt);
+                const jitter = delay * 0.2 * (Math.random() * 2 - 1);
+                await new Promise(r => setTimeout(r, delay + jitter));
+            }
+        }
+    }
+
+    throw lastError;
+}
+
+// Usage
+const response = await withRetry(
+    () => client.messages.text({ to: '15551234567', body: 'Hello!' }),
+    3,     // max retries
+    1000,  // start with 1s delay
+);
+```
+
+## Tratamento do limite de taxa
+
+Erros de throttling (códigos `4`, `80007`, `130429`, `131048`, `131056`) são lançados como
+`WhatsAppThrottlingError` e repetidos automaticamente de acordo com a [configuração
+`retry`](/pt-br/getting-started/configuration/#configuração-de-novas-tentativas). Quando a Meta informa quanto tempo esperar
+(`Retry-After`, ou `estimated_time_to_regain_access` em `X-Business-Use-Case-Usage`), a nova tentativa espera
+esse tempo, limitado a `retry.maxServerDelayMs` (30 segundos por padrão). Quando as tentativas se esgotam,
+o erro traz os headers já interpretados para que você possa reagendar:
+
+```typescript
+import { isWhatsAppThrottlingError } from 'meta-cloud-api';
+
+try {
+    await client.messages.text({ to, body });
+} catch (error) {
+    if (isWhatsAppThrottlingError(error)) {
+        const waitMs = error.rateLimit?.retryDelayMs ?? 60_000;
+        await queue.add({ to, body }, { delay: waitMs });
+    } else {
+        throw error;
+    }
+}
+```
+
+Veja [Helpers de produção](/pt-br/guides/production-helpers/#atenção-aos-limites-de-taxa) para monitorar o uso antes que a Meta
+comece a aplicar throttling.
+
+## Tratamento da janela de 24 horas
+
+O WhatsApp impõe uma janela de atendimento de 24 horas. Você só pode enviar mensagens de formato livre dentro de 24
+horas após a última mensagem do cliente. Depois disso, é preciso usar um modelo aprovado. Verifique a
+janela antes de enviar com `canSendFreeformMessage` e, mesmo assim, trate o erro `131047` para os casos
+que o timestamp armazenado não conhece:
+
+```typescript
+import { canSendFreeformMessage, WhatsAppSendMessageError } from 'meta-cloud-api';
+
+// lastInboundAt: the webhook `timestamp` (Unix seconds) of the user's latest message
+if (canSendFreeformMessage(lastInboundAt)) {
+    try {
+        await client.messages.text({ to, body: 'Follow-up message' });
+    } catch (error) {
+        if (!(error instanceof WhatsAppSendMessageError && error.error.code === 131047)) throw error;
+        await sendFollowUpTemplate(to);
+    }
+} else {
+    await sendFollowUpTemplate(to);
+}
+```
+
+## Tratamento de erros em webhooks
+
+Ao processar webhooks recebidos, sempre envolva o seu handler para impedir que exceções não tratadas derrubem o servidor:
+
+```typescript
+async function handleWebhookMessage(client: WhatsApp, message: any) {
+    try {
+        // Your message handling logic
+        await processMessage(message);
+    } catch (error) {
+        console.error('Webhook handler error:', error);
+
+        // Optionally notify the user
+        try {
+            await client.messages.text({
+                to: message.from,
+                body: 'Sorry, something went wrong. Please try again.',
+            });
+        } catch {
+            // If even the error notification fails, just log it
+            console.error('Failed to send error notification');
+        }
+    }
+}
+```
+
+Sempre retorne o status `200` ao sistema de entrega de webhooks da Meta, mesmo que o seu processamento falhe. Retornar códigos diferentes de 200 faz a Meta reenviar o evento, o que pode causar processamento duplicado.
+
+## Dicas de depuração
+
+1. **Registre o `fbtrace_id`** de toda resposta de erro. O suporte da Meta pode usá-lo para investigar problemas do lado deles.
+
+2. **Ative o modo de depuração do SDK** para ver logs detalhados de requisições e respostas:
+
+   ```typescript
+   const client = new WhatsApp({
+       accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+       phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+       businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+       debug: true,
+   });
+   ```
+
+3. **Use o Graph API Explorer** em [developers.facebook.com/tools/explorer](https://developers.facebook.com/tools/explorer/) para testar chamadas à API de forma interativa e ver as respostas de erro brutas.
+
+4. **Monitore as taxas de erro** ao longo do tempo. Um pico repentino de erros `130429` (limite de taxa) pode indicar que você precisa implementar uma fila de mensagens, enquanto erros `190` persistentes apontam para um problema de expiração de token.
+
+## Leitura adicional
+
+Para padrões avançados, incluindo circuit breakers, logs estruturados e integração com monitoramento de erros, veja o [Guia de tratamento de erros](/pt-br/guides/error-handling/).

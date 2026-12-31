@@ -1,0 +1,277 @@
+---
+title: Error WhatsApp Cloud API
+description: Class error yang dilempar meta-cloud-api, arti field error Graph API, dan error WhatsApp mana yang perlu dicoba ulang.
+---
+
+Memahami cara WhatsApp Cloud API melaporkan error sangat penting untuk membangun integrasi yang andal. Halaman ini membahas format response error, kode error umum, strategi klasifikasi, dan pola percobaan ulang.
+
+**Referensi Resmi**: [Kode Error WhatsApp Cloud API](https://developers.facebook.com/docs/whatsapp/cloud-api/support/error-codes)
+
+## Format Response Error
+
+Semua error dari WhatsApp Cloud API mengikuti struktur JSON yang konsisten:
+
+```json
+{
+    "error": {
+        "message": "Message failed to send because more than 24 hours have passed since the customer last replied.",
+        "type": "OAuthException",
+        "code": 131047,
+        "error_subcode": 2388001,
+        "fbtrace_id": "ABC123XYZ456"
+    }
+}
+```
+
+| Field | Deskripsi |
+|---|---|
+| `message` | Deskripsi error yang bisa dibaca manusia |
+| `type` | Jenis error, biasanya `OAuthException` |
+| `code` | Kode error utama |
+| `error_subcode` | Sub-kode yang lebih spesifik (tidak selalu ada) |
+| `fbtrace_id` | Trace ID untuk permintaan bantuan ke support Meta |
+
+## Kode Error Umum
+
+### Error Autentikasi
+
+| Kode | Deskripsi | Solusi |
+|---|---|---|
+| 100 | Parameter tidak valid / access token tidak ada | Pastikan access token sudah diisi dan valid |
+| 190 | Access token kedaluwarsa | Refresh atau rotasi token (lihat [Autentikasi](/id/core-concepts/authentication/)) |
+
+### Pembatasan Laju
+
+| Kode | Deskripsi | Solusi |
+|---|---|---|
+| 130429 | Terkena batas laju (rate limit) | Lakukan backoff dan coba ulang dengan jeda eksponensial |
+| 4 | Throttling tingkat aplikasi | Kurangi frekuensi request |
+
+### Error Pesan
+
+| Kode | Subkode | Deskripsi | Solusi |
+|---|---|---|---|
+| 131047 | 2388001 | Jendela pesan 24 jam sudah berakhir | Kirim pesan template untuk membuka kembali jendela |
+| 131031 | 2388003 | Pesan gagal dikirim | Verifikasi nomor telepon penerima |
+| 131053 | -- | Template tidak ada | Buat template di Meta Business Suite terlebih dahulu |
+| 133016 | 131051 | Jenis pesan tidak didukung | Periksa kompatibilitas versi API |
+
+### Error Media
+
+| Kode | Subkode | Deskripsi | Solusi |
+|---|---|---|---|
+| 131026 | 2388082 | Upload media gagal | Periksa format file, ukuran (maks 16 MB untuk sebagian besar jenis), dan aksesibilitas URL |
+
+### Error Server
+
+| Kode | Deskripsi | Solusi |
+|---|---|---|
+| 500+ | Internal server error di sisi Meta | Coba ulang dengan backoff -- error ini bersifat sementara |
+
+## Mengklasifikasikan Error
+
+Tidak semua error diperlakukan sama. Mengelompokkan error membantu Anda memutuskan apakah perlu mencoba ulang, mengirim alert, atau melakukan perbaikan:
+
+```typescript
+function classifyError(code: number, subcode?: number) {
+    // Authentication -- do not retry, fix credentials
+    if (code === 100 || code === 190) return 'authentication';
+
+    // Rate limiting -- retry after backoff
+    if (code === 130429 || code === 4) return 'rate_limit';
+
+    // Business policy -- do not retry, change approach
+    if (code === 131047) return 'business_policy';
+
+    // Invalid input -- do not retry, fix the request
+    if (code === 131031 || code === 131051 || code === 131053) return 'invalid_input';
+
+    // Media errors -- may be retryable
+    if (code === 131026) return 'media_error';
+
+    // Server errors -- retry with backoff
+    if (code >= 500) return 'server_error';
+
+    return 'unknown';
+}
+```
+
+Perbedaan utamanya: error yang **bisa dicoba ulang** (batas laju, error server, gangguan jaringan sementara) sebaiknya memicu percobaan ulang otomatis, sedangkan error yang **tidak bisa dicoba ulang** (autentikasi, input tidak valid, pelanggaran kebijakan) memerlukan perbaikan oleh manusia atau program.
+
+## Penanganan Error Dasar
+
+Bungkus pemanggilan SDK dengan try/catch dan periksa response error-nya:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+
+try {
+    const response = await client.messages.text({
+        to: '15551234567',
+        body: 'Hello!',
+    });
+    console.log('Message sent:', response.messages[0].id);
+} catch (error: any) {
+    const apiError = error.error;
+
+    if (apiError) {
+        console.error(`API Error [${apiError.code}]: ${apiError.message}`);
+        console.error(`Trace ID: ${apiError.fbtrace_id}`);
+    } else if (error instanceof WhatsAppNetworkError) {
+        // Network error -- no response received
+        console.error('Network error:', error.message);
+    } else {
+        console.error('Unexpected error:', error.message);
+    }
+}
+```
+
+## Percobaan Ulang dengan Exponential Backoff
+
+Untuk error yang bisa dicoba ulang, terapkan exponential backoff agar tidak membebani API:
+
+```typescript
+async function withRetry<T>(
+    fn: () => Promise<T>,
+    maxRetries = 3,
+    initialDelay = 1000,
+): Promise<T> {
+    let lastError: any;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+            return await fn();
+        } catch (error: any) {
+            lastError = error;
+            const code = error.error?.code;
+
+            // Do not retry non-retryable errors
+            if (code === 100 || code === 190 || code === 131047) {
+                throw error;
+            }
+
+            if (attempt < maxRetries) {
+                const delay = initialDelay * Math.pow(2, attempt);
+                const jitter = delay * 0.2 * (Math.random() * 2 - 1);
+                await new Promise(r => setTimeout(r, delay + jitter));
+            }
+        }
+    }
+
+    throw lastError;
+}
+
+// Usage
+const response = await withRetry(
+    () => client.messages.text({ to: '15551234567', body: 'Hello!' }),
+    3,     // max retries
+    1000,  // start with 1s delay
+);
+```
+
+## Penanganan Batas Laju
+
+Error throttling (kode `4`, `80007`, `130429`, `131048`, `131056`) dilempar sebagai
+`WhatsAppThrottlingError` dan dicoba ulang otomatis sesuai [konfigurasi
+`retry`](/id/getting-started/configuration/#konfigurasi-percobaan-ulang). Saat Meta memberi tahu berapa lama harus menunggu
+(`Retry-After`, atau `estimated_time_to_regain_access` di `X-Business-Use-Case-Usage`), percobaan ulang menunggu
+selama itu, dengan batas atas `retry.maxServerDelayMs` (default 30 detik). Setelah semua percobaan habis,
+error membawa header yang sudah di-parse sehingga Anda bisa menjadwalkan ulang:
+
+```typescript
+import { isWhatsAppThrottlingError } from 'meta-cloud-api';
+
+try {
+    await client.messages.text({ to, body });
+} catch (error) {
+    if (isWhatsAppThrottlingError(error)) {
+        const waitMs = error.rateLimit?.retryDelayMs ?? 60_000;
+        await queue.add({ to, body }, { delay: waitMs });
+    } else {
+        throw error;
+    }
+}
+```
+
+Lihat [Helper Produksi](/id/guides/production-helpers/#memantau-rate-limit) untuk memantau pemakaian sebelum Meta
+mulai melakukan throttling.
+
+## Menangani Jendela 24 Jam
+
+WhatsApp menerapkan jendela layanan pelanggan 24 jam. Anda hanya bisa mengirim pesan bebas (free-form) dalam 24
+jam sejak pesan terakhir pelanggan. Setelah itu, Anda harus memakai template yang disetujui. Periksa
+jendela sebelum mengirim dengan `canSendFreeformMessage`, dan tetap tangani error `131047` untuk kasus
+yang tidak tercermin dalam timestamp yang Anda simpan:
+
+```typescript
+import { canSendFreeformMessage, WhatsAppSendMessageError } from 'meta-cloud-api';
+
+// lastInboundAt: the webhook `timestamp` (Unix seconds) of the user's latest message
+if (canSendFreeformMessage(lastInboundAt)) {
+    try {
+        await client.messages.text({ to, body: 'Follow-up message' });
+    } catch (error) {
+        if (!(error instanceof WhatsAppSendMessageError && error.error.code === 131047)) throw error;
+        await sendFollowUpTemplate(to);
+    }
+} else {
+    await sendFollowUpTemplate(to);
+}
+```
+
+## Penanganan Error Webhook
+
+Saat memproses webhook masuk, selalu bungkus handler Anda agar exception yang tidak tertangani tidak membuat server crash:
+
+```typescript
+async function handleWebhookMessage(client: WhatsApp, message: any) {
+    try {
+        // Your message handling logic
+        await processMessage(message);
+    } catch (error) {
+        console.error('Webhook handler error:', error);
+
+        // Optionally notify the user
+        try {
+            await client.messages.text({
+                to: message.from,
+                body: 'Sorry, something went wrong. Please try again.',
+            });
+        } catch {
+            // If even the error notification fails, just log it
+            console.error('Failed to send error notification');
+        }
+    }
+}
+```
+
+Selalu kembalikan status `200` ke sistem pengiriman webhook Meta, meskipun pemrosesan Anda gagal. Mengembalikan kode selain 200 membuat Meta mengirim ulang, yang bisa menyebabkan pemrosesan ganda.
+
+## Tips Debugging
+
+1. **Catat `fbtrace_id`** dari setiap response error. Support Meta bisa memakainya untuk menyelidiki masalah di sisi mereka.
+
+2. **Aktifkan mode debug SDK** untuk melihat log request/response yang lengkap:
+
+   ```typescript
+   const client = new WhatsApp({
+       accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+       phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+       businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+       debug: true,
+   });
+   ```
+
+3. **Gunakan Graph API Explorer** di [developers.facebook.com/tools/explorer](https://developers.facebook.com/tools/explorer/) untuk menguji pemanggilan API secara interaktif dan melihat response error mentah.
+
+4. **Pantau tingkat error** dari waktu ke waktu. Lonjakan mendadak error `130429` (rate limit) bisa berarti Anda perlu menerapkan antrean pesan, sedangkan error `190` yang terus muncul menandakan masalah token kedaluwarsa.
+
+## Bacaan Lanjutan
+
+Untuk pola lanjutan seperti circuit breaker, structured logging, dan integrasi pemantauan error, lihat [Panduan Penanganan Error](/id/guides/error-handling/).

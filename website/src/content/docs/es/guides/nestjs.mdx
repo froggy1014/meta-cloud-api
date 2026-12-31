@@ -1,0 +1,85 @@
+---
+title: Webhooks de WhatsApp con NestJS
+description: Recibe y responde webhooks de WhatsApp Cloud API en NestJS sobre Express o Fastify, incluida la verificación de firma.
+sidebar:
+    label: Guía de integración con NestJS
+---
+
+Monta el handler de webhook en `main.ts` con `toNodeHandler`. La misma línea funciona en la plataforma Express predeterminada de Nest y en `@nestjs/platform-fastify`, y no necesita la opción `rawBody`.
+
+## Crea el handler
+
+```typescript
+// whatsapp.ts
+import { fetchWebhookHandler } from 'meta-cloud-api';
+
+export const whatsapp = fetchWebhookHandler({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+    appSecret: process.env.M4D_APP_SECRET!,
+    verifyWebhookSignature: true,
+});
+```
+
+## Móntalo
+
+```typescript
+// main.ts
+import { NestFactory } from '@nestjs/core';
+import { toNodeHandler } from 'meta-cloud-api';
+import { AppModule } from './app.module';
+import { whatsapp } from './whatsapp';
+
+async function bootstrap() {
+    const app = await NestFactory.create(AppModule);
+    app.use('/webhook', toNodeHandler(whatsapp.webhook)); // Verification (GET) and events (POST)
+    app.use('/flow', toNodeHandler(whatsapp.flow)); // Only needed for WhatsApp Flows
+    await app.listen(3000);
+}
+bootstrap();
+```
+
+Nest agrega sus body parsers cuando la app arranca, después de estas dos líneas, así que el handler lee los bytes exactos que firmó Meta. Un prefijo global no se aplica a `app.use`: escribe la ruta completa.
+
+## Maneja los mensajes en un servicio
+
+Registra tus handlers en un provider, donde Nest puede inyectar lo que necesiten:
+
+```typescript
+// whatsapp.service.ts
+import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { whatsapp } from './whatsapp';
+
+@Injectable()
+export class WhatsAppService implements OnModuleInit {
+    onModuleInit() {
+        whatsapp.processor.onText(async (wa, { message }) => {
+            await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
+        });
+    }
+}
+```
+
+Los guards, interceptors y pipes no se ejecutan en esta ruta. La verificación de firma es lo que la protege.
+
+## Plataforma Fastify
+
+Solo cambia la forma de crear la app:
+
+```typescript
+import { NestFactory } from '@nestjs/core';
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { toNodeHandler } from 'meta-cloud-api';
+import { AppModule } from './app.module';
+import { whatsapp } from './whatsapp';
+
+async function bootstrap() {
+    const app = await NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter());
+    app.use('/webhook', toNodeHandler(whatsapp.webhook));
+    await app.listen(3000);
+}
+bootstrap();
+```
+
+La versión 4 eliminó `expressWebhookHandler` y `fastifyWebhookHandler`, que antes se llamaban desde los controladores. Consulta [cómo migrar](/es/guides/any-framework/#si-vienes-de-los-handlers-por-framework).

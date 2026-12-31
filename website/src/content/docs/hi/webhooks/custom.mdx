@@ -1,0 +1,887 @@
+---
+title: Custom WhatsApp Webhook Handler
+description: WebhookProcessor से अपना WhatsApp webhook handler लिखें, signature जाँच और डुप्लिकेट हटाने के साथ।
+sidebar:
+    label: Custom Implementation
+    order: 5
+---
+
+import { Aside, Code, Tabs, TabItem } from '@astrojs/starlight/components';
+
+किसी framework या server को जोड़ने के लिए [`fetchWebhookHandler`](/hi/guides/any-framework/) से शुरू करें: यह web `Request` लेता है और `Response` लौटाता है, और Node का `(req, res)` `toNodeHandler` संभाल लेता है। यह पेज उससे नीचे की layer, यानी `WebhookProcessor`, के बारे में है, जब आपको request handling खुद control करनी हो।
+
+## WebhookProcessor का सीधा इस्तेमाल
+
+`WebhookProcessor` webhook processing का मुख्य engine है। `fetchWebhookHandler` इसी के ऊपर बना है।
+
+### Basic इस्तेमाल
+
+```typescript
+import { WebhookProcessor } from 'meta-cloud-api';
+
+// Create processor
+const processor = new WebhookProcessor({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: parseInt(process.env.WHATSAPP_PHONE_NUMBER_ID!),
+    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+});
+
+// Register handlers
+processor.onText(async (whatsapp, { message }) => {
+    console.log('Text message:', message.text.body);
+
+    await whatsapp.messages.text({
+        to: message.from,
+        body: 'Response',
+    });
+});
+
+// Process verification (GET request)
+const verifyResult = await processor.processVerification(
+    mode,      // 'subscribe'
+    token,     // Your verification token
+    challenge  // Challenge string from WhatsApp
+);
+// Returns: { status: 200, body: challenge, headers: {...} }
+
+// Process webhook (POST request)
+const webhookResult = await processor.processWebhook(
+    new Request(url, {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify(payload),
+    })
+);
+// Returns: { status: 200, body: '{"success":true}', headers: {...} }
+```
+
+### WebhookProcessor API
+
+```typescript
+interface WebhookProcessor {
+    // Verification
+    processVerification(
+        mode: string | null,
+        token: string | null,
+        challenge: string | null
+    ): Promise<WebhookResponse>;
+
+    // Webhook processing
+    processWebhook(request: Request): Promise<WebhookResponse>;
+
+    // Flow processing
+    processFlow(request: Request): Promise<WebhookResponse>;
+
+    // Message handlers
+    onMessage(type: MessageTypesEnum, handler: MessageHandler): void;
+    onText(handler: TextMessageHandler): void;
+    onImage(handler: ImageMessageHandler): void;
+    onVideo(handler: VideoMessageHandler): void;
+    onAudio(handler: AudioMessageHandler): void;
+    onDocument(handler: DocumentMessageHandler): void;
+    onSticker(handler: StickerMessageHandler): void;
+    onInteractive(handler: InteractiveMessageHandler): void;
+    onButton(handler: ButtonMessageHandler): void;
+    onLocation(handler: LocationMessageHandler): void;
+    onContacts(handler: ContactsMessageHandler): void;
+    onReaction(handler: ReactionMessageHandler): void;
+    onOrder(handler: OrderMessageHandler): void;
+    onSystem(handler: SystemMessageHandler): void;
+
+    // Status handler
+    onStatus(handler: StatusHandler): void;
+    onUserAction(handler: UserActionHandler): void; // marketing message click / landing_page_view actions
+
+    // Pre/post processing
+    onMessagePreProcess(handler: MessageHandler): void;
+    onMessagePostProcess(handler: MessageHandler): void;
+
+    // Raw webhook handler
+    onRaw(handler: RawWebhookHandler, fields?: WebhookFieldType[]): void;
+
+    // Flow handlers
+    onFlow(type: FlowTypeEnum, handler: FlowHandler): void;
+
+    // Any webhook field except `messages`, typed by field name
+    on<F extends NonMessageWebhookField>(field: F, handler: WebhookFieldHandler<F>): void;
+    off(field: NonMessageWebhookField): void;
+
+    // Webhook field handlers — Account & Business
+    onAccountUpdate(handler: AccountUpdateHandler): void;
+    onAccountReviewUpdate(handler: AccountReviewUpdateHandler): void;
+    onAccountAlerts(handler: AccountAlertsHandler): void;
+    onAccountSettingsUpdate(handler: AccountSettingsUpdateHandler): void;
+    onBusinessCapabilityUpdate(handler: BusinessCapabilityUpdateHandler): void;
+    onBusinessStatusUpdate(handler: BusinessStatusUpdateHandler): void;
+
+    // Webhook field handlers — Phone Numbers
+    onPhoneNumberNameUpdate(handler: PhoneNumberNameUpdateHandler): void;
+    onPhoneNumberQualityUpdate(handler: PhoneNumberQualityUpdateHandler): void;
+
+    // Webhook field handlers — Templates
+    onMessageTemplateStatusUpdate(handler: MessageTemplateStatusUpdateHandler): void;
+    onTemplateCategoryUpdate(handler: TemplateCategoryUpdateHandler): void;
+    onMessageTemplateQualityUpdate(handler: MessageTemplateQualityUpdateHandler): void;
+    onMessageTemplateComponentsUpdate(handler: MessageTemplateComponentsUpdateHandler): void;
+    onTemplateCorrectCategoryDetection(handler: TemplateCorrectCategoryDetectionHandler): void;
+
+    // Webhook field handlers — Calls
+    onCalls(handler: CallsHandler): void;
+
+    // Webhook field handlers — Groups
+    onGroupLifecycleUpdate(handler: GroupLifecycleUpdateHandler): void;
+    onGroupParticipantsUpdate(handler: GroupParticipantsUpdateHandler): void;
+    onGroupSettingsUpdate(handler: GroupSettingsUpdateHandler): void;
+    onGroupStatusUpdate(handler: GroupStatusUpdateHandler): void;
+
+    // Webhook field handlers — Messaging
+    onMessagingHandovers(handler: MessagingHandoversHandler): void;
+    onStandby(handler: StandbyHandler): void;
+    onUserPreferences(handler: UserPreferencesHandler): void;
+
+    // Webhook field handlers — Marketing & Tracking
+    onAutomaticEvents(handler: AutomaticEventsHandler): void;
+    onTrackingEvents(handler: TrackingEventsHandler): void;
+
+    // Webhook field handlers — Partner & Payments
+    onPartnerSolutions(handler: PartnerSolutionsHandler): void;
+    onPaymentConfigurationUpdate(handler: PaymentConfigurationUpdateHandler): void;
+
+    // Webhook field handlers — Other
+    onFlows(handler: FlowsHandler): void;
+    onSecurity(handler: SecurityHandler): void;
+    onHistory(handler: HistoryHandler): void;
+    onMessageEchoes(handler: MessageEchoesHandler): void;
+    onSmbMessageEchoes(handler: SmbMessageEchoesHandler): void;
+    onSmbAppStateSync(handler: SmbAppStateSyncHandler): void;
+
+    // Handler removal
+    offMessage(type: MessageTypesEnum): void;
+    offStatus(): void;
+    offUserAction(): void;
+    offMessagePreProcess(): void;
+    offMessagePostProcess(): void;
+    offRaw(): void;
+    offFlow(type: FlowTypeEnum): void;
+    removeAllHandlers(): void;
+
+    // Utilities
+    getClient(): WhatsApp;
+    getConfig(): WabaConfigType;
+}
+```
+
+### Handler Context
+
+सभी webhook handlers को तीसरा `context` parameter मिलता है, जिसमें असली HTTP request की details होती हैं। यह signature verification, request forwarding या logging में काम आता है।
+
+```typescript
+import type { WebhookHandlerContext } from 'meta-cloud-api';
+
+processor.onText(async (whatsapp, processed, context: WebhookHandlerContext) => {
+    // Access original request details
+    console.log('Method:', context.method);
+    console.log('URL:', context.url);
+    console.log('Signature:', context.headers.get('x-hub-signature-256'));
+
+    // The raw body is available for signature verification
+    console.log('Raw body:', context.rawBody);
+
+    await whatsapp.messages.text({
+        to: processed.message.from,
+        body: 'Hello!',
+    });
+});
+```
+
+`WebhookHandlerContext` type:
+
+```typescript
+type WebhookHandlerContext = {
+    headers: Headers;   // Original request headers
+    rawBody: string;    // Original request body string
+    method: string;     // HTTP method
+    url: string;        // Request URL
+};
+```
+
+### Raw Webhook Handler
+
+पूरा, बिना process किया webhook payload पाने के लिए `onRaw` इस्तेमाल करें। चाहें तो खास webhook fields से filter भी कर सकते हैं:
+
+```typescript
+// Receive all raw webhook payloads
+processor.onRaw(async (whatsapp, payload, context) => {
+    console.log('Raw payload:', JSON.stringify(payload));
+    // Forward to analytics, logging, etc.
+});
+
+// Or filter to specific webhook fields only
+processor.onRaw(async (whatsapp, payload, context) => {
+    console.log('Messages payload:', JSON.stringify(payload));
+}, ['messages', 'account_update']);
+```
+
+### Handlers हटाना
+
+एक-एक handler हटाएँ या सभी handlers एक साथ साफ़ करें:
+
+```typescript
+import { MessageTypesEnum } from 'meta-cloud-api/enums';
+
+// Remove a specific message handler
+processor.offMessage(MessageTypesEnum.Text);
+
+// Remove status handler
+processor.offStatus();
+
+// Remove pre/post process handlers
+processor.offMessagePreProcess();
+processor.offMessagePostProcess();
+
+// Remove raw handler
+processor.offRaw();
+
+// Remove all handlers at once
+processor.removeAllHandlers();
+```
+
+यह handlers को dynamically manage करने, testing या runtime पर handlers दोबारा configure करने में काम आता है।
+
+### Generic Field Handlers: `on()` और `off()`
+
+`messages` को छोड़कर हर webhook field को `on(field, handler)` से भी handle किया जा सकता है। `processed.value` का type field के नाम से तय होता है, इसलिए आपको वही types मिलते हैं जो अलग-अलग `onXxx` methods में मिलते हैं:
+
+```typescript
+processor.on('calls', async (whatsapp, { wabaId, value }) => {
+    // value is CallsWebhookValue['value']
+    for (const call of value.calls) {
+        console.log(`${wabaId}: call ${call.id} ${call.event}`);
+    }
+});
+
+processor.on('message_template_status_update', async (whatsapp, { value }) => {
+    console.log(`Template ${value.message_template_name} is now ${value.event}`);
+});
+
+// Remove it again
+processor.off('calls');
+```
+
+हर `onXxx` method `on()` के ऊपर एक पतला wrapper है: `onCalls(handler)` का मतलब `on('calls', handler)` है, और दोनों उस field के पिछले handler को बदल देते हैं। `removeAllHandlers()` इन्हें भी साफ़ कर देता है।
+
+<Aside>
+`on('messages', ...)` स्वीकार नहीं किया जाता (यह type error है और runtime पर throw करता है)। `messages` field में आने वाले messages, statuses और marketing user actions होते हैं, जिन्हें SDK आपके लिए अलग-अलग कर देता है: `onMessage` या typed message methods (`onText`, `onImage`, ...), `onStatus` और `onUserAction` इस्तेमाल करें।
+</Aside>
+
+field से value की mapping `WebhookFieldValueMap` type के रूप में export होती है, और `WebhookFieldHandler<'calls'>` किसी field के handler का type है।
+
+### Retry हुई Deliveries से डुप्लिकेट हटाना
+
+Meta webhook deliveries दोबारा भेजता है, इसलिए वही message या status आप तक एक से ज़्यादा बार पहुँच सकता है। पहले देखी जा चुकी deliveries के लिए handlers skip करने को `dedupe` चालू करें। डुप्लिकेट को भी `200` response मिलता है, इसलिए Meta retry करना बंद कर देता है।
+
+```typescript
+const processor = new WebhookProcessor({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+    dedupe: true, // in-memory store, 24 hour TTL
+});
+```
+
+यही option `fetchWebhookHandler` में भी काम करता है, क्योंकि वह अपना config `WebhookProcessor` को दे देता है।
+
+डुप्लिकेट किसे माना जाता है:
+
+| Field | Dedupe key |
+|---|---|
+| `messages` (आने वाला message) | `message:<message id>` |
+| `messages` (status update) | `status:<message id>:<status>`, इसलिए एक message के `sent`, `delivered` और `read` सभी चलते हैं |
+| `calls` | change में मौजूद call ids और events |
+| `smb_message_echoes`, `message_echoes` | change में मौजूद echoed message ids |
+| बाकी हर field | dedupe नहीं होता (कोई natural id नहीं) |
+
+डुप्लिकेट होने पर उस item के सभी handlers skip होते हैं, `onMessagePreProcess` और `onMessagePostProcess` समेत। `onRaw` को फिर भी हर delivery दिखती है। key आपका handler चलने से पहले ही claim कर ली जाती है, इसलिए जिस delivery का handler throw करता है, वह retry पर दोबारा नहीं चलती।
+
+<Aside type="caution">
+डिफ़ॉल्ट store keys को memory में रखता है, ज़्यादा से ज़्यादा 10,000 keys। यह सिर्फ़ **एक instance** के लिए काम करता है: load balancer के पीछे दूसरे instances को इसकी keys नहीं दिखतीं, और हर restart या serverless cold start के बाद यह खाली शुरू होता है। एक से ज़्यादा instance हों तो Redis जैसा shared store इस्तेमाल करें।
+</Aside>
+
+#### Redis का इस्तेमाल
+
+store को एक ही method implement करनी होती है, `setIfAbsent(key, ttlSeconds)`। उसे atomically, key सिर्फ़ तभी store करनी है जब वह मौजूद न हो, और key store होने पर (पहली delivery) `true` या key पहले से होने पर `false` resolve करना है। यही Redis का `SET key value NX EX ttl` है:
+
+```typescript
+import { createClient } from 'redis';
+import { WebhookProcessor, type DedupeStore } from 'meta-cloud-api';
+
+const redis = createClient({ url: process.env.REDIS_URL });
+await redis.connect();
+
+const redisStore: DedupeStore = {
+    async setIfAbsent(key, ttlSeconds) {
+        // SET ... NX replies 'OK' only when the key did not exist yet
+        const reply = await redis.set(`whatsapp:dedupe:${key}`, '1', { NX: true, EX: ttlSeconds });
+        return reply === 'OK';
+    },
+};
+
+const processor = new WebhookProcessor({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    dedupe: { store: redisStore, ttlSeconds: 60 * 60 * 24 },
+});
+```
+
+`ioredis` में यह call `redis.set(key, '1', 'EX', ttlSeconds, 'NX')` है।
+
+अगर store throw करे (जैसे Redis down हो), तो SDK error log करता है और delivery को फिर भी process करता है: outage के दौरान कोई डुप्लिकेट निकल सकता है, पर कोई webhook कभी drop नहीं होता।
+
+in-memory store को tune करने के लिए उसे खुद पास करें:
+
+```typescript
+import { MemoryDedupeStore } from 'meta-cloud-api';
+
+const processor = new WebhookProcessor({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    dedupe: { store: new MemoryDedupeStore({ maxEntries: 50_000 }), ttlSeconds: 3600 },
+});
+```
+
+### Calls Handler
+
+```typescript
+processor.onCalls(async (whatsapp, { value }) => {
+    for (const call of value.calls) {
+        switch (call.event) {
+            case 'connect':
+                console.log(`Incoming call from ${call.from}`);
+                break;
+            case 'call_status':
+                console.log(`Call ${call.id}: ${call.call_status}`);
+                break;
+            case 'terminate':
+                console.log(`Call ended: ${call.status}, duration: ${call.duration}s`);
+                break;
+        }
+    }
+});
+```
+
+### Group Handlers
+
+```typescript
+// Group lifecycle (create/delete)
+processor.onGroupLifecycleUpdate(async (whatsapp, { value }) => {
+    for (const group of value.groups) {
+        if (group.type === 'group_create') {
+            console.log(`Group created: ${group.group_id} - ${group.subject}`);
+        } else if (group.type === 'group_delete') {
+            console.log(`Group deleted: ${group.group_id}`);
+        }
+    }
+});
+
+// Participant changes
+processor.onGroupParticipantsUpdate(async (whatsapp, { value }) => {
+    for (const group of value.groups) {
+        if (group.type === 'group_participants_add') {
+            console.log(`Added: ${group.added_participants?.map(p => p.wa_id)}`);
+        }
+    }
+});
+
+// Group suspension
+processor.onGroupStatusUpdate(async (whatsapp, { value }) => {
+    for (const group of value.groups) {
+        if (group.type === 'group_suspend') {
+            console.warn(`Group ${group.group_id} suspended!`);
+        }
+    }
+});
+```
+
+### Messaging Handover Handlers
+
+```typescript
+// Thread control passed to another app
+processor.onMessagingHandovers(async (whatsapp, { value }) => {
+    console.log('Handover for user:', value.sender.phone_number ?? value.sender.user_id);
+    if (value.control_passed) {
+        console.log('Metadata:', value.control_passed.metadata);
+    }
+});
+
+// Standby mode (not the current thread owner)
+processor.onStandby(async (whatsapp, { value }) => {
+    console.log('Standby notification received');
+});
+
+// User preference changes (e.g., marketing opt-out)
+processor.onUserPreferences(async (whatsapp, { value }) => {
+    for (const pref of value.user_preferences) {
+        if (pref.category === 'marketing_messages' && pref.value === 'stop') {
+            console.log(`User ${pref.wa_id} opted out of marketing`);
+        }
+    }
+});
+```
+
+## बिना Web Request वाले Servers
+
+`toNodeHandler` Node के `http` module पर बने servers को संभालता है, और बाकी ज़्यादातर में web `Request` पहले से होती है। किसी और के लिए method, URL, headers और raw body से एक `Request` बनाएँ, और `Response` को वापस कॉपी करें। [AWS Lambda का उदाहरण](/hi/guides/any-framework/#aws-lambda) ठीक यही करता है।
+
+## Custom Handlers के Patterns
+
+### Pre/Post Processing
+
+middleware जैसी processing जोड़ें:
+
+```typescript
+// Pre-process all messages
+processor.onMessagePreProcess(async (whatsapp, { message }) => {
+    console.log('Before processing:', message.id);
+
+    // Add custom metadata
+    (message as any).processedAt = new Date();
+
+    // Rate limiting check
+    if (await isRateLimited(message.from)) {
+        throw new Error('Rate limited');
+    }
+});
+
+// Post-process all messages
+processor.onMessagePostProcess(async (whatsapp, { message }) => {
+    console.log('After processing:', message.id);
+
+    // Logging to database
+    await logMessage(message);
+
+    // Analytics
+    await trackEvent('message_processed', { from: message.from });
+});
+```
+
+### Custom Message Router
+
+एक command router बनाएँ:
+
+```typescript
+type CommandHandler = (
+    whatsapp: WhatsApp,
+    processed: TextProcessedMessage,
+    args: string[]
+) => Promise<void>;
+
+class CommandRouter {
+    private commands = new Map<string, CommandHandler>();
+
+    register(command: string, handler: CommandHandler) {
+        this.commands.set(command.toLowerCase(), handler);
+    }
+
+    async route(whatsapp: WhatsApp, processed: TextProcessedMessage) {
+        const text = processed.message.text.body.trim();
+        if (!text) return;
+
+        const [command, ...args] = text.split(/\s+/);
+        const handler = this.commands.get(command.toLowerCase());
+
+        if (handler) {
+            await handler(whatsapp, processed, args);
+        }
+    }
+}
+
+// Usage
+const router = new CommandRouter();
+
+router.register('/start', async (whatsapp, { message }) => {
+    await whatsapp.messages.text({
+        to: message.from,
+        body: 'Welcome! Send /help for commands.',
+    });
+});
+
+router.register('/help', async (whatsapp, { message }) => {
+    await whatsapp.messages.text({
+        to: message.from,
+        body: 'Available commands:\n/start - Get started\n/help - Show this help',
+    });
+});
+
+processor.onText(async (whatsapp, processed) => {
+    await router.route(whatsapp, processed);
+});
+```
+
+### State Management
+
+बातचीत का state बनाए रखें:
+
+```typescript
+interface UserState {
+    step: string;
+    data: Record<string, any>;
+}
+
+class StateManager {
+    private states = new Map<string, UserState>();
+
+    getState(userId: string): UserState {
+        return this.states.get(userId) || { step: 'idle', data: {} };
+    }
+
+    setState(userId: string, state: UserState) {
+        this.states.set(userId, state);
+    }
+
+    clearState(userId: string) {
+        this.states.delete(userId);
+    }
+}
+
+// Usage
+const stateManager = new StateManager();
+
+processor.onText(async (whatsapp, { message }) => {
+    const state = stateManager.getState(message.from);
+    const text = message.text.body.toLowerCase();
+
+    switch (state.step) {
+        case 'idle':
+            if (text === 'register') {
+                stateManager.setState(message.from, {
+                    step: 'waiting_name',
+                    data: {},
+                });
+                await whatsapp.messages.text({
+                    to: message.from,
+                    body: 'What is your name?',
+                });
+            }
+            break;
+
+        case 'waiting_name':
+            state.data.name = text;
+            stateManager.setState(message.from, {
+                step: 'waiting_email',
+                data: state.data,
+            });
+            await whatsapp.messages.text({
+                to: message.from,
+                body: 'What is your email?',
+            });
+            break;
+
+        case 'waiting_email':
+            state.data.email = text;
+            await registerUser(state.data);
+            stateManager.clearState(message.from);
+            await whatsapp.messages.text({
+                to: message.from,
+                body: 'Registration complete!',
+            });
+            break;
+    }
+});
+```
+
+### Message Queue
+
+messages को asynchronously process करें:
+
+```typescript
+import { Queue, Worker } from 'bullmq';
+
+const messageQueue = new Queue('whatsapp-messages', {
+    connection: {
+        host: 'localhost',
+        port: 6379,
+    },
+});
+
+processor.onText(async (whatsapp, { message }) => {
+    // Add to queue
+    await messageQueue.add('process-text', {
+        message,
+        timestamp: Date.now(),
+    });
+
+    // Acknowledge immediately
+    await whatsapp.messages.markAsRead({ messageId: message.id });
+});
+
+// Worker
+const worker = new Worker('whatsapp-messages', async (job) => {
+    const { message } = job.data;
+
+    // Process message
+    await processMessage(message);
+}, {
+    connection: {
+        host: 'localhost',
+        port: 6379,
+    },
+});
+```
+
+## Advanced Patterns
+
+### Multi-tenant Support
+
+कई WhatsApp Business Accounts संभालें:
+
+```typescript
+class MultiTenantWebhook {
+    private processors = new Map<string, WebhookProcessor>();
+
+    registerTenant(accountId: string, config: WhatsAppConfig) {
+        const processor = new WebhookProcessor(config);
+        this.processors.set(accountId, processor);
+        return processor;
+    }
+
+    async processWebhook(accountId: string, request: Request) {
+        const processor = this.processors.get(accountId);
+        if (!processor) {
+            throw new Error('Account not found');
+        }
+        return await processor.processWebhook(request);
+    }
+}
+
+// Usage
+const multiTenant = new MultiTenantWebhook();
+
+// Register tenants
+const tenant1 = multiTenant.registerTenant('account1', {
+    accessToken: process.env.ACCOUNT1_TOKEN!,
+    phoneNumberId: parseInt(process.env.ACCOUNT1_PHONE!),
+    webhookVerificationToken: process.env.ACCOUNT1_VERIFY_TOKEN!,
+});
+
+tenant1.onText(async (whatsapp, { message }) => {
+    // Handle account1 messages
+});
+
+// Route based on path
+app.post('/webhook/:accountId', async (req, res) => {
+    const result = await multiTenant.processWebhook(
+        req.params.accountId,
+        createRequest(req)
+    );
+    res.status(result.status).send(result.body);
+});
+```
+
+### Plugin System
+
+extend किए जा सकने वाले webhook processors बनाएँ:
+
+```typescript
+interface WebhookPlugin {
+    name: string;
+    init(processor: WebhookProcessor): void;
+}
+
+class LoggingPlugin implements WebhookPlugin {
+    name = 'logging';
+
+    init(processor: WebhookProcessor) {
+        processor.onMessagePreProcess(async (whatsapp, { message }) => {
+            console.log('[PLUGIN:LOGGING] Message received:', message.id);
+        });
+    }
+}
+
+class AnalyticsPlugin implements WebhookPlugin {
+    name = 'analytics';
+
+    init(processor: WebhookProcessor) {
+        processor.onMessagePostProcess(async (whatsapp, { message }) => {
+            await trackEvent('message', { type: message.type });
+        });
+    }
+}
+
+// Plugin manager
+class PluginManager {
+    private plugins: WebhookPlugin[] = [];
+
+    use(plugin: WebhookPlugin) {
+        this.plugins.push(plugin);
+    }
+
+    initialize(processor: WebhookProcessor) {
+        this.plugins.forEach(plugin => plugin.init(processor));
+    }
+}
+
+// Usage
+const processor = new WebhookProcessor(config);
+const plugins = new PluginManager();
+
+plugins.use(new LoggingPlugin());
+plugins.use(new AnalyticsPlugin());
+plugins.initialize(processor);
+```
+
+### Custom Flow Handlers
+
+WhatsApp Flows को custom logic से handle करें:
+
+```typescript
+import { FlowTypeEnum } from 'meta-cloud-api';
+
+// FlowTypeEnum.Change handles `data_exchange` requests
+processor.onFlow(FlowTypeEnum.Change, async (whatsapp, request) => {
+    const { screen, data, version, action, flow_token } = request;
+
+    // Process flow data
+    if (screen === 'FORM_SCREEN') {
+        // Validate form data
+        const errors = validateFormData(data);
+
+        if (errors.length > 0) {
+            return { screen, data: { error_message: 'Validation failed' } };
+        }
+
+        // Process successful submission
+        await saveFormData(data);
+
+        return { screen: 'SUCCESS_SCREEN', data: {} };
+    }
+
+    return { screen: screen ?? 'FORM_SCREEN', data: { error_message: 'Unknown screen' } };
+});
+```
+
+## Custom Handlers की Testing
+
+### Unit Testing
+
+```typescript
+import { describe, it, expect, vi } from 'vitest';
+import { WebhookProcessor } from 'meta-cloud-api';
+
+describe('Custom Webhook Handler', () => {
+    it('should process text messages', async () => {
+        const processor = new WebhookProcessor({
+            accessToken: 'test_token',
+            phoneNumberId: 123456789,
+            webhookVerificationToken: 'test_verify',
+        });
+
+        const mockHandler = vi.fn();
+        processor.onText(mockHandler);
+
+        const mockRequest = new Request('http://localhost/webhook', {
+            method: 'POST',
+            body: JSON.stringify({
+                object: 'whatsapp_business_account',
+                entry: [{
+                    id: '123',
+                    changes: [{
+                        value: {
+                            messaging_product: 'whatsapp',
+                            metadata: {
+                                display_phone_number: '1234567890',
+                                phone_number_id: '123456789',
+                            },
+                            contacts: [{ profile: { name: 'Test' }, wa_id: '1234567890' }],
+                            messages: [{
+                                from: '1234567890',
+                                id: 'wamid.test',
+                                timestamp: '1234567890',
+                                type: 'text',
+                                text: { body: 'Hello' },
+                            }],
+                        },
+                        field: 'messages',
+                    }],
+                }],
+            }),
+        });
+
+        await processor.processWebhook(mockRequest);
+
+        expect(mockHandler).toHaveBeenCalled();
+    });
+});
+```
+
+### Integration Testing
+
+```typescript
+import { describe, it, expect } from 'vitest';
+import request from 'supertest';
+import { createTestServer } from './test-server';
+
+describe('Webhook Integration', () => {
+    const server = createTestServer();
+
+    it('should verify webhook', async () => {
+        const response = await request(server)
+            .get('/webhook')
+            .query({
+                'hub.mode': 'subscribe',
+                'hub.verify_token': 'test_token',
+                'hub.challenge': 'test_challenge',
+            });
+
+        expect(response.status).toBe(200);
+        expect(response.text).toBe('test_challenge');
+    });
+
+    it('should process webhook', async () => {
+        const response = await request(server)
+            .post('/webhook')
+            .send(mockWebhookPayload);
+
+        expect(response.status).toBe(200);
+    });
+});
+```
+
+## Best Practices
+
+<Aside type="tip">
+errors को हमेशा अच्छे से संभालें और WhatsApp को 200 OK लौटाएँ, ताकि delivery दोबारा न भेजी जाए।
+</Aside>
+
+### Error Handling
+
+```typescript
+processor.onText(async (whatsapp, { message }) => {
+    try {
+        await processMessage(message);
+    } catch (error) {
+        console.error('Processing error:', error);
+        // Don't throw - still return 200 OK
+    }
+});
+```
+
+### Idempotency
+
+Meta एक ही webhook एक से ज़्यादा बार भेज सकता है। ids खुद track करने के बजाय [`dedupe` option](#retry-हुई-deliveries-से-डुप्लिकेट-हटाना) चालू करें, और एक से ज़्यादा instance चलाते समय Redis जैसा shared store इस्तेमाल करें।
+
+### Resource Cleanup
+
+```typescript
+process.on('SIGTERM', async () => {
+    console.log('Cleaning up...');
+    // Close connections, save state, etc.
+    await cleanup();
+    process.exit(0);
+});
+```
+
+## संबंधित Resources
+
+- [Meta Webhooks](https://developers.facebook.com/docs/graph-api/webhooks)
+- [WhatsApp Webhook Fields](https://developers.facebook.com/docs/graph-api/webhooks/reference/whatsapp-business-account)
+- [GitHub Examples](https://github.com/froggy1014/meta-cloud-api/tree/main/examples)

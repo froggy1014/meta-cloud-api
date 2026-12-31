@@ -1,0 +1,358 @@
+---
+title: "Webhook WhatsApp: Gunakan Server Anda Sendiri"
+description: Terima webhook WhatsApp di server yang sudah Anda punya. Satu handler untuk Express, NestJS, Fastify, Next.js, Hono, Bun, Deno, Cloudflare Workers, dan lainnya.
+sidebar:
+    label: Gunakan Server Sendiri
+    order: 1
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+`fetchWebhookHandler` menerima [`Request`](https://developer.mozilla.org/en-US/docs/Web/API/Request) web dan mengembalikan `Response`. Sebagian besar framework dan runtime saat ini memahami kedua tipe tersebut, jadi menghubungkannya cukup satu atau dua baris tanpa paket adapter.
+
+Sebagai gantinya, server Node.js memberi Anda `(req, res)`. `toNodeHandler` mengubah handler yang sama menjadi bentuk tersebut.
+
+## Buat handler
+
+Setiap contoh di bawah mengimpor file ini:
+
+```typescript
+// whatsapp.ts
+import { fetchWebhookHandler } from 'meta-cloud-api';
+
+export const whatsapp = fetchWebhookHandler({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+    appSecret: process.env.M4D_APP_SECRET!,
+    verifyWebhookSignature: true,
+});
+
+whatsapp.processor.onText(async (wa, { message }) => {
+    await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
+});
+```
+
+| Handler | Kegunaan |
+| --- | --- |
+| `webhook` | Permintaan verifikasi Meta (`GET`) dan event webhook (`POST`) di satu route. Method lain mendapat `405` |
+| `GET`, `POST` | Dua hal yang sama, untuk router yang ingin memisahkannya |
+| `flow` | Data endpoint untuk [WhatsApp Flow](/id/api/flows/) |
+| `processor` | [`WebhookProcessor`](/id/webhooks/custom/) tempat handler Anda didaftarkan |
+| `destroy()` | Menghapus semua handler dan mengeluarkan instance dari cache |
+
+Handler tidak memakai `this`, jadi Anda bisa meneruskannya secara terpisah. Instance di-cache per `phoneNumberId`: memanggil `fetchWebhookHandler` lagi dengan pengaturan yang sama akan mengembalikan instance yang sama. Jika token atau secret diubah, Anda mendapat instance baru, jadi daftarkan juga handler Anda di instance tersebut.
+
+<Aside type="caution" title="Teruskan request tanpa dibaca">
+Meta menandatangani byte body persis apa adanya. Jika body parser membaca request lebih dulu, handler tidak punya lagi yang bisa diperiksa. Pasang handler sebelum parser, atau matikan parser untuk route ini.
+</Aside>
+
+## Server Node.js
+
+`toNodeHandler` bekerja dengan semua yang dibangun di atas modul `http` milik Node. Ia membaca raw body sendiri, jadi Anda tidak perlu menyimpan salinannya untuk pemeriksaan tanda tangan.
+
+### Express
+
+```typescript
+import express from 'express';
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from './whatsapp';
+
+const app = express();
+
+// Before express.json()
+app.all('/webhook', toNodeHandler(whatsapp.webhook));
+app.post('/flow', toNodeHandler(whatsapp.flow));
+
+app.use(express.json());
+app.listen(3000);
+```
+
+Selengkapnya di [panduan Express](/id/guides/express/).
+
+### NestJS
+
+Di `main.ts`, pada platform Express atau Fastify:
+
+```typescript
+const app = await NestFactory.create(AppModule);
+app.use('/webhook', toNodeHandler(whatsapp.webhook));
+await app.listen(3000);
+```
+
+Selengkapnya di [panduan NestJS](/id/guides/nestjs/).
+
+### Fastify
+
+Fastify mem-parsing body sebelum route Anda berjalan, jadi matikan itu khusus untuk webhook. [Panduan Fastify](/id/guides/fastify/) berisi contoh lengkapnya.
+
+```typescript
+import Fastify from 'fastify';
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from './whatsapp';
+
+const app = Fastify();
+const webhook = toNodeHandler(whatsapp.webhook);
+
+app.register(async (scope) => {
+    scope.removeAllContentTypeParsers();
+    scope.addContentTypeParser('*', (_request, _payload, done) => done(null));
+    scope.all('/webhook', (request, reply) => {
+        reply.hijack();
+        return webhook(request.raw, reply.raw);
+    });
+});
+
+await app.listen({ port: 3000 });
+```
+
+### Next.js Pages Router
+
+```typescript
+// pages/api/webhook.ts
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from '@/lib/whatsapp';
+
+export const config = { api: { bodyParser: false } };
+export default toNodeHandler(whatsapp.webhook);
+```
+
+### Koa
+
+```typescript
+import Koa from 'koa';
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from './whatsapp';
+
+const app = new Koa();
+const webhook = toNodeHandler(whatsapp.webhook);
+
+// Before the body parser
+app.use(async (ctx, next) => {
+    if (ctx.path !== '/webhook') return next();
+    ctx.respond = false;
+    await webhook(ctx.req, ctx.res);
+});
+
+app.listen(3000);
+```
+
+### Tanpa framework
+
+```typescript
+import { createServer } from 'node:http';
+import { toNodeHandler } from 'meta-cloud-api';
+import { whatsapp } from './whatsapp';
+
+createServer(toNodeHandler(whatsapp.webhook)).listen(3000);
+```
+
+### Jika parser harus berjalan lebih dulu
+
+Dalam kasus ini `toNodeHandler` memakai `req.rawBody` jika ada yang mengisinya, atau `req.body` jika isinya masih berupa string atau `Buffer`. Di Express:
+
+```typescript
+app.use(express.json({ verify: (req, _res, rawBody) => Object.assign(req, { rawBody }) }));
+```
+
+Yang berlaku kemudian adalah batas ukuran milik parser. Jika yang tersisa hanya body hasil parsing, `toNodeHandler` mencatat peringatan, dan `verifyWebhookSignature: true` menjawab `401`.
+
+## Runtime
+
+### Bun
+
+```typescript
+import { whatsapp } from './whatsapp';
+
+Bun.serve({
+    routes: {
+        '/webhook': whatsapp.webhook,
+        '/flow': { POST: whatsapp.flow },
+    },
+});
+```
+
+### Deno
+
+Berlaku juga untuk Supabase Edge Functions, yang menjalankan `Deno.serve`.
+
+```typescript
+import { whatsapp } from './whatsapp.ts';
+
+Deno.serve(whatsapp.webhook);
+```
+
+Di Deno, impor SDK sebagai `npm:meta-cloud-api`. Membaca `process.env` juga bisa di sana, dengan `--allow-env`.
+
+### Cloudflare Workers
+
+Workers menerima secret bersama setiap request, jadi buat handler di dalam `fetch`. Karena instance di-cache, instance baru tidak dibuat setiap kali, dan mendaftarkan handler lagi akan mengganti yang sebelumnya.
+
+```typescript
+import { fetchWebhookHandler } from 'meta-cloud-api';
+
+interface Env {
+    CLOUD_API_ACCESS_TOKEN: string;
+    WA_PHONE_NUMBER_ID: string;
+    WEBHOOK_VERIFICATION_TOKEN: string;
+    M4D_APP_SECRET: string;
+}
+
+export default {
+    fetch(request: Request, env: Env): Promise<Response> {
+        const whatsapp = fetchWebhookHandler({
+            accessToken: env.CLOUD_API_ACCESS_TOKEN,
+            phoneNumberId: Number(env.WA_PHONE_NUMBER_ID),
+            webhookVerificationToken: env.WEBHOOK_VERIFICATION_TOKEN,
+            appSecret: env.M4D_APP_SECRET,
+            verifyWebhookSignature: true,
+        });
+
+        whatsapp.processor.onText(async (wa, { message }) => {
+            await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
+        });
+
+        return whatsapp.webhook(request);
+    },
+};
+```
+
+### AWS Lambda
+
+Untuk function URL atau HTTP API. Lambda memberi Anda event, bukan `Request`, jadi buat sendiri dari event tersebut:
+
+```typescript
+import type { APIGatewayProxyEventV2 } from 'aws-lambda';
+import { whatsapp } from './whatsapp';
+
+export async function handler(event: APIGatewayProxyEventV2) {
+    const { domainName, http } = event.requestContext;
+    const response = await whatsapp.webhook(
+        new Request(`https://${domainName}${event.rawPath}?${event.rawQueryString}`, {
+            method: http.method,
+            headers: event.headers as Record<string, string>,
+            body: event.body ? Buffer.from(event.body, event.isBase64Encoded ? 'base64' : 'utf8') : undefined,
+        }),
+    );
+    return {
+        statusCode: response.status,
+        headers: Object.fromEntries(response.headers),
+        body: await response.text(),
+    };
+}
+```
+
+Pola yang sama berlaku untuk server apa pun yang tidak memakai tipe web: buat `Request` dengan method, URL, header, dan raw body, lalu salin `Response` kembali.
+
+## Framework
+
+### Next.js App Router
+
+```typescript
+// app/api/webhook/route.ts
+import { whatsapp } from '@/lib/whatsapp';
+
+export const { GET, POST } = whatsapp;
+```
+
+Untuk Flow, di file route tersendiri: `export const POST = whatsapp.flow`. Selengkapnya di [panduan Next.js](/id/guides/nextjs-app/).
+
+### Hono
+
+```typescript
+import { Hono } from 'hono';
+import { whatsapp } from './whatsapp';
+
+const app = new Hono();
+app.all('/webhook', (c) => whatsapp.webhook(c.req.raw));
+
+export default app;
+```
+
+Selengkapnya di [panduan Hono](/id/guides/hono/), termasuk secret di Cloudflare Workers.
+
+### SvelteKit
+
+```typescript
+// src/routes/webhook/+server.ts
+import type { RequestHandler } from './$types';
+import { whatsapp } from '../../lib/server/whatsapp';
+
+export const GET: RequestHandler = ({ request }) => whatsapp.webhook(request);
+export const POST: RequestHandler = ({ request }) => whatsapp.webhook(request);
+```
+
+### Astro
+
+Route ini membutuhkan [on-demand rendering](https://docs.astro.build/en/guides/on-demand-rendering/), jadi situs Anda memerlukan adapter.
+
+```typescript
+// src/pages/webhook.ts
+import type { APIRoute } from 'astro';
+import { whatsapp } from '../whatsapp';
+
+export const prerender = false;
+export const ALL: APIRoute = ({ request }) => whatsapp.webhook(request);
+```
+
+### React Router
+
+File route tanpa komponen adalah resource route. `loader` menerima `GET`, `action` menerima `POST`.
+
+```typescript
+// app/routes/webhook.ts
+import type { Route } from './+types/webhook';
+import { whatsapp } from '../whatsapp';
+
+export const loader = ({ request }: Route.LoaderArgs) => whatsapp.webhook(request);
+export const action = ({ request }: Route.ActionArgs) => whatsapp.webhook(request);
+```
+
+### Nuxt dan Nitro
+
+```typescript
+// server/routes/webhook.ts
+import { defineEventHandler, toWebRequest } from 'h3';
+import { whatsapp } from '../whatsapp';
+
+export default defineEventHandler((event) => whatsapp.webhook(toWebRequest(event)));
+```
+
+Di h3 v2, event sudah membawa request: `whatsapp.webhook(event.req)`.
+
+### Elysia
+
+`parse: 'none'` mencegah Elysia membaca body sebelum pemeriksaan tanda tangan.
+
+```typescript
+import { Elysia } from 'elysia';
+import { whatsapp } from './whatsapp';
+
+new Elysia().all('/webhook', ({ request }) => whatsapp.webhook(request), { parse: 'none' }).listen(3000);
+```
+
+## Pindah dari handler per framework
+
+Versi sebelum 4 punya satu handler untuk tiap framework. Versi 4 menghapusnya. Config-nya sama, dan kode `processor.on*` Anda tetap seperti semula; hanya route-nya yang berubah.
+
+`fetchWebhookHandler` dan `toNodeHandler` juga ada di 3.18, jadi Anda bisa pindah dulu lalu upgrade setelahnya. Versi 4 membutuhkan Node.js 22 atau lebih baru.
+
+| Sebelumnya | Sekarang |
+| --- | --- |
+| `nextjsAppWebhookHandler` | `fetchWebhookHandler`, dan `export const { GET, POST } = whatsapp`. Di route Flow, `whatsapp.flow` sendiri adalah handler `POST` |
+| `honoWebhookHandler` | `fetchWebhookHandler`, dan `(c) => whatsapp.webhook(c.req.raw)`. Tidak boleh ada middleware yang membaca body lebih dulu |
+| `expressWebhookHandler` | `fetchWebhookHandler`, dan `toNodeHandler(whatsapp.webhook)` sebelum `express.json()` |
+| `nextjsPagesWebhookHandler` | `fetchWebhookHandler`, dan `export default toNodeHandler(whatsapp.webhook)`. Route juga harus mengekspor [`config` dengan `bodyParser: false`](#nextjs-pages-router) |
+| `fastifyWebhookHandler` | `fetchWebhookHandler`, dan `toNodeHandler(whatsapp.webhook)` dalam scope [tanpa body parser](#fastify). Hook `onSend` tidak berjalan di sana |
+
+Route webhook tidak lagi melewati body parser framework Anda, jadi batas ukuran dan dekompresinya tidak berlaku. `toNodeHandler` menerima hingga 5 MB dan tidak mengekstrak body yang terkompresi.
+
+## Periksa koneksi
+
+Jalankan server Anda dan tanyakan apa yang akan ditanyakan Meta. Hasilnya harus `it-works`:
+
+```bash
+curl "http://localhost:3000/webhook?hub.mode=subscribe&hub.verify_token=$WEBHOOK_VERIFICATION_TOKEN&hub.challenge=it-works"
+```
+
+Untuk menguji pengiriman juga, kirim pengiriman bertanda tangan dari [`meta-cloud-api/testing`](/id/guides/testing/).

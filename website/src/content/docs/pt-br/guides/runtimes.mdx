@@ -1,0 +1,108 @@
+---
+title: WhatsApp SDK no Bun, Deno e Workers
+description: Rode o WhatsApp SDK meta-cloud-api no Node.js, Bun, Deno, Cloudflare Workers e Vercel Edge, com ou sem process.env.
+sidebar:
+    label: Edge e outros runtimes
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+O meta-cloud-api não tem dependências de runtime nem imports estáticos de `node:*`. Ele se comunica com a Graph API pelo `fetch` global e usa Web Crypto para as assinaturas de webhook e a criptografia de Flow, então o mesmo pacote roda em:
+
+| Runtime | Status |
+| --- | --- |
+| Node.js 22+ | Suportado (testado no 22, 24 e 26) |
+| Bun | Suportado |
+| Deno 2 | Suportado |
+| Cloudflare Workers | Suportado, sem precisar da flag `nodejs_compat` |
+| Vercel Edge / Next.js `runtime = 'edge'` | Suportado |
+
+Cada pull request gera o build do pacote e roda um smoke test em cada um desses runtimes: envia uma mensagem, verifica um webhook assinado (diretamente e pelo `fetchWebhookHandler`) e faz o ciclo completo de uma requisição de Flow criptografada.
+
+## Configuração sem `process.env`
+
+No Node.js, Bun e Deno, o SDK lê `CLOUD_API_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID` e companhia de `process.env`. Os Cloudflare Workers passam os secrets pelo argumento `env`, então passe-os ao construtor:
+
+```typescript
+import { fetchWebhookHandler } from 'meta-cloud-api';
+
+export default {
+    fetch(request: Request, env: Env): Promise<Response> {
+        // Cached per phone number, so this is the same instance every time.
+        const whatsapp = fetchWebhookHandler({
+            accessToken: env.CLOUD_API_ACCESS_TOKEN,
+            phoneNumberId: Number(env.WA_PHONE_NUMBER_ID),
+            appSecret: env.M4D_APP_SECRET,
+            webhookVerificationToken: env.WEBHOOK_VERIFICATION_TOKEN,
+            verifyWebhookSignature: true,
+        });
+
+        whatsapp.processor.onText(async (wa, { message }) => {
+            await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
+        });
+
+        return whatsapp.webhook(request);
+    },
+};
+```
+
+[Traga seu próprio servidor](/pt-br/guides/any-framework/) mostra o mesmo handler no Bun, Deno, SvelteKit, Astro e outros.
+
+### Hono em Cloudflare Workers
+
+Com o [Hono](/pt-br/guides/hono/), os secrets chegam a cada requisição em `c.env`. A instância fica em cache, então criar o handler dentro da rota não cria uma nova a cada vez:
+
+```typescript
+import { Hono } from 'hono';
+import { fetchWebhookHandler } from 'meta-cloud-api';
+
+type Bindings = {
+    CLOUD_API_ACCESS_TOKEN: string;
+    WA_PHONE_NUMBER_ID: string;
+    WEBHOOK_VERIFICATION_TOKEN: string;
+    M4D_APP_SECRET: string;
+};
+
+const app = new Hono<{ Bindings: Bindings }>();
+
+app.all('/webhook', (c) => {
+    const whatsapp = fetchWebhookHandler({
+        accessToken: c.env.CLOUD_API_ACCESS_TOKEN,
+        phoneNumberId: Number(c.env.WA_PHONE_NUMBER_ID),
+        webhookVerificationToken: c.env.WEBHOOK_VERIFICATION_TOKEN,
+        appSecret: c.env.M4D_APP_SECRET,
+        verifyWebhookSignature: true,
+    });
+
+    whatsapp.processor.onText(async (wa, { message }) => {
+        await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
+    });
+
+    return whatsapp.webhook(c.req.raw);
+});
+
+export default app;
+```
+
+## Assinaturas e criptografia de Flow
+
+Os pipelines de webhook e de Flow usam Web Crypto internamente. No seu próprio código, use os helpers assíncronos, que funcionam em qualquer lugar:
+
+| Assíncrono (todos os runtimes) | Síncrono (precisa de `node:crypto`) |
+| --- | --- |
+| `verifyWebhookSignature(rawBody, header, appSecret)` | `isValidWebhookSignature(...)` |
+| `generateXHub256SigAsync(body, appSecret)` | `generateXHub256Sig(...)` |
+| `decryptFlowRequestAsync(body, config)` | `decryptFlowRequest(...)` |
+| `encryptFlowResponseAsync(response, aesKey, iv)` | `encryptFlowResponse(...)` |
+
+Os helpers síncronos carregam `node:crypto` sob demanda, o que funciona no Node.js 22+, Bun e Deno, e lançam um erro descritivo nos demais. `generateEncryption()` (geração de chaves RSA) só funciona no Node.js.
+
+<Aside type="caution" title="Chaves privadas de Flow em runtimes de edge">
+O Web Crypto não consegue ler chaves privadas protegidas por senha (passphrase). Onde `node:crypto` não está disponível (Cloudflare Workers, Vercel Edge), armazene a chave privada do Flow como um PEM PKCS#8 não criptografado no cofre de secrets da sua plataforma:
+
+```bash
+openssl pkcs8 -topk8 -nocrypt -in private.pem -out private-pkcs8.pem
+```
+
+No Node.js, Bun e Deno, chaves PKCS#8 criptografadas e PKCS#1 com `passphrase` continuam funcionando.
+</Aside>

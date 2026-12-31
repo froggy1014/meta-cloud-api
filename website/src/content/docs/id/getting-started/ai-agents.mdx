@@ -1,0 +1,169 @@
+---
+title: Membangun dengan agen AI
+description: Hubungkan Claude, ChatGPT, Claude Code, Cursor atau agen lain, lalu biarkan ia menulis, memeriksa, dan mengajukan template serta Flows WhatsApp Anda.
+---
+
+import { LinkButton, Tabs, TabItem } from '@astrojs/starlight/components';
+
+Sebutkan apa yang ingin Anda kirim. Agen Anda akan menulis template atau [Flow](/id/api/flows/), memeriksanya terhadap aturan Meta, lalu memberi Anda pratinjau yang bisa diketuk beserta kode TypeScript-nya. Jika dipasang di komputer Anda, agen juga bisa mengajukan draf ke akun Anda sendiri saat Anda memintanya.
+
+> **Anda:** Buatkan formulir booking untuk salon saya, dan pengingat untuk sehari sebelumnya.
+>
+> **Agen:** Kedua draf lolos pemeriksaan. Ini pratinjaunya.
+
+## Hubungkan lewat alamat
+
+Tidak perlu memasang apa pun, dan tidak perlu akun atau token Meta:
+
+```text
+https://meta-cloud-api.site/mcp
+```
+
+<Tabs syncKey="chat">
+<TabItem label="Claude">
+
+Di web, desktop, atau ponsel, satu koneksi berlaku untuk semuanya:
+
+1. Buka [konektor Anda](https://claude.ai/settings/connectors), tambahkan custom connector, lalu tempel alamatnya.
+2. Untuk metode login, pilih **No sign-in**.
+
+Pada paket Team atau Enterprise, owner menambahkannya di **Organization settings > Connectors**.
+
+</TabItem>
+<TabItem label="ChatGPT">
+
+1. Buka [plugin Anda](https://chatgpt.com/plugins), pilih tombol plus, lalu **Add custom MCP server**. Jika tidak ada, mungkin workspace Anda tidak mengizinkannya.
+2. Tempel alamatnya dan pilih **No authentication**.
+3. Di chat baru, ketik `@` dan pilih server tersebut.
+
+</TabItem>
+<TabItem label="Lainnya">
+
+Klien apa pun yang mendukung server [MCP](https://modelcontextprotocol.io) remote melalui Streamable HTTP bisa memakai alamat ini, tanpa autentikasi.
+
+</TabItem>
+</Tabs>
+
+Server ini merancang, memeriksa, menampilkan pratinjau, dan menulis kode. Server ini tidak bisa mengakses akun WhatsApp, dan tidak menyimpan draf Anda. Tautan pratinjau memuat seluruh draf, sehingga siapa pun yang memiliki tautan itu bisa membacanya, dan membukanya akan mengirim draf ke situs ini, yang host-nya mungkin menyimpan alamat tersebut di log request. Jangan masukkan data pelanggan ke dalam draf.
+
+## Masuk dengan Meta untuk mengajukan template
+
+Meta menjalankan [server WhatsApp](https://developers.facebook.com/documentation/mcp/whatsapp-business-tools-mcp) sendiri, tempat Anda masuk dengan akun Meta. Tambahkan di samping alamat di atas, dan agen Anda bisa mengajukan template yang dirancangnya, tanpa perlu memasang apa pun dan tanpa token yang perlu disalin. Setelah Meta menyetujui template tersebut, server ini juga bisa mengirimnya:
+
+```text
+https://mcp.facebook.com/whatsapp_business_tools
+```
+
+- **Berfungsi di** Claude Code, Claude Desktop, ChatGPT, dan Codex. Meta menjelaskan [cara menghubungkan masing-masing](https://developers.facebook.com/documentation/mcp/connect-an-mcp-client).
+- **Anda memerlukan** akses admin ke bisnis dan ke aplikasi Meta yang memiliki WhatsApp.
+- **Ini masih beta** yang dibuka Meta secara bertahap, jadi akun Anda mungkin belum mendapatkannya.
+- **Tidak termasuk:** membuat atau menerbitkan Flows, membuat template kode login, dan mengirim template yang memiliki tombol Flow. Gunakan server yang dipasang di bawah untuk hal-hal tersebut.
+- **Gambar, video, dan dokumen** di header memerlukan file contoh: tautan publik, handle dari file yang Anda unggah ke Meta, atau template yang sudah ada untuk disalin.
+- **Untuk memutuskan koneksi**, buka **Settings > Your Activity > Business Integrations** di Facebook.
+
+Lalu minta agen Anda mengajukan template tersebut. Agen memanggil `get_code` dengan `all: true`, yang menulis `create_template.json`, yaitu input untuk tool milik Meta, dan menanyakan akun WhatsApp mana yang akan dipakai.
+
+Anda masuk di Meta, dan situs ini tidak pernah melihat akun atau token Anda. Tool milik Meta menampilkan ringkasan sebelum membuat atau mengirim, tetapi agen Andalah yang meneruskan persetujuan Anda. Pengajuan dan pengiriman masing-masing memerlukan persetujuan sendiri. Biarkan persetujuan di client Anda tetap aktif untuk tool tersebut, dan baca dulu teks serta penerimanya.
+
+## Pasang untuk mengajukan dan mengirim
+
+Yang ini berjalan di komputer Anda, dengan kredensial Anda sendiri, sehingga juga bisa mengajukan, memublikasikan, dan mengirim.
+
+<Tabs syncKey="agent">
+<TabItem label="Claude Code">
+
+Plugin ini berisi tool dan sebuah skill yang tahu apa saja yang disetujui Meta:
+
+```bash
+claude plugin marketplace add froggy1014/meta-cloud-api
+claude plugin install whatsapp@meta-cloud-api
+```
+
+</TabItem>
+<TabItem label="Cursor">
+
+<LinkButton href="cursor://anysphere.cursor-deeplink/mcp/install?name=whatsapp&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIm1ldGEtY2xvdWQtYXBpLW1jcEAyIl19">Tambahkan ke Cursor</LinkButton>
+
+Atau tambahkan ini ke `.cursor/mcp.json` di proyek Anda:
+
+```json
+{
+    "mcpServers": {
+        "whatsapp": {
+            "command": "npx",
+            "args": ["-y", "meta-cloud-api-mcp@2"]
+        }
+    }
+}
+```
+
+</TabItem>
+<TabItem label="VS Code">
+
+<LinkButton href="vscode:mcp/install?%7B%22name%22%3A%22whatsapp%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22meta-cloud-api-mcp%402%22%5D%7D">Tambahkan ke VS Code</LinkButton>
+
+Atau tambahkan ini ke `.vscode/mcp.json` di proyek Anda:
+
+```json
+{
+    "servers": {
+        "whatsapp": {
+            "command": "npx",
+            "args": ["-y", "meta-cloud-api-mcp@2"]
+        }
+    }
+}
+```
+
+</TabItem>
+<TabItem label="Klien lain">
+
+Klien apa pun yang bisa menjalankan server [MCP](https://modelcontextprotocol.io) dapat menjalankan perintah ini:
+
+```bash
+npx -y meta-cloud-api-mcp@2
+```
+
+</TabItem>
+</Tabs>
+
+Diperlukan Node.js 22 atau yang lebih baru.
+
+## Minta sesuatu
+
+- "Ingatkan pelanggan tentang janji temu mereka sehari sebelumnya, dan izinkan mereka menjadwal ulang."
+- "Buat survei tiga pertanyaan untuk setelah pengiriman barang."
+- "Buat Flow booking yang hanya menampilkan jam yang masih kosong." ([Cara kerjanya](/id/guides/live-flows/))
+- "Template kami ditolak. Cari tahu penyebabnya dan perbaiki."
+- "Kirim kode login kami lewat WhatsApp."
+
+Pratinjau terbuka di [builder](/builder/). Untuk mengubah sesuatu secara manual, edit di sana, pilih **Copy link**, lalu tempel tautannya ke chat.
+
+## Hubungkan akun Anda
+
+Untuk mengajukan dan mengirim, server yang terpasang memerlukan kredensial Anda. Masukkan sendiri ke `.env.local` di proyek Anda, dan jangan tuliskan token di chat:
+
+```bash
+CLOUD_API_ACCESS_TOKEN=
+WA_BUSINESS_ACCOUNT_ID=
+WA_PHONE_NUMBER_ID=
+```
+
+Ketiganya bisa Anda temukan di App Dashboard pada menu **WhatsApp > API Setup**. Server berjalan di komputer Anda dan hanya mengirim token ke Meta.
+
+## Apa yang ditanyakan lebih dulu
+
+Merancang, memeriksa, dan menampilkan daftar tidak pernah mengubah akun Anda. Tool berikut mengubahnya, dan masing-masing menunjukkan persis apa yang akan dikirim lalu menunggu persetujuan Anda:
+
+| Tool | Yang terjadi |
+|---|---|
+| `submit_template` | Meta meninjau template |
+| `submit_flow` | Flow yang belum dipublikasikan muncul di akun Anda |
+| `publish_flow` | Pelanggan bisa membuka Flow, dan Flow tidak bisa diedit lagi |
+| `send_message` | Satu orang menerima satu pesan |
+
+Klien yang mendukung MCP elicitation menampilkan pertanyaan konfirmasinya sendiri. Pada klien lain, agen harus bertanya kepada Anda, dan tidak ada yang membuktikan bahwa ia melakukannya, jadi biarkan persetujuan bawaan klien Anda tetap aktif untuk keempat tool ini.
+
+## Berikan dokumentasi ke agen
+
+Agen bisa membaca situs ini sebagai teks biasa: [llms.txt](https://meta-cloud-api.site/llms.txt) adalah indeksnya, dan [llms-full.txt](https://meta-cloud-api.site/llms-full.txt) berisi semuanya.

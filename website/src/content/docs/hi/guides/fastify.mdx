@@ -1,0 +1,93 @@
+---
+title: Fastify के साथ WhatsApp Webhooks
+description: Fastify से WhatsApp webhooks और Flows receive करें, raw body पर signature verification के साथ
+sidebar:
+    label: Fastify Integration गाइड
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+`toNodeHandler` webhook handler को `request.raw` और `reply.raw` (Node के अपने request और response) के ज़रिए [Fastify](https://fastify.dev/) से जोड़ता है। किसी plugin की ज़रूरत नहीं।
+
+## Install करें
+
+```bash
+pnpm add meta-cloud-api fastify
+```
+
+## Webhook और Flow routes
+
+```typescript
+import Fastify from 'fastify';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
+
+// Cached per phoneNumberId, so calling it again returns the same instance.
+const whatsapp = fetchWebhookHandler({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+    appSecret: process.env.M4D_APP_SECRET!,
+    verifyWebhookSignature: true,
+    privatePem: process.env.FLOW_API_PRIVATE_PEM, // only needed for Flows
+});
+
+whatsapp.processor.onText(async (wa, { message }) => {
+    await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
+});
+
+const webhook = toNodeHandler(whatsapp.webhook);
+const flow = toNodeHandler(whatsapp.flow);
+
+const app = Fastify();
+
+app.register(async (scope) => {
+    // Leave the body unread, for these routes only
+    scope.removeAllContentTypeParsers();
+    scope.addContentTypeParser('*', (_request, _payload, done) => done(null));
+
+    // Meta's verification request (GET) and events (POST)
+    scope.all('/webhook', (request, reply) => {
+        reply.hijack();
+        return webhook(request.raw, reply.raw);
+    });
+
+    // WhatsApp Flows data endpoint
+    scope.post('/flow', (request, reply) => {
+        reply.hijack();
+        return flow(request.raw, reply.raw);
+    });
+});
+
+await app.listen({ port: 3000 });
+```
+
+<Aside title="body को बिना पढ़े क्यों छोड़ते हैं">
+Meta जो bytes भेजता है, ठीक उन्हीं को sign करता है। Fastify JSON parse करके वे bytes फेंक देता है, इसलिए parser वाली दो लाइनें इस `register` block के अंदर parsing बंद कर देती हैं। आपके बाकी routes में Fastify का JSON parser बना रहता है।
+</Aside>
+
+`reply.hijack()` Fastify को बताता है कि response handler खुद भेजेगा। इन routes पर `onSend` hooks नहीं चलते, और `reply.header()` से set किए गए headers नहीं भेजे जाते।
+
+## raw body plugin के साथ
+
+अगर आपका app पहले से `request.rawBody` रखता है, जैसे [`fastify-raw-body`](https://github.com/Eomm/fastify-raw-body) से, तो उसी से `Request` बनाएँ। तब response Fastify भेजता है, hooks समेत:
+
+```typescript
+app.post('/webhook', async (request) => {
+    const { rawBody } = request as typeof request & { rawBody: string };
+    return whatsapp.webhook(
+        new Request(`http://localhost${request.url}`, {
+            method: 'POST',
+            headers: { 'x-hub-signature-256': String(request.headers['x-hub-signature-256']) },
+            body: rawBody,
+        }),
+    );
+});
+```
+
+Meta की verification request का जवाब एक `GET` route से दें, जो `` whatsapp.webhook(new Request(`http://localhost${request.url}`)) `` return करे।
+
+## NestJS
+
+`@nestjs/platform-fastify` पर यही handler `main.ts` में mount करें। [NestJS गाइड](/hi/guides/nestjs/) देखें।
+
+Version 4 में `fastifyWebhookHandler` हटा दिया गया। देखें कि [नए तरीके पर कैसे आएँ](/hi/guides/any-framework/#per-framework-handlers-से-आ-रहे-हैं)।

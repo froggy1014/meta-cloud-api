@@ -1,0 +1,221 @@
+---
+title: WhatsApp Cloud API Access Tokens
+description: WhatsApp Cloud API access token, phone number ID और WABA ID पाएँ, और उन्हें meta-cloud-api client को सुरक्षित तरीके से दें।
+---
+
+WhatsApp Cloud API की सभी requests के लिए access token से authentication ज़रूरी है। यह guide बताती है कि credentials कैसे configure करें, tokens को सुरक्षित कैसे रखें, और token rotation कैसे करें।
+
+## ज़रूरी Credentials
+
+SDK इस्तेमाल करने के लिए आपको [Meta for Developers](https://developers.facebook.com/) dashboard से तीन जानकारियाँ चाहिए:
+
+| Credential | विवरण | कहाँ मिलेगा |
+|---|---|---|
+| **Access Token** | API authentication के लिए Bearer token | App Dashboard > WhatsApp > API Setup |
+| **Phone Number ID** | आपके WhatsApp business phone number की numeric ID | App Dashboard > WhatsApp > API Setup |
+| **Business Account ID** | आपकी WhatsApp Business Account (WABA) ID | App Dashboard > WhatsApp > API Setup |
+
+## Basic Configuration
+
+Client बनाते समय credentials सीधे pass करें:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID!),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID!,
+});
+```
+
+## Environment Variables
+
+Constructor arguments न देने पर SDK अपने-आप environment variables से पढ़ता है। इन्हें अपनी `.env` file में set करें:
+
+```bash
+# .env
+CLOUD_API_ACCESS_TOKEN=EAABx...your-token
+WA_PHONE_NUMBER_ID=123456789012345
+WA_BUSINESS_ACCOUNT_ID=987654321098765
+```
+
+फिर बिना arguments के instantiate करें:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+// Reads from environment variables automatically
+const client = new WhatsApp();
+```
+
+### पूरे Configuration Options
+
+Advanced use cases के लिए SDK और environment variables भी support करता है:
+
+```bash
+# Required
+CLOUD_API_ACCESS_TOKEN=EAABx...
+WA_PHONE_NUMBER_ID=123456789012345
+WA_BUSINESS_ACCOUNT_ID=987654321098765
+
+# Optional
+CLOUD_API_VERSION=v21.0              # API version (default: latest stable)
+WA_LISTENER_PORT=3000                 # Webhook listener port
+WEBHOOK_ENDPOINT=/webhook             # Webhook endpoint path
+WEBHOOK_VERIFICATION_TOKEN=my-secret  # Webhook verification token
+REQUEST_TIMEOUT=10000                 # Request timeout in ms
+DEBUG=true                            # Enable verbose logging
+```
+
+## Token के प्रकार
+
+Meta दो तरह के access tokens देता है:
+
+### Temporary Tokens
+
+App Dashboard से generate होते हैं। Development और testing के लिए काम के हैं, पर **24 घंटे बाद expire हो जाते हैं**।
+
+```typescript
+const client = new WhatsApp({
+    accessToken: 'EAABx...temporary-token',
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+```
+
+### System User Tokens
+
+Production के लिए Meta Business Suite में एक **System User** बनाएँ और permanent token generate करें। ये expire नहीं होते और server-to-server communication के लिए सही हैं।
+
+1. [Meta Business Suite](https://business.facebook.com/settings/system-users) पर जाएँ
+2. **Admin** role वाला एक System User बनाएँ
+3. **Generate New Token** पर click करें
+4. अपना app चुनें और `whatsapp_business_messaging` व `whatsapp_business_management` permissions दें
+5. Token copy करें और उसे सुरक्षित रखें
+
+## Token Rotation
+
+SDK runtime पर token update करना support करता है, जो application restart किए बिना tokens rotate करने के लिए ज़रूरी है:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+
+// Later, rotate the token without creating a new client
+client.updateAccessToken('new-access-token');
+```
+
+### Token का Automatic Refresh
+
+Temporary tokens के लिए आप Meta के OAuth endpoint से automatic refresh बना सकते हैं:
+
+```typescript
+async function refreshAccessToken(
+    appId: string,
+    appSecret: string,
+    existingToken: string,
+): Promise<string> {
+    const response = await fetch(
+        `https://graph.facebook.com/oauth/access_token` +
+        `?grant_type=fb_exchange_token` +
+        `&client_id=${appId}` +
+        `&client_secret=${appSecret}` +
+        `&fb_exchange_token=${existingToken}`
+    );
+
+    const data = await response.json();
+    return data.access_token;
+}
+
+// Refresh on a schedule
+setInterval(async () => {
+    const newToken = await refreshAccessToken(
+        process.env.APP_ID!,
+        process.env.APP_SECRET!,
+        currentToken,
+    );
+    client.updateAccessToken(newToken);
+    currentToken = newToken;
+}, 60 * 60 * 1000); // Every hour
+```
+
+## Multi-Tenant Setup
+
+अगर आपका application कई WhatsApp Business Accounts manage करता है, तो आप अलग-अलग client instances बना सकते हैं या runtime पर credentials बदल सकते हैं:
+
+```typescript
+// Option 1: Separate clients per tenant
+const clients = new Map<string, WhatsApp>();
+
+function getClient(tenantId: string, token: string, phoneNumberId: number) {
+    if (!clients.has(tenantId)) {
+        clients.set(tenantId, new WhatsApp({
+            accessToken: token,
+            phoneNumberId,
+            businessAcctId: tenantId,
+        }));
+    }
+    return clients.get(tenantId)!;
+}
+
+// Option 2: Switch sender on a single client
+client.updateAccessToken(tenantToken);
+client.updateSenderNumberId(tenantPhoneNumberId);
+```
+
+## Security Best Practices
+
+1. **Tokens को कभी source control में commit न करें।** `.env` files (जो `.gitignore` में जोड़ी गई हों) या कोई secrets manager इस्तेमाल करें।
+
+2. **Production में System User tokens इस्तेमाल करें।** Temporary tokens expire हो जाते हैं और इससे outage होगा।
+
+3. **Token की permissions सीमित रखें।** सिर्फ़ `whatsapp_business_messaging` और `whatsapp_business_management` दें -- इससे ज़्यादा कुछ नहीं।
+
+4. **Tokens को समय-समय पर rotate करें।** Permanent tokens को भी आपकी security policy के तहत rotate करना चाहिए।
+
+5. **हर environment के लिए अलग token रखें।** Development, staging और production के tokens अलग हों।
+
+6. **Tokens को secrets manager में रखें।** Production में plain environment variables के बजाय AWS Secrets Manager, GCP Secret Manager, HashiCorp Vault या ऐसी ही कोई service इस्तेमाल करें।
+
+```typescript
+// Example: Loading token from AWS Secrets Manager
+import { SecretsManagerClient, GetSecretValueCommand } from '@aws-sdk/client-secrets-manager';
+
+const secretsClient = new SecretsManagerClient({ region: 'us-east-1' });
+
+async function getAccessToken(): Promise<string> {
+    const command = new GetSecretValueCommand({
+        SecretId: 'whatsapp/access-token',
+    });
+    const response = await secretsClient.send(command);
+    return response.SecretString!;
+}
+
+const token = await getAccessToken();
+const client = new WhatsApp({
+    accessToken: token,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+```
+
+## Webhook Verification
+
+API authentication के अलावा, webhook endpoints को ownership साबित करने के लिए एक अलग verification token चाहिए:
+
+```typescript
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN,
+});
+```
+
+यह token webhook subscription handshake के दौरान इस्तेमाल होता है। Meta `hub.verify_token` parameter के साथ एक `GET` request भेजता है, और आपके server को `hub.challenge` value तभी लौटानी चाहिए जब token match हो। पूरे setup के लिए [webhook verification page](/hi/webhooks/verification/) देखें।

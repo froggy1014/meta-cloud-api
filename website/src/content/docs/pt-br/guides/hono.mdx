@@ -1,0 +1,90 @@
+---
+title: Webhooks do WhatsApp com Hono
+description: Receba webhooks e Flows do WhatsApp com Hono no Node.js, Bun, Deno, Cloudflare Workers e Vercel Edge
+sidebar:
+    label: Guia de integração com Hono
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+O [Hono](https://hono.dev/) entrega a cada rota o `Request` da web como `c.req.raw`, que é o que o `fetchWebhookHandler` recebe. O mesmo código roda onde quer que o Hono rode: Node.js, Bun, Deno, Cloudflare Workers e Vercel Edge.
+
+## Instalação
+
+```bash
+pnpm add meta-cloud-api hono
+```
+
+## Rotas de webhook e de Flow
+
+```typescript
+import { Hono } from 'hono';
+import { fetchWebhookHandler } from 'meta-cloud-api';
+
+// Cached per phoneNumberId, so calling it again returns the same instance.
+const whatsapp = fetchWebhookHandler({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+    appSecret: process.env.M4D_APP_SECRET!,
+    verifyWebhookSignature: true,
+    privatePem: process.env.FLOW_API_PRIVATE_PEM, // only needed for Flows
+});
+
+whatsapp.processor.onText(async (wa, { message }) => {
+    await wa.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
+});
+
+const app = new Hono();
+
+app.all('/webhook', (c) => whatsapp.webhook(c.req.raw)); // Verification (GET) and events (POST)
+app.post('/flow', (c) => whatsapp.flow(c.req.raw)); // WhatsApp Flows data endpoint
+
+export default app;
+```
+
+`webhook` responde a qualquer outro método com `405`. [Traga seu próprio servidor](/pt-br/guides/any-framework/#crie-o-handler) lista tudo o que existe no objeto do handler.
+
+<Aside title="A verificação de assinatura já funciona sem ajustes">
+Com `verifyWebhookSignature: true`, o SDK confere `X-Hub-Signature-256` contra os bytes exatos do corpo da requisição, que o Hono repassa intactos. Não leia o corpo dessa rota em um middleware (por exemplo, `await c.req.json()`): a requisição só pode ser lida uma vez.
+</Aside>
+
+## Cloudflare Workers
+
+Os Workers passam os secrets a cada requisição por `c.env`, não por `process.env`, então crie o handler dentro da rota. A instância fica em cache, então isso não cria uma nova a cada vez:
+
+```typescript
+import { Hono } from 'hono';
+import { fetchWebhookHandler } from 'meta-cloud-api';
+
+type Bindings = {
+    CLOUD_API_ACCESS_TOKEN: string;
+    WA_PHONE_NUMBER_ID: string;
+    WEBHOOK_VERIFICATION_TOKEN: string;
+    M4D_APP_SECRET: string;
+};
+
+const app = new Hono<{ Bindings: Bindings }>();
+
+app.all('/webhook', (c) => {
+    const whatsapp = fetchWebhookHandler({
+        accessToken: c.env.CLOUD_API_ACCESS_TOKEN,
+        phoneNumberId: Number(c.env.WA_PHONE_NUMBER_ID),
+        webhookVerificationToken: c.env.WEBHOOK_VERIFICATION_TOKEN,
+        appSecret: c.env.M4D_APP_SECRET,
+        verifyWebhookSignature: true,
+    });
+
+    whatsapp.processor.onText(async (wa, { message }) => {
+        await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
+    });
+
+    return whatsapp.webhook(c.req.raw);
+});
+
+export default app;
+```
+
+Não é preciso a flag `nodejs_compat`. Veja [Edge e outros runtimes](/pt-br/guides/runtimes/) para saber sobre chaves privadas de Flow nos Workers.
+
+A versão 4 removeu o `honoWebhookHandler`. [Migrar](/pt-br/guides/any-framework/#vindo-dos-handlers-por-framework) é uma linha por rota.

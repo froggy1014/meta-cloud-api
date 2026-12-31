@@ -1,0 +1,277 @@
+---
+title: WhatsApp Cloud API Errors
+description: meta-cloud-api कौन सी error classes throw करता है, Graph API error fields का मतलब क्या है, और किन WhatsApp errors पर retry करें।
+---
+
+भरोसेमंद integrations बनाने के लिए यह समझना ज़रूरी है कि WhatsApp Cloud API errors कैसे बताता है। इस page पर error response format, आम error codes, errors को बाँटने के तरीके और retry patterns दिए गए हैं।
+
+**Official Reference**: [WhatsApp Cloud API Error Codes](https://developers.facebook.com/docs/whatsapp/cloud-api/support/error-codes)
+
+## Error Response Format
+
+WhatsApp Cloud API के सभी errors एक जैसे JSON structure में आते हैं:
+
+```json
+{
+    "error": {
+        "message": "Message failed to send because more than 24 hours have passed since the customer last replied.",
+        "type": "OAuthException",
+        "code": 131047,
+        "error_subcode": 2388001,
+        "fbtrace_id": "ABC123XYZ456"
+    }
+}
+```
+
+| Field | विवरण |
+|---|---|
+| `message` | Error का पढ़ने लायक विवरण |
+| `type` | Error का type, आमतौर पर `OAuthException` |
+| `code` | मुख्य error code |
+| `error_subcode` | ज़्यादा specific sub-code (हमेशा नहीं होता) |
+| `fbtrace_id` | Meta support requests के लिए Trace ID |
+
+## आम Error Codes
+
+### Authentication Errors
+
+| Code | विवरण | हल |
+|---|---|---|
+| 100 | Invalid parameter / access token missing | जाँचें कि access token set है और valid है |
+| 190 | Access token expire हो गया है | Token refresh या rotate करें (देखें [Authentication](/hi/core-concepts/authentication/)) |
+
+### Rate Limiting
+
+| Code | विवरण | हल |
+|---|---|---|
+| 130429 | Rate limit पूरी हो गई | रुकें और exponential delay के साथ दोबारा कोशिश करें |
+| 4 | Application-level throttling | Requests की frequency घटाएँ |
+
+### Message Errors
+
+| Code | Subcode | विवरण | हल |
+|---|---|---|---|
+| 131047 | 2388001 | 24 घंटे की messaging window expire हो गई | Window फिर से खोलने के लिए टेम्पलेट मैसेज भेजें |
+| 131031 | 2388003 | मैसेज भेजा नहीं जा सका | पाने वाले का phone number verify करें |
+| 131053 | -- | टेम्पलेट मौजूद नहीं है | पहले Meta Business Suite में टेम्पलेट बनाएँ |
+| 133016 | 131051 | Message type support नहीं है | API version compatibility जाँचें |
+
+### Media Errors
+
+| Code | Subcode | विवरण | हल |
+|---|---|---|---|
+| 131026 | 2388082 | Media upload fail हुआ | File format, size (ज़्यादातर types के लिए max 16 MB) और URL की accessibility जाँचें |
+
+### Server Errors
+
+| Code | विवरण | हल |
+|---|---|---|
+| 500+ | Meta की तरफ़ internal server error | Backoff के साथ retry करें -- ये थोड़ी देर के होते हैं |
+
+## Errors को वर्गों में बाँटना
+
+हर error के साथ एक जैसा बर्ताव नहीं होना चाहिए। Errors को categories में बाँटने से यह तय करना आसान होता है कि retry करें, alert भेजें या कोई सुधार करें:
+
+```typescript
+function classifyError(code: number, subcode?: number) {
+    // Authentication -- do not retry, fix credentials
+    if (code === 100 || code === 190) return 'authentication';
+
+    // Rate limiting -- retry after backoff
+    if (code === 130429 || code === 4) return 'rate_limit';
+
+    // Business policy -- do not retry, change approach
+    if (code === 131047) return 'business_policy';
+
+    // Invalid input -- do not retry, fix the request
+    if (code === 131031 || code === 131051 || code === 131053) return 'invalid_input';
+
+    // Media errors -- may be retryable
+    if (code === 131026) return 'media_error';
+
+    // Server errors -- retry with backoff
+    if (code >= 500) return 'server_error';
+
+    return 'unknown';
+}
+```
+
+मुख्य फ़र्क यह है: **retry हो सकने वाले** errors (rate limits, server errors, कुछ देर की network दिक्कतें) पर अपने-आप retry होना चाहिए, जबकि **retry न हो सकने वाले** errors (authentication, गलत input, policy violations) को किसी इंसान या code से ठीक करना पड़ता है।
+
+## Basic Error Handling
+
+SDK calls को try/catch में रखें और error response को जाँचें:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+
+try {
+    const response = await client.messages.text({
+        to: '15551234567',
+        body: 'Hello!',
+    });
+    console.log('Message sent:', response.messages[0].id);
+} catch (error: any) {
+    const apiError = error.error;
+
+    if (apiError) {
+        console.error(`API Error [${apiError.code}]: ${apiError.message}`);
+        console.error(`Trace ID: ${apiError.fbtrace_id}`);
+    } else if (error instanceof WhatsAppNetworkError) {
+        // Network error -- no response received
+        console.error('Network error:', error.message);
+    } else {
+        console.error('Unexpected error:', error.message);
+    }
+}
+```
+
+## Exponential Backoff के साथ Retry
+
+Retry हो सकने वाले errors के लिए exponential backoff लगाएँ, ताकि API पर बोझ न पड़े:
+
+```typescript
+async function withRetry<T>(
+    fn: () => Promise<T>,
+    maxRetries = 3,
+    initialDelay = 1000,
+): Promise<T> {
+    let lastError: any;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+            return await fn();
+        } catch (error: any) {
+            lastError = error;
+            const code = error.error?.code;
+
+            // Do not retry non-retryable errors
+            if (code === 100 || code === 190 || code === 131047) {
+                throw error;
+            }
+
+            if (attempt < maxRetries) {
+                const delay = initialDelay * Math.pow(2, attempt);
+                const jitter = delay * 0.2 * (Math.random() * 2 - 1);
+                await new Promise(r => setTimeout(r, delay + jitter));
+            }
+        }
+    }
+
+    throw lastError;
+}
+
+// Usage
+const response = await withRetry(
+    () => client.messages.text({ to: '15551234567', body: 'Hello!' }),
+    3,     // max retries
+    1000,  // start with 1s delay
+);
+```
+
+## Rate Limit Handling
+
+Throttling errors (codes `4`, `80007`, `130429`, `131048`, `131056`)
+`WhatsAppThrottlingError` के रूप में throw होते हैं और [`retry`
+config](/hi/getting-started/configuration/#retry-configuration) के हिसाब से अपने-आप retry होते हैं। जब Meta बताता है
+कि कितना रुकना है (`Retry-After`, या `X-Business-Use-Case-Usage` में `estimated_time_to_regain_access`), तो retry
+उतनी देर रुकता है, अधिकतम `retry.maxServerDelayMs` तक (default 30 seconds)। सारे attempts खत्म होने पर,
+error में parsed headers होते हैं ताकि आप दोबारा schedule कर सकें:
+
+```typescript
+import { isWhatsAppThrottlingError } from 'meta-cloud-api';
+
+try {
+    await client.messages.text({ to, body });
+} catch (error) {
+    if (isWhatsAppThrottlingError(error)) {
+        const waitMs = error.rateLimit?.retryDelayMs ?? 60_000;
+        await queue.add({ to, body }, { delay: waitMs });
+    } else {
+        throw error;
+    }
+}
+```
+
+Meta के throttle करना शुरू करने से पहले usage पर नज़र रखने के लिए
+[Production Helpers](/hi/guides/production-helpers/#rate-limit-पर-नज़र) देखें।
+
+## 24 घंटे की Window को Handle करना
+
+WhatsApp 24 घंटे की कस्टमर सर्विस विंडो लागू करता है। आप free-form मैसेज सिर्फ़ कस्टमर के आखिरी मैसेज के
+24 घंटे के अंदर भेज सकते हैं। उसके बाद आपको approved टेम्पलेट इस्तेमाल करना होगा। भेजने से पहले
+`canSendFreeformMessage` से window जाँचें, और फिर भी error `131047` को handle करें, उन मामलों के लिए जिनकी
+जानकारी आपके stored timestamp में नहीं है:
+
+```typescript
+import { canSendFreeformMessage, WhatsAppSendMessageError } from 'meta-cloud-api';
+
+// lastInboundAt: the webhook `timestamp` (Unix seconds) of the user's latest message
+if (canSendFreeformMessage(lastInboundAt)) {
+    try {
+        await client.messages.text({ to, body: 'Follow-up message' });
+    } catch (error) {
+        if (!(error instanceof WhatsAppSendMessageError && error.error.code === 131047)) throw error;
+        await sendFollowUpTemplate(to);
+    }
+} else {
+    await sendFollowUpTemplate(to);
+}
+```
+
+## Webhook Error Handling
+
+आने वाले webhooks process करते समय अपने handler को हमेशा wrap करें, ताकि कोई unhandled exception server को crash न करे:
+
+```typescript
+async function handleWebhookMessage(client: WhatsApp, message: any) {
+    try {
+        // Your message handling logic
+        await processMessage(message);
+    } catch (error) {
+        console.error('Webhook handler error:', error);
+
+        // Optionally notify the user
+        try {
+            await client.messages.text({
+                to: message.from,
+                body: 'Sorry, something went wrong. Please try again.',
+            });
+        } catch {
+            // If even the error notification fails, just log it
+            console.error('Failed to send error notification');
+        }
+    }
+}
+```
+
+Processing fail होने पर भी Meta के webhook delivery system को हमेशा `200` status लौटाएँ। 200 के अलावा कोई code लौटाने पर Meta delivery दोबारा करता है, जिससे duplicate processing हो सकती है।
+
+## Debugging Tips
+
+1. हर error response से **`fbtrace_id` log करें**। Meta support इससे अपनी तरफ़ की दिक्कतें जाँच सकता है।
+
+2. विस्तार से request/response logs देखने के लिए **SDK का debug mode चालू करें**:
+
+   ```typescript
+   const client = new WhatsApp({
+       accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+       phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+       businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+       debug: true,
+   });
+   ```
+
+3. API calls को interactively test करने और raw error responses देखने के लिए [developers.facebook.com/tools/explorer](https://developers.facebook.com/tools/explorer/) पर **Graph API Explorer आज़माएँ**।
+
+4. समय के साथ **error rates पर नज़र रखें**। `130429` (rate limit) errors में अचानक उछाल का मतलब हो सकता है कि आपको message queuing लगानी चाहिए, जबकि लगातार आने वाले `190` errors token expiry की दिक्कत बताते हैं।
+
+## आगे पढ़ें
+
+Circuit breakers, structured logging और error monitoring integration जैसे advanced patterns के लिए [Error Handling Guide](/hi/guides/error-handling/) देखें।

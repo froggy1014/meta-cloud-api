@@ -1,0 +1,51 @@
+---
+title: "SDK de WhatsApp para TypeScript: introducción"
+description: meta-cloud-api es un SDK de TypeScript de código abierto para la WhatsApp Cloud API de Meta. Mira qué cubre, qué necesita y un primer mensaje.
+---
+
+**meta-cloud-api** es un SDK de TypeScript de código abierto para la WhatsApp Cloud API oficial. Envía mensajes, gestiona plantillas, Flows, llamadas y números de teléfono, y convierte los webhooks en mensajes tipados, sin dependencias en tiempo de ejecución. Tiene licencia MIT y no está afiliado a Meta.
+
+## ¿Por qué meta-cloud-api?
+
+- **Tipado seguro**: TypeScript en modo estricto completo, con tipos para cada endpoint
+- **Completo**: 22 módulos, desde mensajes y plantillas hasta Flows, llamadas y pagos
+- **Modular**: imports compatibles con tree-shaking; usa solo lo que necesitas
+- **Usa tu propio servidor**: [un solo handler de webhook](/es/guides/any-framework/) para Next.js, Express, NestJS, Fastify, Hono, Bun, Deno, Workers y los demás
+
+## Ejemplo rápido
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+
+// Send a text message
+await client.messages.text({ to: '15551234567', body: 'Hello!' });
+
+// Send a template message
+await client.messages.template({
+    to: '15551234567',
+    body: {
+        name: 'hello_world',
+        language: { code: 'en_US' },
+    },
+});
+```
+
+## Requisitos previos
+
+- Node.js 22 o posterior, o [Bun, Deno, Cloudflare Workers o Vercel Edge](/es/guides/runtimes/)
+- Una [cuenta de WhatsApp Business de Meta](https://business.facebook.com/)
+- Access token de la Cloud API, ID del número de teléfono e ID del WABA
+
+## Siguientes pasos
+
+- [Instalación](/es/getting-started/installation/): agrega el SDK a tu proyecto
+- [Inicio rápido](/es/getting-started/quick-start/): envía tu primer mensaje
+- [Arquitectura](/es/core-concepts/architecture/): entiende cómo funciona el SDK
+- [Compara SDKs de WhatsApp](/es/getting-started/why-meta-cloud-api/): las alternativas lado a lado
+- [Preguntas frecuentes](/es/getting-started/faq/): costos, límites y cómo elegir una librería

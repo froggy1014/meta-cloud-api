@@ -1,0 +1,422 @@
+---
+title: Konfigurasi
+description: "Semua opsi klien meta-cloud-api: kredensial, versi Graph API, timeout, percobaan ulang, logging, dan environment variable."
+---
+
+Pelajari cara mengonfigurasi meta-cloud-api sesuai kebutuhan Anda dengan opsi lanjutan dan praktik terbaik.
+
+## Konfigurasi Dasar
+
+Konfigurasi minimal hanya memerlukan access token dan ID nomor telepon:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+});
+```
+
+## Opsi Konfigurasi
+
+### Opsi Wajib
+
+| Opsi | Tipe | Deskripsi |
+|--------|------|-------------|
+| `accessToken` | `string` | Access token Meta Anda dari Developer Portal |
+| `phoneNumberId` | `number` | ID nomor telepon WhatsApp Business Anda |
+
+### Opsi Opsional
+
+| Opsi | Tipe | Default | Deskripsi |
+|--------|------|---------|-------------|
+| `businessAcctId` | `string` | `undefined` | ID WhatsApp Business Account Anda (wajib untuk sebagian API) |
+| `apiVersion` | `string` | `'v21.0'` | Versi Meta Graph API yang digunakan |
+| `appId` | `string` | `undefined` | ID aplikasi Meta for Developers |
+| `appSecret` | `string` | `undefined` | Secret aplikasi Meta for Developers |
+| `webhookVerificationToken` | `string` | `undefined` | Token untuk verifikasi URL webhook |
+| `requestTimeout` | `number` | `undefined` | Timeout request dalam milidetik |
+| `retry` | `RetryConfig` | `undefined` | Konfigurasi percobaan ulang otomatis untuk error throttling |
+| `onRateLimitInfo` | `(info, context) => void` | `undefined` | Dipanggil dengan header rate limit yang sudah di-parse dari setiap response yang memilikinya ([panduan](/id/guides/production-helpers/#memantau-rate-limit)) |
+| `fetch` | `typeof fetch` | global `fetch` | Fetch kustom untuk setiap request: proxy, tracing, test double ([di bawah](#fetch-kustom-dan-proxy)) |
+| `onRequest` | `(context) => void` | `undefined` | Dipanggil sebelum setiap request dengan method, URL, header yang disamarkan, body, dan nomor percobaan ([di bawah](#hook-request-dan-response)) |
+| `onResponse` | `(context) => void` | `undefined` | Dipanggil setelah setiap response dengan status, header, dan durasi ([di bawah](#hook-request-dan-response)) |
+| `debug` | `boolean` | `false` | Mengaktifkan log debug |
+
+### Contoh Konfigurasi Lengkap
+
+```typescript
+const client = new WhatsApp({
+    // Required
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+
+    // Optional
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+    apiVersion: 'v21.0',
+    debug: true,
+    requestTimeout: 60000, // 60 seconds
+    retry: {
+        maxAttempts: 5,
+        backoff: 'exponential',
+        initialDelayMs: 1000,
+    },
+});
+```
+
+## Konfigurasi per Environment
+
+### Environment Development
+
+```typescript
+// config/development.ts
+export const devConfig = {
+    accessToken: process.env.DEV_CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.DEV_WA_PHONE_NUMBER_ID),
+    debug: true,
+    requestTimeout: 60000,
+};
+```
+
+### Environment Produksi
+
+```typescript
+// config/production.ts
+export const prodConfig = {
+    accessToken: process.env.PROD_CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.PROD_WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.PROD_WA_BUSINESS_ACCOUNT_ID,
+    requestTimeout: 30000,
+    retry: { maxAttempts: 3 },
+};
+```
+
+### Factory Konfigurasi
+
+```typescript
+// config/index.ts
+import { devConfig } from './development';
+import { prodConfig } from './production';
+
+export function createWhatsAppClient() {
+    const config = process.env.NODE_ENV === 'production'
+        ? prodConfig
+        : devConfig;
+
+    return new WhatsApp(config);
+}
+```
+
+## Konfigurasi Logging
+
+### Log Debug
+
+Secara default SDK tidak mencatat log apa pun. Set environment variable `DEBUG` ke `true` untuk mencetak output debug-nya:
+
+```bash
+DEBUG=true node index.js
+```
+
+### Logger Kustom
+
+Anda bisa mengintegrasikannya dengan sistem logging Anda sendiri:
+
+```typescript
+import winston from 'winston';
+
+const logger = winston.createLogger({
+    level: 'info',
+    format: winston.format.json(),
+    transports: [
+        new winston.transports.File({ filename: 'whatsapp.log' }),
+    ],
+});
+
+// Use the logger in your application code
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+});
+
+try {
+    await client.messages.text({ to: '15551234567', body: 'Hello' });
+    logger.info('Message sent successfully');
+} catch (error) {
+    logger.error('Failed to send message', { error });
+}
+```
+
+## Konfigurasi Percobaan Ulang
+
+Atur percobaan ulang otomatis untuk error throttling (batas laju). Ketika WhatsApp API mengembalikan `WhatsAppThrottlingError`, SDK otomatis mencoba ulang dengan backoff:
+
+```typescript
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    retry: {
+        maxAttempts: 3,           // Including initial attempt (default: 3)
+        backoff: 'exponential',   // 'exponential' or 'fixed' (default: 'exponential')
+        initialDelayMs: 1000,     // Delay before first retry (default: 1000)
+        respectServerDelay: true, // Wait as long as Meta asks (default: true)
+        maxServerDelayMs: 30000,  // Cap for a server-provided wait (default: 30000)
+    },
+});
+```
+
+**Waktu tunggu dari server:** ketika response yang terkena throttling membawa `Retry-After` (detik) atau
+entri `X-Business-Use-Case-Usage` dengan `estimated_time_to_regain_access` (menit), percobaan ulang menunggu
+nilai yang lebih besar antara jeda backoff dan waktu tunggu tersebut, dengan batas atas `maxServerDelayMs`. Jumlah percobaan
+tidak pernah berubah. Waktu tunggu yang melebihi batas akan dipersingkat, sehingga percobaan ulang bisa terkena throttling lagi: baca
+`error.rateLimit.retryDelayMs` pada `WhatsAppThrottlingError` terakhir untuk menjadwalkan ulang pekerjaan. Set
+`respectServerDelay: false` untuk hanya memakai jeda backoff.
+
+**Strategi backoff:**
+
+| Strategi | Perilaku |
+|---|---|
+| `exponential` (default) | Jeda berlipat dua setiap percobaan: 1s → 2s → 4s → ... |
+| `fixed` | Jeda tetap di antara percobaan |
+
+```typescript
+// Aggressive retry for critical messages
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    retry: {
+        maxAttempts: 5,
+        backoff: 'exponential',
+        initialDelayMs: 500,
+    },
+});
+
+// Simple fixed retry
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    retry: {
+        maxAttempts: 3,
+        backoff: 'fixed',
+        initialDelayMs: 2000,
+    },
+});
+```
+
+## Konfigurasi Timeout
+
+Atur timeout request agar request tidak menggantung:
+
+```typescript
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    requestTimeout: 45000, // 45 seconds
+});
+```
+
+:::caution[Pertimbangan Timeout]
+- **Upload media**: Gunakan timeout lebih panjang (60s+) untuk file besar
+- **Operasi template**: Timeout standar (30s) sudah cukup
+- **Pengiriman pesan**: Timeout 10-15s biasanya sudah cukup
+:::
+
+## Hook Request dan Response
+
+Amati setiap request yang dibuat SDK tanpa membungkus tiap pemanggilan. `onRequest` berjalan sebelum
+request dikirim; `onResponse` berjalan setelah header response diterima, apa pun status code-nya.
+Keduanya di-await, dan error yang dilemparkan akan dicatat lalu diabaikan, sehingga logger yang gagal tidak pernah
+menggagalkan pengiriman.
+
+```typescript
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    onRequest: ({ method, url, attempt }) => {
+        console.log(`→ ${method} ${url}${attempt > 1 ? ` (retry ${attempt})` : ''}`);
+    },
+    onResponse: ({ method, url, statusCode, durationMs, responseHeaders }) => {
+        console.log(`← ${statusCode} ${method} ${url} in ${durationMs}ms`, responseHeaders['x-fb-trace-id']);
+    },
+});
+```
+
+Context request membawa `method`, `url`, `headers` (dengan `Authorization` disamarkan menjadi
+`Bearer ***`), `body` (string JSON, `FormData`, atau string URL-encoded yang diteruskan ke `fetch`), dan
+`attempt` (lebih dari 1 hanya ketika request yang terkena throttling dicoba ulang). Context response menambahkan
+`statusCode`, `responseHeaders` (nama dalam huruf kecil), dan `durationMs`.
+
+`onResponse` tidak dipanggil jika tidak ada response yang datang (timeout, kegagalan DNS, penolakan proxy); request
+tersebut di-reject dengan `WhatsAppNetworkError`. Untuk parsing `X-App-Usage` dan `Retry-After`, gunakan
+[`onRateLimitInfo`](/id/guides/production-helpers/#memantau-rate-limit) alih-alih mem-parse header di sini.
+
+## Fetch Kustom dan Proxy
+
+Setiap request lewat `fetch`. Secara default SDK mengambil `globalThis.fetch` pada setiap pemanggilan.
+Berikan `fetch` Anda sendiri untuk mengirim request melalui proxy, membungkusnya dengan tracing, atau menjawabnya dalam
+test tanpa menyentuh global:
+
+```typescript
+import { ProxyAgent } from 'undici';
+
+const dispatcher = new ProxyAgent('http://proxy.internal:8080');
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    fetch: (input, init) => fetch(input, { ...init, dispatcher } as RequestInit),
+});
+```
+
+SDK memanggilnya sebagai `fetch(url, { method, headers, body, signal })`, dengan header `Authorization`
+sudah diisi dan `signal` terikat ke `requestTimeout`. Download media dari `lookaside.fbsbx.com`
+memakai fungsi yang sama. Kembalikan `Response` standar; SDK membaca `status`, `headers`, dan body
+darinya.
+
+:::tip[Testing]
+`createMockCloudApi()` dari `meta-cloud-api/testing` menyediakan `mock.fetch`, sehingga `new WhatsApp({ ..., fetch: mock.fetch })`
+mencegat satu klien tanpa mengganti `globalThis.fetch`.
+:::
+
+## Konfigurasi Versi API
+
+Tentukan versi Meta Graph API yang digunakan:
+
+```typescript
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    apiVersion: 'v21.0', // Use specific version
+});
+```
+
+:::tip[Mengunci Versi]
+Kunci ke versi API tertentu di produksi agar terhindar dari breaking change tak terduga saat Meta memperbarui API.
+:::
+
+## Beberapa Instance Klien
+
+Anda bisa membuat beberapa instance klien untuk nomor telepon yang berbeda:
+
+```typescript
+const salesClient = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.SALES_PHONE_NUMBER_ID),
+});
+
+const supportClient = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.SUPPORT_PHONE_NUMBER_ID),
+});
+
+// Send from different numbers
+await salesClient.messages.text({ to: '15551234567', body: 'Sales message' });
+await supportClient.messages.text({ to: '15551234567', body: 'Support message' });
+```
+
+## Validasi
+
+Gunakan Zod atau library sejenis untuk memvalidasi konfigurasi:
+
+```typescript
+import { z } from 'zod';
+
+const ConfigSchema = z.object({
+    accessToken: z.string().min(1, 'Access token is required'),
+    phoneNumberId: z.number().positive('Phone number ID must be positive'),
+    businessAcctId: z.string().optional(),
+    apiVersion: z.string().default('v21.0'),
+    debug: z.boolean().default(false),
+    requestTimeout: z.number().positive().default(30000),
+});
+
+type Config = z.infer<typeof ConfigSchema>;
+
+export function createValidatedClient(config: Config) {
+    const validated = ConfigSchema.parse(config);
+    return new WhatsApp(validated);
+}
+
+// Usage
+const client = createValidatedClient({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+});
+```
+
+## Praktik Terbaik
+
+### 1. Gunakan Environment Variable
+
+Jangan pernah menulis kredensial langsung di kode:
+
+```typescript
+// ❌ Bad: Hardcoded credentials
+const client = new WhatsApp({
+    accessToken: 'EAABsbCS1iHgBO...',
+    phoneNumberId: 123456789,
+});
+
+// ✅ Good: Environment variables
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+});
+```
+
+### 2. Konfigurasi yang Type-Safe
+
+Gunakan TypeScript untuk keamanan saat kompilasi:
+
+```typescript
+import type { WhatsAppConfig } from 'meta-cloud-api/types';
+
+const config: WhatsAppConfig = {
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    debug: false, // TypeScript rejects unknown options
+};
+
+const client = new WhatsApp(config);
+```
+
+### 3. Pusatkan Konfigurasi
+
+Simpan konfigurasi di satu tempat:
+
+```typescript
+// config/whatsapp.ts
+export const whatsappConfig = {
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+    debug: process.env.DEBUG === 'true',
+    requestTimeout: Number(process.env.REQUEST_TIMEOUT) || 30000,
+};
+
+// Usage in multiple files
+import { whatsappConfig } from './config/whatsapp';
+const client = new WhatsApp(whatsappConfig);
+```
+
+### 4. Tangani Konfigurasi yang Hilang
+
+Validasi variabel wajib saat aplikasi dimulai:
+
+```typescript
+function validateConfig() {
+    const required = ['CLOUD_API_ACCESS_TOKEN', 'WA_PHONE_NUMBER_ID'];
+    const missing = required.filter(key => !process.env[key]);
+
+    if (missing.length > 0) {
+        throw new Error(`Missing required env vars: ${missing.join(', ')}`);
+    }
+}
+
+validateConfig();
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+});
+```

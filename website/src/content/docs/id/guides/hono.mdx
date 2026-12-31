@@ -1,0 +1,90 @@
+---
+title: Webhook WhatsApp dengan Hono
+description: Terima webhook dan Flows WhatsApp dengan Hono di Node.js, Bun, Deno, Cloudflare Workers, dan Vercel Edge
+sidebar:
+    label: Panduan Integrasi Hono
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+[Hono](https://hono.dev/) memberikan web `Request` ke setiap route sebagai `c.req.raw`, persis yang diterima `fetchWebhookHandler`. Kode yang sama berjalan di mana pun Hono berjalan: Node.js, Bun, Deno, Cloudflare Workers, dan Vercel Edge.
+
+## Instalasi
+
+```bash
+pnpm add meta-cloud-api hono
+```
+
+## Route webhook dan Flow
+
+```typescript
+import { Hono } from 'hono';
+import { fetchWebhookHandler } from 'meta-cloud-api';
+
+// Cached per phoneNumberId, so calling it again returns the same instance.
+const whatsapp = fetchWebhookHandler({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+    appSecret: process.env.M4D_APP_SECRET!,
+    verifyWebhookSignature: true,
+    privatePem: process.env.FLOW_API_PRIVATE_PEM, // only needed for Flows
+});
+
+whatsapp.processor.onText(async (wa, { message }) => {
+    await wa.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
+});
+
+const app = new Hono();
+
+app.all('/webhook', (c) => whatsapp.webhook(c.req.raw)); // Verification (GET) and events (POST)
+app.post('/flow', (c) => whatsapp.flow(c.req.raw)); // WhatsApp Flows data endpoint
+
+export default app;
+```
+
+`webhook` menjawab method lain dengan `405`. [Gunakan Server Anda Sendiri](/id/guides/any-framework/#buat-handler) mencantumkan semua yang ada di objek handler.
+
+<Aside title="Verifikasi tanda tangan langsung berfungsi">
+Dengan `verifyWebhookSignature: true`, SDK memeriksa `X-Hub-Signature-256` terhadap byte body request persis apa adanya, yang diteruskan Hono tanpa diubah. Jangan membaca body route ini di middleware (misalnya `await c.req.json()`): request hanya bisa dibaca sekali.
+</Aside>
+
+## Cloudflare Workers
+
+Workers meneruskan secret per request lewat `c.env`, bukan `process.env`, jadi buat handler di dalam route. Instance di-cache, sehingga ini tidak membuat instance baru setiap kali:
+
+```typescript
+import { Hono } from 'hono';
+import { fetchWebhookHandler } from 'meta-cloud-api';
+
+type Bindings = {
+    CLOUD_API_ACCESS_TOKEN: string;
+    WA_PHONE_NUMBER_ID: string;
+    WEBHOOK_VERIFICATION_TOKEN: string;
+    M4D_APP_SECRET: string;
+};
+
+const app = new Hono<{ Bindings: Bindings }>();
+
+app.all('/webhook', (c) => {
+    const whatsapp = fetchWebhookHandler({
+        accessToken: c.env.CLOUD_API_ACCESS_TOKEN,
+        phoneNumberId: Number(c.env.WA_PHONE_NUMBER_ID),
+        webhookVerificationToken: c.env.WEBHOOK_VERIFICATION_TOKEN,
+        appSecret: c.env.M4D_APP_SECRET,
+        verifyWebhookSignature: true,
+    });
+
+    whatsapp.processor.onText(async (wa, { message }) => {
+        await wa.messages.text({ to: message.from!, body: `You said: ${message.text.body}` });
+    });
+
+    return whatsapp.webhook(c.req.raw);
+});
+
+export default app;
+```
+
+Flag `nodejs_compat` tidak diperlukan. Lihat [Edge & Runtime Lainnya](/id/guides/runtimes/) untuk private key Flow di Workers.
+
+`honoWebhookHandler` dihapus di versi 4. [Cara pindahnya](/id/guides/any-framework/#pindah-dari-handler-per-framework) hanya satu baris per route.

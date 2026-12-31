@@ -1,0 +1,48 @@
+---
+title: Perguntas frequentes sobre o SDK da WhatsApp Cloud API
+description: "Dúvidas sobre SDKs Node.js para WhatsApp: qual usar agora que o da Meta foi arquivado, custo, risco de banimento, janela de 24 horas e runtimes."
+---
+
+## O que é a Meta Cloud API?
+
+"Meta Cloud API" é um nome comum para a WhatsApp Cloud API, a versão da WhatsApp Business Platform hospedada pela Meta. Seu servidor envia mensagens com requisições HTTPS à Graph API da Meta e recebe mensagens por webhooks. O acesso é feito por meio de um app de desenvolvedor da Meta e de uma conta do WhatsApp Business, como explica a [documentação da Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/). O meta-cloud-api, assunto deste site, é um SDK independente que chama essa API a partir de Node.js e TypeScript.
+
+## Qual SDK Node.js devo usar para a WhatsApp Cloud API?
+
+Use um cliente da Cloud API oficial que tenha manutenção. O pacote `whatsapp` da própria Meta está [arquivado desde junho de 2023](https://github.com/WhatsApp/WhatsApp-Nodejs-SDK). meta-cloud-api, @great-detail/whatsapp, @kapso/whatsapp-cloud-api e whatsapp-api-js são alternativas mantidas. Dos quatro, o meta-cloud-api é o que também cobre Marketing Messages, pagamentos na Índia, configurações de comércio, controle de thread e desduplicação de webhooks. A [comparação](/pt-br/getting-started/why-meta-cloud-api/) lista todas as diferenças, inclusive o que os outros fazem melhor.
+
+## O meta-cloud-api é um pacote oficial da Meta?
+
+Não. É um projeto open source independente, sem afiliação com a Meta ou o WhatsApp. Ele chama a WhatsApp Cloud API oficial da Meta, com o seu próprio access token.
+
+## É gratuito?
+
+O SDK é gratuito e tem licença MIT. A Meta cobra da sua conta do WhatsApp Business por mensagem entregue, com valores que dependem da categoria da mensagem e do país do destinatário, e algumas mensagens são gratuitas. A Meta muda essas regras de tempos em tempos, então consulte a [página de preços da Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing) antes de planejar o orçamento.
+
+## Qual é a diferença em relação ao whatsapp-web.js e ao Baileys?
+
+Essas bibliotecas automatizam uma conta pessoal do WhatsApp por meio do protocolo do WhatsApp Web, o que a Meta não suporta e pode levar ao banimento da conta. O meta-cloud-api usa a Cloud API oficial; por isso, funciona com um número de telefone comercial, modelos aprovados e as regras de mensagens da Meta. Ele não controla uma conta pessoal.
+
+## Posso enviar mensagem para qualquer pessoa a qualquer momento?
+
+Não. O cliente precisa ter concordado em receber suas mensagens, e mensagens de formato livre, como uma resposta em texto simples, só funcionam nas 24 horas após a última vez que o cliente enviou uma mensagem ou ligou para você. Fora dessa janela, envie um [modelo](/pt-br/api/templates/) aprovado pela Meta ou uma mensagem de utilidade com o [Direct Send](/pt-br/api/direct-send/), que cria o modelo para você. Os [helpers da janela de atendimento](/pt-br/guides/production-helpers/#janela-de-atendimento-ao-cliente) verificam se essa janela está aberta.
+
+## Posso testar sem uma conta da Meta?
+
+Sim. `npm create whatsapp-app@latest my-bot` cria um bot que [roda em modo mock](/pt-br/getting-started/create-whatsapp-app/): você faz o papel do cliente no navegador. Para testes automatizados, `meta-cloud-api/testing` oferece [uma Graph API em memória e requisições de webhook assinadas](/pt-br/guides/testing/).
+
+## Quais runtimes e frameworks são compatíveis?
+
+Ele roda em Node.js 22 ou superior, Bun, Deno, Cloudflare Workers e Vercel Edge. Para webhooks, você [traz seu próprio servidor](/pt-br/guides/any-framework/): o handler recebe um `Request` da web, e o `toNodeHandler` o conecta ao Express, NestJS, Fastify e outros servidores Node.js.
+
+## Como recebo mensagens do WhatsApp no Node.js?
+
+A Meta envia cada mensagem recebida para um webhook HTTPS no seu servidor. O `fetchWebhookHandler` responde à requisição de verificação da Meta e passa ao seu handler uma mensagem tipada. Em produção, defina também `verifyWebhookSignature: true` com o seu `appSecret`, para que ele [rejeite entregas não assinadas pela Meta](/pt-br/webhooks/overview/#2-verificação-de-assinatura); isso vem desativado por padrão. Comece pela [visão geral de webhooks](/pt-br/webhooks/overview/).
+
+## Como faço a migração do SDK arquivado da Meta?
+
+Substitua o pacote `whatsapp` por `meta-cloud-api` e passe suas credenciais ao cliente. O [guia de migração](/pt-br/getting-started/migrate-from-whatsapp-nodejs-sdk/) mostra lado a lado a configuração, as mensagens, os webhooks e os erros, com uma checklist.
+
+## Um agente de IA pode usá-lo?
+
+Sim. O [servidor MCP](/pt-br/getting-started/ai-agents/) permite que Claude Code, Cursor e outros agentes escrevam, verifiquem e submetam modelos e Flows do WhatsApp. Os agentes também podem ler esta documentação como texto em [llms.txt](https://meta-cloud-api.site/llms.txt), e cada página tem uma versão em Markdown no mesmo endereço, com `.md` no final.

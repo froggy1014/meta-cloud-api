@@ -1,0 +1,210 @@
+---
+title: Arsitektur SDK
+description: "Cara meta-cloud-api dibangun: satu klien WhatsApp yang menggabungkan modul bertipe untuk tiap area WhatsApp Cloud API."
+---
+
+SDK meta-cloud-api memakai **arsitektur composite**: satu class `WhatsApp` menggabungkan 17 modul API per domain, masing-masing didukung oleh HTTP client dan konfigurasi bersama.
+
+## Gambaran Umum
+
+```
+WhatsApp (main class)
+  |
+  |-- config (WabaConfigType)
+  |-- requester (Requester - shared HTTP client)
+  |
+  |-- messages (MessageApi)
+  |-- media (MediaApi)
+  |-- templates (TemplateApi)
+  |-- flows (FlowApi)
+  |-- phoneNumbers (PhoneNumberApi)
+  |-- businessProfile (BusinessProfileApi)
+  |-- registration (RegistrationApi)
+  |-- twoStepVerification (TwoStepVerificationApi)
+  |-- encryption (EncryptionApi)
+  |-- qrCode (QrCodeApi)
+  |-- waba (WabaApi)
+  |-- blockUsers (BlockUsersApi)
+  |-- calling (CallingApi)
+  |-- groups (GroupsApi)
+  |-- marketingMessages (MarketingMessagesApi)
+  |-- commerce (CommerceApi)
+  |-- payments (PaymentsApi)
+```
+
+## Pola Composite
+
+Alih-alih menyediakan satu class monolitik dengan ratusan method, SDK mendelegasikan fungsionalitas ke modul API khusus. Class `WhatsApp` berperan sebagai facade yang membuat instance modul-modul tersebut dan menghubungkannya:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+});
+
+// Each property is a fully initialized API module
+await client.messages.text({ to: '15551234567', body: 'Hello!' });
+await client.media.uploadMedia(new Blob([imageBytes], { type: 'image/jpeg' }));
+await client.templates.getTemplates();
+await client.businessProfile.getBusinessProfile(['about', 'description']);
+```
+
+Di balik layar, constructor membuat satu instance `Requester` bersama dan meneruskannya beserta konfigurasi hasil resolusi ke setiap modul API:
+
+```typescript
+// Simplified view of the WhatsApp constructor
+class WhatsApp {
+    messages: MessageApi;
+    media: MediaApi;
+    // ... 15 more modules
+    private config: WabaConfigType;
+    private requester: Requester;
+
+    constructor(config?: WhatsAppConfig) {
+        this.config = importConfig(config);
+
+        // Single HTTP client shared across all modules
+        this.requester = new Requester(
+            this.config[WabaConfigEnum.APIVersion],
+            this.config[WabaConfigEnum.PhoneNumberId],
+            this.config[WabaConfigEnum.AccessToken],
+            this.config[WabaConfigEnum.BusinessAcctId],
+            getUserAgent(),
+        );
+
+        // Each module receives config + requester
+        this.messages = new MessageApi(this.config, this.requester);
+        this.media = new MediaApi(this.config, this.requester);
+        // ...
+    }
+}
+```
+
+## BaseAPI - Fondasinya
+
+Setiap modul API meng-extend `BaseAPI`, yang menyediakan method protected untuk membuat request HTTP:
+
+```typescript
+export class BaseAPI {
+    protected config: WabaConfigType;
+    protected client: RequesterClass;
+
+    constructor(config: WabaConfigType, client: RequesterClass) {
+        this.config = config;
+        this.client = client;
+    }
+
+    // JSON request (most API calls)
+    protected sendJson<T>(method, endpoint, timeout, body?): Promise<T>;
+
+    // Multipart form data (file uploads)
+    protected sendFormData<T>(method, endpoint, timeout, body?): Promise<T>;
+
+    // URL-encoded form (registration endpoints)
+    protected sendUrlEncodedForm<T>(method, endpoint, timeout, body?): Promise<T>;
+}
+```
+
+Setiap modul API kemudian dibangun di atas fondasi ini. Misalnya, `MessageApi` yang disederhanakan akan terlihat seperti ini:
+
+```typescript
+// Inside the SDK (src/api/messages/MessageApi.ts)
+// BaseAPI is internal to the SDK; its shape is:
+declare class BaseAPI {
+    protected config: Record<string, any>;
+    protected sendJson<T>(...args: unknown[]): Promise<T>;
+}
+import { HttpMethodsEnum, WabaConfigEnum } from '../../types/enums';
+
+class MessageApi extends BaseAPI {
+    async text(params: { to: string; body: string }) {
+        return this.sendJson(
+            HttpMethodsEnum.Post,
+            `/${this.config[WabaConfigEnum.PhoneNumberId]}/messages`,
+            this.config[WabaConfigEnum.RequestTimeout],
+            {
+                messaging_product: 'whatsapp',
+                to: params.to,
+                type: 'text',
+                text: { body: params.body },
+            },
+        );
+    }
+}
+```
+
+## Alur Request
+
+Saat Anda memanggil method SDK, request mengalir melalui lapisan berikut:
+
+1. **Kode Anda** memanggil `client.messages.text({ to, body })`
+2. **MessageApi** menyusun payload request dan memanggil `this.sendJson()`
+3. **BaseAPI** mendelegasikan ke `this.client.getJson()`
+4. **Requester** menambahkan header autentikasi dan base URL (`https://graph.facebook.com/{version}`), lalu mengirim request HTTP
+5. **Response** diberi tipe dan dikembalikan ke kode Anda
+
+## Resolusi Konfigurasi
+
+SDK mengambil konfigurasi dari beberapa sumber, sesuai urutan prioritas:
+
+1. **Argumen constructor** -- nilai yang diteruskan langsung ke `new WhatsApp({ ... })`
+2. **Environment variable** -- `CLOUD_API_ACCESS_TOKEN`, `WA_PHONE_NUMBER_ID`, `WA_BUSINESS_ACCOUNT_ID`, dan lainnya
+3. **Default** -- versi API, timeout, dan nilai default wajar lainnya
+
+```typescript
+// Config is fully resolved at construction time
+const client = new WhatsApp({
+    accessToken: 'your-token',
+    phoneNumberId: 123456789,
+    businessAcctId: 'your-waba-id',
+    apiVersion: 'v21.0',        // optional, has default
+    requestTimeout: 20000,       // optional, defaults to 10000ms
+    debug: true,                 // optional, enables verbose logging
+});
+```
+
+## Pembaruan saat Runtime
+
+Class `WhatsApp` menyediakan method untuk memperbarui konfigurasi saat runtime tanpa membuat instance baru. Ini berguna untuk rotasi token dan penyiapan multi-tenant:
+
+```typescript
+// Rotate an expired access token
+client.updateAccessToken('new-token');
+
+// Switch the sender phone number
+client.updateSenderNumberId(987654321);
+
+// Adjust request timeout
+client.updateTimeout(30000);
+```
+
+Method ini memperbarui konfigurasi internal sekaligus `Requester` bersama, sehingga semua modul API langsung memakai nilai baru.
+
+## Ekspor Paket
+
+SDK menyediakan beberapa entry point untuk mendukung tree-shaking dan impor khusus tipe:
+
+```typescript
+// Main SDK - the WhatsApp class
+import WhatsApp from 'meta-cloud-api';
+
+// Type definitions only (zero runtime cost)
+import type { MessageRequestBody } from 'meta-cloud-api/types';
+
+// Enums only
+import { MessageTypesEnum } from 'meta-cloud-api/enums';
+
+// Utilities (encryption helpers, etc.)
+import { generateEncryption } from 'meta-cloud-api/utils';
+```
+
+## Keunggulan Desain
+
+- **Satu titik konfigurasi** -- satu pemanggilan constructor menghubungkan seluruh 20 modul
+- **HTTP client bersama** -- autentikasi, timeout, dan user-agent yang konsisten di semua request
+- **API mudah ditemukan** -- autocomplete `client.` menampilkan semua modul yang tersedia
+- **Keamanan tipe** -- setiap modul mendefinisikan tipe request/response sendiri dengan dukungan penuh TypeScript
+- **Mudah diuji** -- modul bisa di-mock secara terpisah karena berbagi interface yang sama

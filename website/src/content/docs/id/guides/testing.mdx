@@ -1,0 +1,268 @@
+---
+title: Menguji Bot WhatsApp tanpa Akun Meta
+description: Uji bot WhatsApp tanpa akun Meta, dengan factory webhook, request bertanda tangan, request Flow terenkripsi, dan Graph API in-memory.
+sidebar:
+    label: Panduan Testing
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+`meta-cloud-api/testing` memungkinkan Anda menguji bot secara end-to-end tanpa app Meta, nomor telepon, atau akses jaringan. Modul ini disertakan dalam SDK (tidak perlu instal tambahan) dan menyediakan:
+
+| Helper | Fungsinya |
+| --- | --- |
+| `createTextMessageWebhook()` dan sejenisnya | Membuat JSON webhook persis seperti yang dikirim Meta, dengan tipe webhook milik SDK |
+| `createSignedWebhookRequest()` | Membungkus payload dalam `Request` dengan `X-Hub-Signature-256` yang valid |
+| `createFlowRequest()` / `decryptFlowResponse()` | Mengenkripsi request endpoint Flow seperti yang dilakukan Meta dan membaca balasan terenkripsinya |
+| `createMockCloudApi()` | Graph API in-memory: mencatat setiap request yang dikirim SDK dan menjawab dengan respons realistis atau error Meta |
+
+Semuanya hanya memakai Web API (`fetch`, `Request`, Web Crypto), sehingga helper berjalan di Node.js, Bun, Deno, dan Cloudflare Workers, di bawah Vitest, Jest, `node:test`, atau `bun test`.
+
+## Test bot yang lengkap
+
+Misalkan bot Anda membalas setiap pesan teks. Test ini mengirimkan webhook bertanda tangan ke bot dan memeriksa apa yang dikirim balik, tanpa mock buatan sendiri (bot ditulis langsung di sini; dalam proyek, bot berada di modulnya sendiri):
+
+```typescript
+// src/bot.test.ts
+import { WebhookProcessor } from 'meta-cloud-api';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import {
+    createMockCloudApi,
+    createSignedWebhookRequest,
+    createTextMessageWebhook,
+    type MockCloudApi,
+} from 'meta-cloud-api/testing';
+
+// The bot under test (normally imported from src/bot.ts)
+function createBot(config: { accessToken: string; phoneNumberId: number; appSecret: string }) {
+    const processor = new WebhookProcessor({ ...config, verifyWebhookSignature: true });
+
+    processor.onText(async (whatsapp, { message }) => {
+        await whatsapp.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
+    });
+
+    return processor;
+}
+
+const APP_SECRET = 'test-app-secret';
+let api: MockCloudApi;
+
+beforeEach(() => {
+    api = createMockCloudApi().install(); // routes the SDK's fetch calls to the mock
+});
+
+afterEach(() => {
+    api.restore(); // puts the real fetch back
+});
+
+it('echoes text messages', async () => {
+    const bot = createBot({ accessToken: 'test-token', phoneNumberId: 1234567890, appSecret: APP_SECRET });
+
+    const request = await createSignedWebhookRequest(
+        createTextMessageWebhook({ from: '15551234567', text: 'hello' }),
+        { appSecret: APP_SECRET },
+    );
+    const response = await bot.processWebhook(request);
+
+    expect(response.status).toBe(200);
+    expect(api.sentMessages()).toEqual([
+        expect.objectContaining({ to: '15551234567', type: 'text', text: expect.objectContaining({ body: 'You said: hello' }) }),
+    ]);
+});
+```
+
+<Aside type="tip">
+`WebhookProcessor` menangkap error yang dilempar handler Anda agar Meta tidak mencoba ulang webhook. Lakukan assert pada apa yang dilakukan handler (pesan terkirim, state yang ditulis), bukan hanya pada respons webhook.
+</Aside>
+
+## Factory payload webhook
+
+Setiap factory mengembalikan payload dengan tipe webhook milik SDK (`WebhookPayload`, `TextMessage`, `StatusWebhook`, ...), jadi salah ketik nama field menjadi compile error dan hasilnya bisa diteruskan ke mana pun SDK mengharapkan `WebhookPayload`.
+
+| Factory | Diteruskan ke | Opsi wajib |
+| --- | --- | --- |
+| `createTextMessageWebhook` | `onText` | `from`, `text` |
+| `createImageMessageWebhook` | `onImage` | `from` (`mediaId`, `mimeType`, `caption`, `sha256`, `url` opsional) |
+| `createButtonReplyWebhook` | `onInteractive` (`button_reply`) | `from`, `buttonId`, `title` |
+| `createListReplyWebhook` | `onInteractive` (`list_reply`) | `from`, `rowId`, `title` |
+| `createReactionWebhook` | `onReaction` | `from`, `messageId` (kosongkan `emoji` untuk menghapus reaksi) |
+| `createLocationWebhook` | `onLocation` | `from`, `latitude`, `longitude` |
+| `createStatusWebhook` | `onStatus` | `status` (`sent`, `delivered`, `read`, `failed`), `recipientId` |
+| `createMessageWebhook` | berdasarkan `message.type` | objek pesan apa pun (video, document, order, ...) |
+| `createWebhookPayload` | handler untuk field tersebut | nama field dan nilainya |
+
+Setiap factory pesan juga menerima `profileName`, `id` (default `wamid.` acak), `timestamp` (`Date` atau detik Unix; default waktu sekarang), dan sisi bisnis: `phoneNumberId`, `displayPhoneNumber`, dan `wabaId`. Nilai default diekspor sebagai `TEST_PHONE_NUMBER_ID`, `TEST_DISPLAY_PHONE_NUMBER`, dan `TEST_WABA_ID`.
+
+```typescript
+import {
+    createButtonReplyWebhook,
+    createStatusWebhook,
+    createWebhookPayload,
+} from 'meta-cloud-api/testing';
+
+// The customer tapped "Yes" on the buttons you sent in wamid.question
+createButtonReplyWebhook({ from: '15551234567', buttonId: 'yes', title: 'Yes', contextMessageId: 'wamid.question' });
+
+// Your message failed (error 131026 is filled in unless you pass `errors`)
+createStatusWebhook({ status: 'failed', recipientId: '15551234567', messageId: 'wamid.sent' });
+
+// Any other webhook field, value typed by the field name
+createWebhookPayload('account_update', { event: 'VERIFIED_ACCOUNT' });
+createWebhookPayload('message_template_status_update', {
+    event: 'APPROVED',
+    message_template_id: 1234,
+    message_template_name: 'order_update',
+    message_template_language: 'en_US',
+    reason: 'NONE',
+});
+```
+
+Ambil kembali pesannya lengkap dengan tipe:
+
+```typescript
+import { createTextMessageWebhook } from 'meta-cloud-api/testing';
+
+const payload = createTextMessageWebhook({ from: '15551234567', text: 'hi' });
+const message = payload.entry[0]?.changes[0]?.value.messages[0]; // TextMessage | undefined
+```
+
+## Request webhook bertanda tangan
+
+`createSignedWebhookRequest(payload, { appSecret, url?, headers? })` mengembalikan `Request` web yang ditandatangani dengan HMAC-SHA256 atas body persis apa adanya, seperti cara Meta menandatanganinya. Gunakan bersama `verifyWebhookSignature: true` agar test Anda mencakup konfigurasi produksi. Teruskan string untuk menandatangani body byte demi byte, dan `headers` untuk menimpa default (misalnya untuk menguji tanda tangan yang salah).
+
+Request yang sama bisa dipakai dengan handler webhook:
+
+```typescript
+import { fetchWebhookHandler } from 'meta-cloud-api';
+import { createSignedWebhookRequest, createTextMessageWebhook } from 'meta-cloud-api/testing';
+
+const webhook = fetchWebhookHandler({ accessToken: 'test-token', phoneNumberId: 1, appSecret: 'secret', verifyWebhookSignature: true });
+webhook.processor.onText(async () => {
+    /* ... */
+});
+
+const response = await webhook.POST(
+    await createSignedWebhookRequest(createTextMessageWebhook({ from: '15551234567', text: 'hi' }), { appSecret: 'secret' }),
+);
+```
+
+Untuk Express, kirim body dan header `x-hub-signature-256` yang sama dengan `supertest` (baca dengan `await request.text()` dan `request.headers.get('x-hub-signature-256')`).
+
+## WhatsApp Flows
+
+`createFlowRequest(body, { publicKey, appSecret?, url? })` mengenkripsi request endpoint Flow seperti yang dilakukan Meta (AES-128-GCM untuk data, RSA-OAEP SHA-256 dengan public key Anda untuk key AES) dan menandatanganinya. Hasilnya berisi `request` dan key yang diperlukan untuk membaca balasan. `generateFlowKeyPair()` membuat pasangan key sekali pakai dengan Web Crypto; key dari `generateEncryption()` juga bisa dipakai.
+
+```typescript
+import { FlowTypeEnum, WebhookProcessor } from 'meta-cloud-api';
+import { createFlowRequest, generateFlowKeyPair } from 'meta-cloud-api/testing';
+import { expect, it } from 'vitest';
+
+it('answers the START screen', async () => {
+    const keys = await generateFlowKeyPair();
+    const processor = new WebhookProcessor({
+        accessToken: 'test-token',
+        phoneNumberId: 1,
+        appSecret: 'secret',
+        privatePem: keys.privatePem,
+    });
+    processor.onFlow(FlowTypeEnum.Change, (_wa, request) => ({
+        screen: 'CONFIRM',
+        data: { name: request.data?.name },
+    }));
+
+    // action defaults to 'data_exchange', version to '3.0'
+    const flow = await createFlowRequest(
+        { screen: 'START', data: { name: 'Ada' } },
+        { publicKey: keys.publicPem, appSecret: 'secret' },
+    );
+    const response = await processor.processFlow(flow.request);
+
+    expect(await flow.decryptResponse(response)).toEqual({ screen: 'CONFIRM', data: { name: 'Ada' } });
+});
+```
+
+`{ action: 'ping' }` menguji health check. `decryptFlowResponse(response, keys)` adalah bentuk mandiri dari `flow.decryptResponse`; fungsi ini menerima string, hasil `processFlow()`, atau `Response` dari fetch, dan mem-parsing balasan JSON biasa (acknowledgement error) apa adanya.
+
+## Mock Graph API
+
+`createMockCloudApi(options?)` mengembalikan `MockCloudApi`. `install()` mengganti `globalThis.fetch` (SDK mengirim setiap request lewat fungsi ini), `restore()` mengembalikan yang sebelumnya, dan `mock.fetch` tersedia untuk kode yang menerima fungsi fetch. Request ke host lain diteruskan ke fetch asli.
+
+### Respons default
+
+| Request | Respons |
+| --- | --- |
+| `POST /{PHONE_NUMBER_ID}/messages` | `{ messaging_product, contacts: [{ input, wa_id }], messages: [{ id: 'wamid.…' }] }` (`{ success: true }` untuk read receipt dan indikator mengetik) |
+| `POST /{PHONE_NUMBER_ID}/media` | `{ id }`; file disimpan di `mock.media` |
+| `GET /{MEDIA_ID}` | Info media dengan `url` lookaside, `mime_type`, `sha256`, dan `file_size` dari file yang diunggah |
+| `GET` ke `url` media | Byte yang diunggah |
+| `DELETE /{MEDIA_ID}` | `{ success: true }` |
+| `GET /{WABA_ID}/message_templates` | `options.templates` (default: `hello_world` yang sudah disetujui), difilter berdasarkan `name`, `status`, `language`, `category`, `limit` |
+| `POST /{WABA_ID}/message_templates` | `{ id, status: 'PENDING', category }` |
+| Lainnya | Error Meta (kode 100) yang menyebut route yang perlu ditambahkan, sehingga SDK melempar error. Teruskan `{ unhandled: 'success' }` untuk membalas `{ success: true }` |
+
+### Memeriksa request
+
+```typescript
+import { createMockCloudApi } from 'meta-cloud-api/testing';
+
+const api = createMockCloudApi().install();
+
+api.requests; // every Graph API request: method, path (no API version), apiVersion, query, headers, bodyType, body
+api.sentMessages(); // parsed message payloads, read receipts left out
+api.sentMessages('interactive'); // filtered by type
+api.lastSentMessage();
+api.requestsTo('POST', '/:phoneNumberId/media'); // multipart bodies keep their File
+api.reset(); // forget requests, media and custom routes
+```
+
+### Route kustom
+
+`mock.on(method, path, handler, { times? })` menjawab request yang cocok. Path dicocokkan tanpa versi API; `:name` menangkap satu segmen dan `*` cocok dengan satu segmen apa pun; RegExp dengan named group juga bisa. Route terbaru yang menang. Handler mengembalikan `Response`, nilai JSON apa pun (status 200), atau `undefined` untuk diteruskan ke route berikutnya dan akhirnya ke default. `on()` mengembalikan fungsi untuk menghapus route tersebut.
+
+```typescript
+import { createMockCloudApi } from 'meta-cloud-api/testing';
+
+const api = createMockCloudApi().install();
+
+api.on('GET', '/:phoneNumberId', ({ params }) => ({
+    id: params.phoneNumberId,
+    display_phone_number: '+1 555 010 0000',
+    verified_name: 'Test Shop',
+    quality_rating: 'GREEN',
+}));
+
+// Fail only the first send
+api.on('POST', '/:phoneNumberId/messages', () => new Response('upstream down', { status: 503 }), { times: 1 });
+```
+
+### Error
+
+`mock.fail(method, path, error, { status?, times? })` membalas dengan bentuk error Meta, sehingga SDK melempar subclass `WhatsAppError` yang sama seperti di produksi. Status default adalah 401 untuk kode autentikasi, 429 untuk rate limit, dan 400 untuk lainnya. `createMetaErrorResponse(error, status?)` membuat `Response` untuk dipakai di dalam handler Anda sendiri.
+
+```typescript
+import { WhatsApp, WhatsAppAuthorizationError, WhatsAppSendMessageError } from 'meta-cloud-api';
+import { createMockCloudApi } from 'meta-cloud-api/testing';
+import { expect } from 'vitest';
+
+const api = createMockCloudApi().install();
+const wa = new WhatsApp({ accessToken: 'test-token', phoneNumberId: 1, retry: { maxAttempts: 1 } });
+
+api.fail('POST', '/:phoneNumberId/messages', { code: 190, message: 'Invalid OAuth access token' });
+await expect(wa.messages.text({ to: '15551234567', body: 'hi' })).rejects.toBeInstanceOf(WhatsAppAuthorizationError);
+
+api.reset();
+api.fail('POST', '/:phoneNumberId/messages', { code: 131026, message: 'Message undeliverable' });
+await expect(wa.messages.text({ to: '15551234567', body: 'hi' })).rejects.toBeInstanceOf(WhatsAppSendMessageError);
+```
+
+<Aside type="caution">
+SDK mencoba ulang error rate limit (`WhatsAppThrottlingError`) dengan backoff, default tiga percobaan. Teruskan `retry: { maxAttempts: 1 }` ke client di test yang memaksa error throttling, atau gunakan fake timer.
+</Aside>
+
+## Tips
+
+- SDK mencari `globalThis.fetch` di setiap request, jadi client yang dibuat sebelum `install()` juga ikut tercegat.
+- Untuk mencegat satu client saja, lewati `install()` dan teruskan `fetch: api.fetch` ke `new WhatsApp({ ... })`.
+- Jalankan test yang memasang mock secara serial dalam satu file (default Vitest); `globalThis.fetch` dipakai bersama oleh seluruh worker.
+- Untuk Jest, kode yang sama berjalan di environment `node` default pada Node.js 22+, yang menyediakan `fetch`, `Request`, dan Web Crypto secara global.
+- Unit test helper murni (`extractMessageText`, `getInteractiveReply`, `isTextMessage`, ...) dengan memberinya `payload.entry[0]?.changes[0]?.value.messages[0]` dari sebuah factory.

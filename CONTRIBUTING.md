@@ -204,6 +204,12 @@ Do not edit the YAML snapshot by hand; see `docs/reference/README.md` for how to
 - Docs pages live in `website/src/content/docs`. The `typescript` blocks of pages listed in the
   `docs:check-snippets` script are compiled against `src/` in CI, so keep them self-contained
   (include the imports)
+- The getting started, core concepts, webhooks, framework guide and use case pages are translated in
+  `website/src/content/docs/{es,pt-br,id,hi}`, and the README in `docs/i18n`. After changing an English page,
+  update its translations, then run `pnpm docs:check-translations --accept <files>`. Code blocks stay the same as
+  in English. If you cannot translate, leave them: CI warns about them but does not fail.
+  It fails only when you edit a translation that is out of date and do not bring it up to date
+- Corrections from native speakers are very welcome, also for a single sentence
 
 ## Bug Reports and Feature Requests
 

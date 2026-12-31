@@ -1,0 +1,311 @@
+---
+title: Node.js में WhatsApp Webhooks
+description: WhatsApp Cloud API webhooks कैसे काम करते हैं, Meta कौन-से events भेजता है, और Node.js में उन्हें typed messages के रूप में कैसे पाएँ।
+sidebar:
+    label: Webhook का परिचय
+    order: 1
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+WhatsApp Business Platform से real-time updates पाने का मुख्य तरीका webhooks हैं। जब users messages भेजते हैं, message delivery status बदलता है, या account settings update होती हैं, तो WhatsApp आपके server पर webhook notifications भेजता है।
+
+## Webhooks क्या हैं?
+
+Webhooks वे HTTP callbacks हैं जो कोई event होने पर WhatsApp आपके server को भेजता है। नए messages देखने के लिए API को बार-बार poll करने के बजाय, webhooks data को real-time में आपके application तक पहुँचा देते हैं।
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant WhatsApp
+    participant Your Server
+
+    User->>WhatsApp: Sends message
+    WhatsApp->>Your Server: POST /webhook (message event)
+    Your Server->>WhatsApp: 200 OK
+    Your Server->>WhatsApp: Send reply via API
+    WhatsApp->>User: Delivers reply
+```
+
+## Webhooks क्यों इस्तेमाल करें?
+
+- **Real-time**: event होते ही तुरंत notification पाएँ
+- **किफ़ायती**: API को लगातार poll करने की ज़रूरत नहीं
+- **पूरी जानकारी**: सभी message types, status updates और account notifications पाएँ
+- **Scalable**: बड़ी संख्या में messages आसानी से संभालें
+
+## Webhook Event Types
+
+SDK `WebhookProcessor` के ज़रिए WhatsApp के सभी webhook event types support करता है:
+
+### Message Events
+
+जब users आपके WhatsApp Business number पर messages भेजते हैं, तब मिलते हैं:
+
+- **Text messages** - सादे text messages
+- **Media messages** - images, videos, audio, documents, stickers
+- **Interactive messages** - button और list के जवाब, Flow के जवाब
+- **Location messages** - share की गई locations
+- **Contact messages** - share किए गए contact cards
+- **Reaction messages** - message पर reactions (emoji)
+- **Order messages** - catalog से product orders
+
+### Status Events
+
+message delivery status बदलने पर मिलते हैं:
+
+- `sent` - message WhatsApp servers पर भेज दिया गया
+- `delivered` - message पाने वाले के device तक पहुँच गया
+- `read` - पाने वाले ने message पढ़ लिया
+- `failed` - message delivery fail हो गई
+
+### Account Events
+
+आपके WhatsApp Business Account की settings बदलने पर मिलते हैं:
+
+- **account_update** - account की जानकारी में बदलाव
+- **account_review_update** - account review status में बदलाव
+- **account_alerts** - account से जुड़े ज़रूरी notifications
+- **business_capability_update** - business capabilities में बदलाव
+
+### Phone Number Events
+
+phone number की settings बदलने पर मिलते हैं:
+
+- **phone_number_name_update** - display name में बदलाव
+- **phone_number_quality_update** - quality rating में बदलाव
+
+### Template Events
+
+message templates बदलने पर मिलते हैं:
+
+- **message_template_status_update** - टेम्पलेट का approval status
+- **template_category_update** - टेम्पलेट category में बदलाव
+- **message_template_quality_update** - टेम्पलेट की quality rating
+
+### Calls Events
+
+voice call के lifecycle events होने पर मिलते हैं:
+
+- **calls** - call connect, status में बदलाव, media updates और call का खत्म होना
+
+### Group Events
+
+group से जुड़े events होने पर मिलते हैं:
+
+- **group_lifecycle_update** - group बनाया या delete किया गया
+- **group_participants_update** - participants जोड़े या हटाए गए, या join requests
+- **group_settings_update** - group के subject, description या profile photo में बदलाव
+- **group_status_update** - group suspend हुआ या suspension हटाया गया
+
+### Messaging Handover Events
+
+apps के बीच thread control बदलने पर मिलते हैं:
+
+- **messaging_handovers** - thread control किसी दूसरी app को दिया गया
+- **standby** - notification, जब app मौजूदा thread owner नहीं है
+
+### Marketing और Tracking Events
+
+- **automatic_events** - automatic event notifications
+- **tracking_events** - marketing tracking event notifications
+- **user_preferences** - user preference में बदलाव (जैसे marketing opt-out)
+
+### Partner और Payment Events
+
+- **partner_solutions** - partner solution के webhook events
+- **payment_configuration_update** - payment configuration में बदलाव
+
+### अन्य Events
+
+- **flows** - WhatsApp Flows के webhook events
+- **security** - security से जुड़े notifications
+- **history** - message history sync events
+- **account_settings_update** - account settings में बदलाव
+- **business_status_update** - business status में बदलाव
+- **message_echoes** - message echo events
+- **smb_message_echoes** - SMB message echo events
+- **smb_app_state_sync** - SMB app state sync events
+- **message_template_components_update** - टेम्पलेट components में बदलाव
+- **template_correct_category_detection** - टेम्पलेट category detection
+
+## Webhook Payload का Structure
+
+सभी webhooks का structure यह होता है:
+
+```typescript
+interface WebhookPayload {
+    object: 'whatsapp_business_account';
+    entry: Array<{
+        id: string; // Business Account ID
+        changes: Array<{
+            value: {
+                messaging_product: 'whatsapp';
+                metadata: {
+                    display_phone_number: string;
+                    phone_number_id: string;
+                };
+                // Event-specific data
+                contacts?: Array<...>;
+                messages?: Array<...>;
+                statuses?: Array<...>;
+            };
+            field: 'messages' | 'account_update' | ...;
+        }>;
+    }>;
+}
+```
+
+## Webhook Security
+
+<Aside type="caution">
+production में webhook signatures हमेशा verify करें, ताकि पक्का हो कि requests WhatsApp से ही आ रही हैं।
+</Aside>
+
+WhatsApp webhooks को दो तरीकों से सुरक्षित करता है:
+
+### 1. Verification Token
+
+जब आप Meta Developer Portal में पहली बार webhook URL configure करते हैं, तो WhatsApp एक verification token के साथ GET request भेजता है। token मेल खाए तो आपके server को challenge value से जवाब देना होता है।
+
+```typescript
+// The SDK handles this automatically
+GET /webhook?hub.mode=subscribe&hub.verify_token=YOUR_TOKEN&hub.challenge=CHALLENGE
+
+// Respond with: CHALLENGE (if token matches)
+```
+
+### 2. Signature Verification
+
+हर webhook POST request में SHA256 HMAC signature वाला `X-Hub-Signature-256` header होता है। SDK इस signature को verify करके पक्का कर सकता है कि request असली है।
+
+## Webhooks सेट करना
+
+webhooks पाने के लिए आपको यह करना होगा:
+
+1. **webhook endpoint बनाएँ** - एक HTTPS URL जो POST requests ले सके
+2. **Meta Developer Portal में configure करें**:
+   - अपने WhatsApp Business App पर जाएँ
+   - WhatsApp > Configuration खोलें
+   - अपना Callback URL और Verify Token सेट करें
+   - webhook fields subscribe करें (messages, message_status आदि)
+3. **webhook processing लगाएँ** - आने वाले webhooks handle करने के लिए SDK इस्तेमाल करें
+
+## Webhook Processing Flow
+
+```typescript
+import express from 'express';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
+
+// 1. Create the handler
+const whatsapp = fetchWebhookHandler({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WHATSAPP_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+});
+
+// 2. Register handlers
+whatsapp.processor.onText(async (client, { message }) => {
+    await client.messages.text({
+        to: message.from,
+        body: `Echo: ${message.text?.body}`,
+    });
+});
+
+// 3. Mount it on your server, before any body parser: Meta signs the exact bytes it sent
+const app = express();
+app.all('/webhook', toNodeHandler(whatsapp.webhook));
+```
+
+यह Express है। Next.js, NestJS, Fastify, Hono, Bun, Deno, Workers और बाकी के लिए यही लाइन [अपना server खुद लाएँ](/hi/guides/any-framework/) में दिखाई गई है।
+
+## Best Practices
+
+### Response Time
+
+<Aside type="tip">
+timeout से बचने के लिए webhook requests का जवाब 20 सेकंड के अंदर दें।
+</Aside>
+
+WhatsApp को 200 OK response जल्दी चाहिए। लंबे चलने वाले कामों के लिए:
+
+```typescript
+processor.onText(async (whatsapp, { message }) => {
+    // Acknowledge immediately
+    setImmediate(async () => {
+        // Process in background
+        await processMessage(message);
+    });
+});
+```
+
+### Idempotency
+
+WhatsApp एक ही webhook कई बार भेज सकता है। `dedupe` चालू करें, तो SDK पहले देखे जा चुके messages और statuses के लिए आपके handlers skip करता है, और जवाब फिर भी `200` ही देता है:
+
+```typescript
+const processor = new WebhookProcessor({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    dedupe: true, // in-memory, single instance only
+});
+```
+
+डिफ़ॉल्ट store memory में होता है और सिर्फ़ एक instance के लिए ठीक है। Redis store और सटीक keys के लिए [Retry हुई Deliveries से डुप्लिकेट हटाना](/hi/webhooks/custom/#retry-हुई-deliveries-से-डुप्लिकेट-हटाना) देखें।
+
+### Error Handling
+
+webhook delivery failures से बचने के लिए errors को अच्छे से संभालें:
+
+```typescript
+processor.onText(async (whatsapp, { message }) => {
+    try {
+        await processMessage(message);
+    } catch (error) {
+        console.error('Error processing message:', error);
+        // Don't throw - still return 200 OK
+    }
+});
+```
+
+### Rate Limiting
+
+webhooks का जवाब देते समय API की rate limits का ध्यान रखें:
+
+```typescript
+import pLimit from 'p-limit';
+
+const limit = pLimit(10); // Max 10 concurrent requests
+
+processor.onText(async (whatsapp, { message }) => {
+    await limit(() => whatsapp.messages.text({
+        to: message.from,
+        body: 'Response',
+    }));
+});
+```
+
+## Webhooks को Local पर Test करना
+
+development के दौरान अपने local server को बाहर से पहुँचने लायक बनाने के लिए ngrok या ऐसे ही tools इस्तेमाल करें:
+
+```bash
+# Start your local server
+npm run dev  # Running on localhost:3000
+
+# In another terminal, start ngrok
+ngrok http 3000
+
+# Use the ngrok URL in Meta Developer Portal
+# https://abc123.ngrok.io/webhook
+```
+
+<Aside>
+setup के पूरे निर्देशों के लिए [Webhook Verification](/hi/webhooks/verification/) गाइड देखें।
+</Aside>
+
+## संबंधित Resources
+
+- [Meta Webhooks Documentation](https://developers.facebook.com/docs/graph-api/webhooks/getting-started)
+- [WhatsApp Webhook Fields](https://developers.facebook.com/docs/graph-api/webhooks/reference/whatsapp-business-account)
+- [Message Types Reference](/hi/types/message-types/)

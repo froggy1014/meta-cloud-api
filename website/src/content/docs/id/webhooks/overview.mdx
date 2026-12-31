@@ -1,0 +1,311 @@
+---
+title: Webhook WhatsApp di Node.js
+description: Cara kerja webhook WhatsApp Cloud API, event apa saja yang dikirim Meta, dan cara menerimanya sebagai pesan bertipe di Node.js.
+sidebar:
+    label: Ringkasan Webhook
+    order: 1
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Webhook adalah cara utama untuk menerima update real-time dari WhatsApp Business Platform. Saat pengguna mengirim pesan, saat status pengiriman pesan berubah, atau saat pengaturan akun diperbarui, WhatsApp mengirim notifikasi webhook ke server Anda.
+
+## Apa itu Webhook?
+
+Webhook adalah callback HTTP yang dikirim WhatsApp ke server Anda saat terjadi event. Alih-alih terus-menerus melakukan polling ke API untuk mengecek pesan baru, webhook mendorong data ke aplikasi Anda secara real-time.
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant WhatsApp
+    participant Your Server
+
+    User->>WhatsApp: Sends message
+    WhatsApp->>Your Server: POST /webhook (message event)
+    Your Server->>WhatsApp: 200 OK
+    Your Server->>WhatsApp: Send reply via API
+    WhatsApp->>User: Delivers reply
+```
+
+## Mengapa Menggunakan Webhook?
+
+- **Real-time**: Terima notifikasi seketika saat event terjadi
+- **Efisien**: Tidak perlu terus-menerus polling ke API
+- **Lengkap**: Dapatkan semua jenis pesan, update status, dan notifikasi akun
+- **Skalabel**: Tangani volume pesan yang tinggi secara efisien
+
+## Jenis Event Webhook
+
+SDK mendukung semua jenis event webhook WhatsApp lewat `WebhookProcessor`:
+
+### Event Pesan
+
+Diterima saat pengguna mengirim pesan ke nomor WhatsApp Business Anda:
+
+- **Pesan teks** - Pesan teks biasa
+- **Pesan media** - Gambar, video, audio, dokumen, stiker
+- **Pesan interaktif** - Respons tombol dan list, respons Flow
+- **Pesan lokasi** - Lokasi yang dibagikan
+- **Pesan kontak** - Kartu kontak yang dibagikan
+- **Pesan reaksi** - Reaksi pesan (emoji)
+- **Pesan order** - Pesanan produk dari katalog
+
+### Event Status
+
+Diterima saat status pengiriman pesan berubah:
+
+- `sent` - Pesan terkirim ke server WhatsApp
+- `delivered` - Pesan sampai di perangkat penerima
+- `read` - Pesan dibaca penerima
+- `failed` - Pengiriman pesan gagal
+
+### Event Akun
+
+Diterima saat pengaturan WhatsApp Business Account Anda berubah:
+
+- **account_update** - Perubahan informasi akun
+- **account_review_update** - Perubahan status review akun
+- **account_alerts** - Notifikasi penting akun
+- **business_capability_update** - Perubahan kapabilitas bisnis
+
+### Event Nomor Telepon
+
+Diterima saat pengaturan nomor telepon berubah:
+
+- **phone_number_name_update** - Perubahan nama tampilan
+- **phone_number_quality_update** - Perubahan rating kualitas
+
+### Event Template
+
+Diterima saat template pesan berubah:
+
+- **message_template_status_update** - Status persetujuan template
+- **template_category_update** - Perubahan kategori template
+- **message_template_quality_update** - Rating kualitas template
+
+### Event Calls
+
+Diterima saat terjadi event siklus hidup panggilan suara:
+
+- **calls** - Koneksi panggilan, perubahan status, update media, dan pengakhiran
+
+### Event Group
+
+Diterima saat terjadi event terkait grup:
+
+- **group_lifecycle_update** - Grup dibuat atau dihapus
+- **group_participants_update** - Peserta ditambahkan, dikeluarkan, atau permintaan bergabung
+- **group_settings_update** - Perubahan subjek, deskripsi, atau foto profil grup
+- **group_status_update** - Grup ditangguhkan atau penangguhan dicabut
+
+### Event Messaging Handover
+
+Diterima saat kontrol thread berpindah antar aplikasi:
+
+- **messaging_handovers** - Kontrol thread diteruskan ke aplikasi lain
+- **standby** - Notifikasi saat aplikasi bukan pemilik thread saat ini
+
+### Event Marketing & Tracking
+
+- **automatic_events** - Notifikasi event otomatis
+- **tracking_events** - Notifikasi event tracking marketing
+- **user_preferences** - Perubahan preferensi pengguna (misalnya opt-out marketing)
+
+### Event Partner & Pembayaran
+
+- **partner_solutions** - Event webhook solusi partner
+- **payment_configuration_update** - Perubahan konfigurasi pembayaran
+
+### Event Lainnya
+
+- **flows** - Event webhook WhatsApp Flows
+- **security** - Notifikasi terkait keamanan
+- **history** - Event sinkronisasi riwayat pesan
+- **account_settings_update** - Perubahan pengaturan akun
+- **business_status_update** - Perubahan status bisnis
+- **message_echoes** - Event message echo
+- **smb_message_echoes** - Event message echo SMB
+- **smb_app_state_sync** - Event sinkronisasi state aplikasi SMB
+- **message_template_components_update** - Perubahan komponen template
+- **template_correct_category_detection** - Deteksi kategori template
+
+## Struktur Payload Webhook
+
+Semua webhook mengikuti struktur ini:
+
+```typescript
+interface WebhookPayload {
+    object: 'whatsapp_business_account';
+    entry: Array<{
+        id: string; // Business Account ID
+        changes: Array<{
+            value: {
+                messaging_product: 'whatsapp';
+                metadata: {
+                    display_phone_number: string;
+                    phone_number_id: string;
+                };
+                // Event-specific data
+                contacts?: Array<...>;
+                messages?: Array<...>;
+                statuses?: Array<...>;
+            };
+            field: 'messages' | 'account_update' | ...;
+        }>;
+    }>;
+}
+```
+
+## Keamanan Webhook
+
+<Aside type="caution">
+Selalu verifikasi tanda tangan webhook di produksi untuk memastikan request benar-benar berasal dari WhatsApp.
+</Aside>
+
+WhatsApp mengamankan webhook dengan dua cara:
+
+### 1. Verification Token
+
+Saat pertama kali mengonfigurasi URL webhook di Meta Developer Portal, WhatsApp mengirim request GET berisi verification token. Server Anda harus merespons dengan nilai challenge jika token cocok.
+
+```typescript
+// The SDK handles this automatically
+GET /webhook?hub.mode=subscribe&hub.verify_token=YOUR_TOKEN&hub.challenge=CHALLENGE
+
+// Respond with: CHALLENGE (if token matches)
+```
+
+### 2. Verifikasi Tanda Tangan
+
+Setiap request POST webhook menyertakan header `X-Hub-Signature-256` berisi tanda tangan HMAC SHA256. SDK bisa memverifikasi tanda tangan ini untuk memastikan request tersebut asli.
+
+## Menyiapkan Webhook
+
+Untuk menerima webhook, Anda perlu:
+
+1. **Membuat endpoint webhook** - URL HTTPS yang bisa menerima request POST
+2. **Mengonfigurasi di Meta Developer Portal**:
+   - Buka WhatsApp Business App Anda
+   - Masuk ke WhatsApp > Configuration
+   - Isi Callback URL dan Verify Token
+   - Subscribe ke field webhook (messages, message_status, dll.)
+3. **Mengimplementasikan pemrosesan webhook** - Gunakan SDK untuk menangani webhook masuk
+
+## Alur Pemrosesan Webhook
+
+```typescript
+import express from 'express';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
+
+// 1. Create the handler
+const whatsapp = fetchWebhookHandler({
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WHATSAPP_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID,
+    webhookVerificationToken: process.env.WEBHOOK_VERIFICATION_TOKEN!,
+});
+
+// 2. Register handlers
+whatsapp.processor.onText(async (client, { message }) => {
+    await client.messages.text({
+        to: message.from,
+        body: `Echo: ${message.text?.body}`,
+    });
+});
+
+// 3. Mount it on your server, before any body parser: Meta signs the exact bytes it sent
+const app = express();
+app.all('/webhook', toNodeHandler(whatsapp.webhook));
+```
+
+Ini contoh Express. [Gunakan server Anda sendiri](/id/guides/any-framework/) menunjukkan baris yang sama untuk Next.js, NestJS, Fastify, Hono, Bun, Deno, Workers, dan lainnya.
+
+## Praktik Terbaik
+
+### Waktu Respons
+
+<Aside type="tip">
+Respons request webhook dalam 20 detik agar tidak timeout.
+</Aside>
+
+WhatsApp mengharapkan respons 200 OK dengan cepat. Untuk operasi yang lama:
+
+```typescript
+processor.onText(async (whatsapp, { message }) => {
+    // Acknowledge immediately
+    setImmediate(async () => {
+        // Process in background
+        await processMessage(message);
+    });
+});
+```
+
+### Idempotensi
+
+WhatsApp bisa mengirim webhook yang sama berkali-kali. Aktifkan `dedupe`, dan SDK akan melewati handler Anda untuk pesan dan status yang sudah pernah diterima, sambil tetap menjawab `200`:
+
+```typescript
+const processor = new WebhookProcessor({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    dedupe: true, // in-memory, single instance only
+});
+```
+
+Store default berada di memori dan hanya cocok untuk satu instance. Lihat [Deduplikasi Pengiriman yang Dicoba Ulang](/id/webhooks/custom/#deduplikasi-pengiriman-yang-dicoba-ulang) untuk store Redis dan key persisnya.
+
+### Penanganan Error
+
+Tangani error dengan baik agar pengiriman webhook tidak gagal:
+
+```typescript
+processor.onText(async (whatsapp, { message }) => {
+    try {
+        await processMessage(message);
+    } catch (error) {
+        console.error('Error processing message:', error);
+        // Don't throw - still return 200 OK
+    }
+});
+```
+
+### Rate Limiting
+
+Perhatikan rate limit API saat membalas webhook:
+
+```typescript
+import pLimit from 'p-limit';
+
+const limit = pLimit(10); // Max 10 concurrent requests
+
+processor.onText(async (whatsapp, { message }) => {
+    await limit(() => whatsapp.messages.text({
+        to: message.from,
+        body: 'Response',
+    }));
+});
+```
+
+## Menguji Webhook Secara Lokal
+
+Selama pengembangan, gunakan ngrok atau tool serupa untuk mengekspos server lokal Anda:
+
+```bash
+# Start your local server
+npm run dev  # Running on localhost:3000
+
+# In another terminal, start ngrok
+ngrok http 3000
+
+# Use the ngrok URL in Meta Developer Portal
+# https://abc123.ngrok.io/webhook
+```
+
+<Aside>
+Lihat panduan [Verifikasi Webhook](/id/webhooks/verification/) untuk petunjuk setup lengkap.
+</Aside>
+
+## Sumber Terkait
+
+- [Dokumentasi Meta Webhooks](https://developers.facebook.com/docs/graph-api/webhooks/getting-started)
+- [Field Webhook WhatsApp](https://developers.facebook.com/docs/graph-api/webhooks/reference/whatsapp-business-account)
+- [Referensi Jenis Pesan](/id/types/message-types/)

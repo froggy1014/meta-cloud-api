@@ -1,0 +1,132 @@
+---
+title: "create-whatsapp-app: ponto de partida para bot de WhatsApp"
+description: Crie um bot com a WhatsApp Cloud API em 30 segundos com npm create whatsapp-app e rode-o localmente em modo mock, sem conta da Meta.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+`create-whatsapp-app` gera um app Next.js já conectado ao meta-cloud-api. Ele roda imediatamente em **modo mock**, sem conta da Meta, token ou número de telefone.
+
+```bash
+npm create whatsapp-app@latest my-bot
+cd my-bot
+npm run dev
+```
+
+Abra [http://localhost:3000](http://localhost:3000) e digite como se fosse o cliente.
+
+![Modo mock: o cliente digita no navegador e o bot responde com confirmações de leitura](/create-whatsapp-app-mock.png)
+
+## Como funciona o modo mock
+
+A caixa tracejada **CUSTOMER** não chama o seu bot diretamente. Ela monta exatamente o JSON que a Meta envia por POST a um webhook:
+
+```json
+{
+  "object": "whatsapp_business_account",
+  "entry": [{ "changes": [{ "field": "messages", "value": { "messages": [{ "type": "text", "text": { "body": "hi" } }] } }] }]
+}
+```
+
+Esse JSON passa pelo `fetchWebhookHandler` e pelo processador de webhooks do SDK, o mesmo caminho do tráfego de produção. `processor.onText` é disparado e o seu código em `lib/bot.ts` responde. A única coisa trocada é o transporte de saída: `sendText()` armazena a resposta em vez de chamar a Meta e depois simula as confirmações de entrega e de leitura.
+
+O código que você escreve no modo mock é o código que vai para o deploy.
+
+## Indo para produção
+
+<Steps>
+
+1. Crie um app da Meta com o produto WhatsApp. Copie o access token, o phone number ID e o WhatsApp Business Account ID para `.env.local`. Veja [Configuração](/pt-br/getting-started/configuration/).
+
+2. Exponha o seu servidor de desenvolvimento:
+
+   ```bash
+   cloudflared tunnel --url http://localhost:3000
+   # or: ngrok http 3000
+   ```
+
+3. No App Dashboard, vá em **WhatsApp → Configuration → Webhook**:
+   - Callback URL: `https://<your-tunnel>/api/webhook`
+   - Verify token: `WEBHOOK_VERIFICATION_TOKEN` do `.env.local`. A CLI gerou um valor aleatório.
+   - Assine o campo `messages`.
+
+4. Defina `APP_SECRET` em `.env.local`; os POSTs de webhook reais são rejeitados até que ele seja configurado. O painel, o endpoint de envio e o stream de conversas exigem login: usuário `admin`, com a `DASHBOARD_PASSWORD` gerada em `.env.local`. Mantenha essa senha em sigilo e use HTTPS.
+
+5. Reinicie o `npm run dev`. O selo fica verde. Envie uma mensagem do seu celular para o número da empresa.
+
+</Steps>
+
+<Aside type="tip">
+Quer ver antes uma versão completa funcionando? O [playground](https://playground.meta-cloud-api.site) roda em um número real. Escaneie o código QR e diga oi.
+</Aside>
+
+## Templates
+
+| Template | |
+|---|---|
+| `basic` (padrão) | Bot baseado em regras em `lib/bot.ts`. Comece por aqui para aprender o SDK |
+| `ai-agent` | Agente com Claude, construído com o [`@anthropic-ai/sdk`](https://platform.claude.com/docs) oficial |
+
+Se você rodar sem `--template`, a CLI pergunta qual deles você quer.
+
+### Agente de IA
+
+```bash
+npm create whatsapp-app@latest my-agent -- --template ai-agent
+cd my-agent
+npm run dev
+```
+
+Cada texto recebido vai para o Claude junto com um histórico curto por usuário, e a resposta é enviada de volta com `wa.messages.text`. Fotos, mensagens de voz, figurinhas e outras mensagens que não são texto recebem uma resposta educada de "somente texto".
+
+| Variável | Padrão | |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | vazio | Chave da API do Claude. Vazia: o agente responde com um `Echo: …` determinístico, então o modo mock não precisa de segredos |
+| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | Qualquer ID de modelo Claude |
+
+O template adiciona estes arquivos sobre o layout básico:
+
+| Arquivo | Finalidade |
+|---|---|
+| `lib/prompt.ts` | **System prompt.** O único lugar para mudar a personalidade e as regras do agente |
+| `lib/agent.ts` | Lógica de resposta: requisição ao Claude, fallback de eco, tratamento de recusa e de tamanho |
+| `lib/claude.ts` | Cliente `@anthropic-ai/sdk` e modelo definido pelo ambiente |
+| `lib/history.ts` | Histórico em memória por usuário (últimas 10 trocas). Substitua por um banco de dados em produção |
+| `test/agent.test.ts` | Testes unitários com Vitest usando um cliente Claude mock: `npm test` |
+
+<Aside type="caution">
+O histórico fica na memória do processo: ele se perde ao reiniciar e não é compartilhado entre instâncias. Troque `lib/history.ts` por Redis ou um banco de dados antes de escalar horizontalmente.
+</Aside>
+
+## O que é gerado
+
+| Arquivo | Finalidade |
+|---|---|
+| `lib/bot.ts` | **Seu bot.** Chamado para cada mensagem de texto recebida |
+| `lib/whatsapp.ts` | Cliente do SDK, alternância mock/real, `sendText()` |
+| `lib/webhook.ts` | `fetchWebhookHandler` com `onText` e `onStatus` |
+| `lib/store.ts` | Armazenamento de conversas em memória e feed de alterações. Troque por um banco de dados em produção |
+| `app/api/webhook/route.ts` | Webhook da Meta: verificação via GET, eventos via POST, checagem de assinatura |
+| `app/api/simulate/route.ts` | Apenas no modo mock: mensagens do cliente como payloads de webhook reais |
+| `app/api/send/route.ts` | Responder pelo painel em nome da empresa |
+| `app/api/events/route.ts` | Server-Sent Events para a UI em tempo real |
+
+## Opções
+
+```bash
+npx create-whatsapp-app [dir] [--template basic|ai-agent] [--pm npm|pnpm|yarn|bun] [--no-install] [--yes]
+```
+
+| Opção | Padrão | |
+|---|---|---|
+| `dir` | pergunta, ou `my-whatsapp-app` | Precisa estar vazio ou não existir |
+| `--template` | pergunta, ou `basic` | `basic` ou `ai-agent` |
+| `--pm` | o gerenciador de pacotes que executa o comando | Usado na instalação e nos comandos exibidos |
+| `--no-install` | instalação ativada | Pula a instalação das dependências |
+| `--yes`, `-y` | | Nunca faz perguntas |
+
+## Próximos passos
+
+- Mais tipos de mensagem: [Messages API](/pt-br/api/messages/)
+- Mais eventos de webhook: [Visão geral de webhooks](/pt-br/webhooks/overview/)
+- Deploy: [Guia de deploy](/pt-br/guides/deployment/)

@@ -1,0 +1,69 @@
+---
+title: WhatsApp Node.js SDKs की तुलना
+description: meta-cloud-api बनाम Meta का archived Node.js SDK, @great-detail/whatsapp, Kapso, whatsapp-api-js, whatsapp-web.js और Baileys।
+---
+
+अगर आपको official WhatsApp Cloud API के लिए Node.js या TypeScript SDK चाहिए, तो ऐसा चुनें जो अब भी maintain होता हो। Meta का अपना `whatsapp` package June 2023 से archived है। meta-cloud-api, @great-detail/whatsapp, @kapso/whatsapp-cloud-api और whatsapp-api-js उसी API के maintain किए जाने वाले clients हैं, और नीचे की tables बताती हैं कि हर एक क्या-क्या cover करता है।
+
+## Comparison
+
+| | meta-cloud-api | Official SDK | WhatsApp Web libraries (whatsapp-web.js, Baileys) |
+|---|---|---|---|
+| API का आधार | Official Cloud API | Official Cloud API | Reverse-engineer किया गया WhatsApp Web |
+| Account ban का जोखिम | कोई नहीं | कोई नहीं | हाँ — WhatsApp ToS का उल्लंघन |
+| Maintenance | Active (OpenAPI v23 के साथ चलता है) | **2023 से archived** | अलग-अलग |
+| TypeScript | Strict, पूरे request/response types | आंशिक | अलग-अलग |
+| API coverage | 22 modules (Messages, Flows, Calling, Payments, और भी) | मुख्यतः messaging | Personal account वाले features |
+| Webhooks | [किसी भी server के लिए एक handler](/hi/guides/any-framework/): web `Request` या Node का `(req, res)` | Manual | Custom event system |
+
+## Maintain होने वाले दूसरे SDKs
+
+उसी official API के लिए maintain किए जाने वाले दूसरे TypeScript clients:
+
+| | meta-cloud-api | [@great-detail/whatsapp](https://www.npmjs.com/package/@great-detail/whatsapp) | [@kapso/whatsapp-cloud-api](https://www.npmjs.com/package/@kapso/whatsapp-cloud-api) | [whatsapp-api-js](https://www.npmjs.com/package/whatsapp-api-js) |
+|---|---|---|---|---|
+| Messages, media, signed webhooks | हाँ | हाँ | हाँ | हाँ |
+| टेम्पलेट management | हाँ | हाँ | हाँ | नहीं |
+| Flows: create, publish, encrypted endpoint | हाँ | नहीं | हाँ | नहीं |
+| Calling | हाँ | नहीं | हाँ | हाँ |
+| Groups, QR codes, blocked users | हाँ | नहीं | नहीं | हाँ |
+| Marketing Messages API | हाँ | नहीं | नहीं | नहीं |
+| भारत में Payments, commerce settings | हाँ | नहीं | नहीं | नहीं |
+| Thread control, contact book | हाँ | नहीं | नहीं | नहीं |
+| Webhook में डुप्लिकेट हटाना | हाँ | नहीं | नहीं | नहीं |
+| Hosted inbox और phone numbers | नहीं | नहीं | Kapso account के साथ | नहीं |
+| Webhook server support | web `Request` या Node का `(req, res)` लेने वाला कोई भी | adapter खुद बनाएँ | adapter खुद बनाएँ | 11 targets |
+| Runtime dependencies | कोई नहीं | ky, openapi-fetch | zod | कोई नहीं |
+| न्यूनतम Node.js | 22 | 22 | 20.19 | 22.13 |
+
+यह जानकारी 31 December 2026 को published npm packages (4.0.0, 9.2.0, 0.4.0 और 6.4.1) से पढ़ी गई है। "नहीं" का मतलब है कि package में इसके लिए कोई method नहीं है। @great-detail/whatsapp Meta की OpenAPI file से generate किया गया एक experimental client भी export करता है, जिसे यहाँ नहीं गिना गया है। कोई गलती मिली? [Issue खोलें](https://github.com/froggy1014/meta-cloud-api/issues)।
+
+## Official SDK archived है — हुआ क्या?
+
+Meta ने Cloud API के लिए एक official [`WhatsApp-Nodejs-SDK`](https://github.com/WhatsApp/WhatsApp-Nodejs-SDK) निकाला था, फिर उसे maintain करना बंद कर दिया — repository June 2023 से archived है, न नए API versions के लिए updates, न bug fixes, न OpenAPI v23 support।
+
+meta-cloud-api उसी official Cloud API पर बना है, मौजूदा OpenAPI spec के साथ चलता है, और नियमित releases देता है। यह Meta से जुड़ा नहीं है — यह उन teams के लिए maintain किया जाने वाला, type-safe विकल्प है जो बिना maintenance वाले infrastructure पर निर्भर नहीं रहना चाहतीं।
+
+## Cloud API बनाम WhatsApp Web libraries
+
+whatsapp-web.js और Baileys जैसी libraries WhatsApp Web protocol को reverse-engineer करके एक personal WhatsApp account को automate करती हैं। ये official Cloud API पर नहीं बनी हैं, यानी Meta इन्हें कभी भी तोड़ सकता है, और इन्हें इस्तेमाल करना WhatsApp की Terms of Service का उल्लंघन हो सकता है और account ban होने का खतरा रहता है। Official Cloud API — जिस पर meta-cloud-api बना है — में ऐसा कोई जोखिम नहीं है, पर यह business से कस्टमर तक की messaging के लिए है (WABA-registered numbers, approved टेम्पलेट, 24 घंटे की कस्टमर सर्विस विंडो), personal account automate करने के लिए नहीं।
+
+अगर आप कोई product या business integration बना रहे हैं, तो ban के जोखिम से बचा हुआ एक ही रास्ता है: official Cloud API। meta-cloud-api का मकसद इस रास्ते को उतना ही आसान बनाना है जितनी वे libraries लगती हैं।
+
+## Official SDK से migrate करना
+
+मैसेज भेजने का मूल ढाँचा मिलता-जुलता है। एक छोटा-सा migration:
+
+```typescript
+// Official SDK (archived, package name "whatsapp")
+import WhatsApp from 'whatsapp';
+const wa = new WhatsApp(senderPhoneNumber);
+await wa.messages.text({ body: 'Hello!' }, recipientNumber);
+
+// meta-cloud-api
+import WhatsApp from 'meta-cloud-api';
+const wa = new WhatsApp({ accessToken, phoneNumberId });
+await wa.messages.text({ to: recipientNumber, body: 'Hello!' });
+```
+
+बाकी सब [migration guide](/hi/getting-started/migrate-from-whatsapp-nodejs-sdk/) में आमने-सामने दिया गया है: environment variables, हर message type, टेम्पलेट, media, webhook listener, phone numbers और error handling, साथ में एक checklist। नए setup के लिए [Quick Start](/hi/getting-started/quick-start/) देखें, या हर endpoint के लिए [API Reference](/hi/api/messages/)।

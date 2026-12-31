@@ -5,11 +5,14 @@ on:
         branches: [main]
         paths:
             - 'README.md'
+            - 'docs/i18n/**'
             - 'package.json'
             - 'website/**'
             - 'src/**'
             - 'scripts/check-doc-snippets.mjs'
             - 'scripts/check-builder-code.mjs'
+            - 'scripts/check-translations.mjs'
+            - 'scripts/translations.json'
             - '.github/workflows/docs-ci.yml'
 
 jobs:
@@ -18,6 +21,9 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v5
+              with:
+                  # The merge commit and the main branch it is compared with.
+                  fetch-depth: 2
 
             - uses: pnpm/action-setup@v6
 
@@ -40,6 +46,12 @@ jobs:
             # The code the builder writes for its examples and every button and field type.
             - name: Type-check builder output
               run: pnpm docs:check-builder
+
+            # Translations keep the code and links of the English pages. Out-of-date ones are warnings, unless edited here.
+            - name: Check translations
+              env:
+                  TRANSLATIONS_BASE: HEAD^1
+              run: pnpm docs:check-translations
 
     build:
         name: Build

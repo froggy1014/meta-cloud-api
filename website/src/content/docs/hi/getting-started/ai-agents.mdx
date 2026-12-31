@@ -1,0 +1,169 @@
+---
+title: AI agent के साथ बनाएँ
+description: Claude, ChatGPT, Claude Code, Cursor या कोई और agent जोड़ें, और उससे अपने WhatsApp टेम्पलेट और Flows लिखवाएँ, जँचवाएँ और submit करवाएँ।
+---
+
+import { LinkButton, Tabs, TabItem } from '@astrojs/starlight/components';
+
+बताइए कि आप क्या भेजना चाहते हैं। आपका agent टेम्पलेट या [Flow](/hi/api/flows/) लिखता है, उसे Meta के नियमों पर जाँचता है, और आपको टैप करके देखने लायक preview और TypeScript देता है। आपके computer पर install होने पर, आपके कहने पर यह draft को आपके अपने account में submit भी करता है।
+
+> **आप:** मेरे सैलून के लिए एक booking form बनाओ, और एक दिन पहले का reminder भी।
+>
+> **Agent:** दोनों drafts pass हो गए। ये रहे previews।
+
+## Address से जोड़ें
+
+कुछ install नहीं करना, और न Meta account चाहिए, न token:
+
+```text
+https://meta-cloud-api.site/mcp
+```
+
+<Tabs syncKey="chat">
+<TabItem label="Claude">
+
+Web, desktop या phone पर, एक ही connection सब जगह काम करता है:
+
+1. [अपने connectors](https://claude.ai/settings/connectors) खोलें, एक custom connector जोड़ें और address paste करें।
+2. Sign-in method के लिए **No sign-in** चुनें।
+
+Team या Enterprise plan में, owner इसे **Organization settings > Connectors** के अंदर जोड़ता है।
+
+</TabItem>
+<TabItem label="ChatGPT">
+
+1. [अपने plugins](https://chatgpt.com/plugins) खोलें, plus button चुनें, फिर **Add custom MCP server** चुनें। अगर यह option नहीं दिखता, तो हो सकता है कि आपका workspace इसकी इजाज़त न देता हो।
+2. Address paste करें और **No authentication** चुनें।
+3. नई chat में `@` टाइप करें और इसे चुनें।
+
+</TabItem>
+<TabItem label="अन्य">
+
+कोई भी client जो Streamable HTTP पर remote [MCP](https://modelcontextprotocol.io) server ले सकता है, बिना authentication के इस address को इस्तेमाल कर सकता है।
+
+</TabItem>
+</Tabs>
+
+यह server डिज़ाइन करता है, जाँचता है, preview दिखाता है और code लिखता है। यह किसी WhatsApp account तक नहीं पहुँच सकता, और आपके drafts save नहीं करता। Preview link में पूरा draft होता है, इसलिए जिसके पास भी link है वह उसे पढ़ सकता है, और link खोलने पर draft इस site को भेजा जाता है, जिसका host उस address को अपने request log में रख सकता है। Drafts में कस्टमर का data न डालें।
+
+## टेम्पलेट submit करने के लिए Meta से sign in करें
+
+Meta अपना [WhatsApp server](https://developers.facebook.com/documentation/mcp/whatsapp-business-tools-mcp) चलाता है, जहाँ आप अपने Meta account से sign in करते हैं। इसे ऊपर वाले address के साथ जोड़ें, और आपका agent अपना बनाया टेम्पलेट submit कर सकेगा, बिना कुछ install किए और बिना कोई token copy किए। Meta के टेम्पलेट approve करने के बाद वह उसे भेज भी सकता है:
+
+```text
+https://mcp.facebook.com/whatsapp_business_tools
+```
+
+- **कहाँ काम करता है:** Claude Code, Claude Desktop, ChatGPT और Codex। Meta बताता है कि [हर एक को कैसे connect करें](https://developers.facebook.com/documentation/mcp/connect-an-mcp-client)।
+- **आपको चाहिए:** business और WhatsApp वाले Meta app का admin access।
+- **यह beta है** जिसे Meta धीरे-धीरे सबके लिए खोल रहा है, इसलिए हो सकता है कि आपके account में यह अभी न हो।
+- **इसमें शामिल नहीं:** Flows बनाना या publish करना, login code टेम्पलेट बनाना, और Flow button वाला टेम्पलेट भेजना। इनके लिए नीचे वाला installed server इस्तेमाल करें।
+- **Header में images, videos और documents** के लिए एक sample file चाहिए: कोई public link, Meta पर upload की हुई फ़ाइल का handle, या कोई मौजूदा टेम्पलेट जिससे उसे copy किया जा सके।
+- **Disconnect करने के लिए** Facebook पर **Settings > Your Activity > Business Integrations** खोलें।
+
+फिर अपने agent से टेम्पलेट submit करने को कहें। वह `get_code` को `all: true` के साथ call करता है, जो `create_template.json` लिखता है (Meta के tool का input), और आपसे पूछता है कि कौन-सा WhatsApp account इस्तेमाल करना है।
+
+आप Meta पर sign in करते हैं, और यह site आपका account या कोई token कभी नहीं देखती। Meta के tools कुछ बनाने या भेजने से पहले summary दिखाते हैं, पर आपकी हाँ आपका agent ही आगे पहुँचाता है। Submit करने और भेजने, दोनों के लिए अलग-अलग हाँ चाहिए। इनके लिए अपने client का approval चालू रखें, और पहले text और recipient पढ़ लें।
+
+## Submit और send करने के लिए install करें
+
+यह वाला आपके computer पर, आपके अपने credentials के साथ चलता है, इसलिए यह submit, publish और send भी कर सकता है।
+
+<Tabs syncKey="agent">
+<TabItem label="Claude Code">
+
+Plugin में tools हैं और एक skill है जिसे पता है कि Meta क्या approve करता है:
+
+```bash
+claude plugin marketplace add froggy1014/meta-cloud-api
+claude plugin install whatsapp@meta-cloud-api
+```
+
+</TabItem>
+<TabItem label="Cursor">
+
+<LinkButton href="cursor://anysphere.cursor-deeplink/mcp/install?name=whatsapp&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIm1ldGEtY2xvdWQtYXBpLW1jcEAyIl19">Cursor में जोड़ें</LinkButton>
+
+या इसे अपने प्रोजेक्ट की `.cursor/mcp.json` में जोड़ें:
+
+```json
+{
+    "mcpServers": {
+        "whatsapp": {
+            "command": "npx",
+            "args": ["-y", "meta-cloud-api-mcp@2"]
+        }
+    }
+}
+```
+
+</TabItem>
+<TabItem label="VS Code">
+
+<LinkButton href="vscode:mcp/install?%7B%22name%22%3A%22whatsapp%22%2C%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22meta-cloud-api-mcp%402%22%5D%7D">VS Code में जोड़ें</LinkButton>
+
+या इसे अपने प्रोजेक्ट की `.vscode/mcp.json` में जोड़ें:
+
+```json
+{
+    "servers": {
+        "whatsapp": {
+            "command": "npx",
+            "args": ["-y", "meta-cloud-api-mcp@2"]
+        }
+    }
+}
+```
+
+</TabItem>
+<TabItem label="दूसरे clients">
+
+कोई भी client जो [MCP](https://modelcontextprotocol.io) servers start करता है, यह command चला सकता है:
+
+```bash
+npx -y meta-cloud-api-mcp@2
+```
+
+</TabItem>
+</Tabs>
+
+इसके लिए Node.js 22 या बाद का version चाहिए।
+
+## कुछ माँगकर देखें
+
+- "कस्टमर्स को उनकी appointment की याद एक दिन पहले दिलाओ, और उन्हें उसे बदलने दो।"
+- "Delivery के बाद के लिए तीन सवालों वाला survey बनाओ।"
+- "ऐसा booking Flow बनाओ जो सिर्फ़ खाली time दिखाए।" ([यह कैसे काम करता है](/hi/guides/live-flows/))
+- "हमारा टेम्पलेट reject हो गया। पता करो क्यों, और उसे ठीक करो।"
+- "हमारे login codes WhatsApp पर भेजो।"
+
+Preview [builder](/builder/) में खुलता है। कुछ हाथ से बदलना हो तो वहाँ edit करें, **Copy link** चुनें और link को chat में paste कर दें।
+
+## अपना account जोड़ें
+
+Submit और send करने के लिए, install किए गए server को आपके credentials चाहिए। इन्हें अपने प्रोजेक्ट की `.env.local` में खुद डालें, और token को chat से बाहर रखें:
+
+```bash
+CLOUD_API_ACCESS_TOKEN=
+WA_BUSINESS_ACCOUNT_ID=
+WA_PHONE_NUMBER_ID=
+```
+
+तीनों आपको App Dashboard में **WhatsApp > API Setup** के अंदर मिलेंगे। Server आपके computer पर चलता है और token सिर्फ़ Meta को भेजता है।
+
+## यह आपसे पहले क्या पूछता है
+
+Design करने, जाँचने और list करने से आपके account में कभी कोई बदलाव नहीं होता। नीचे वाले tools बदलाव करते हैं, और हर एक आपको ठीक-ठीक दिखाता है कि क्या भेजा जाएगा, और आपकी हाँ का इंतज़ार करता है:
+
+| Tool | क्या होता है |
+|---|---|
+| `submit_template` | Meta टेम्पलेट को review करता है |
+| `submit_flow` | आपके account में एक unpublished Flow दिखने लगता है |
+| `publish_flow` | कस्टमर Flow खोल सकते हैं, और उसे अब edit नहीं किया जा सकता |
+| `send_message` | एक व्यक्ति को एक मैसेज मिलता है |
+
+जो clients MCP elicitation support करते हैं, वे यह सवाल खुद दिखाते हैं। बाकी में agent को आपसे पूछना होता है, और इसका कोई सबूत नहीं होता कि उसने पूछा, इसलिए इन चार tools के लिए अपने client का अपना approval चालू रखें।
+
+## Agent को documentation दें
+
+Agents इस site को plain text के रूप में पढ़ सकते हैं: [llms.txt](https://meta-cloud-api.site/llms.txt) index है, और [llms-full.txt](https://meta-cloud-api.site/llms-full.txt) में सब कुछ है।

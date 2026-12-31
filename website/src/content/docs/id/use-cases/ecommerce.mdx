@@ -1,0 +1,246 @@
+---
+title: Notifikasi E-Commerce via WhatsApp
+description: Kirim konfirmasi pesanan, update pengiriman, dan katalog produk via WhatsApp dari Node.js dan TypeScript dengan Cloud API resmi.
+---
+
+## Yang Akan Anda Bangun
+
+Sistem notifikasi e-commerce yang mengirim konfirmasi pesanan, update pengiriman, dan pemberitahuan barang sampai lewat WhatsApp. Pelanggan juga bisa menelusuri katalog produk dengan pesan list interaktif dan menerima pratinjau produk berupa rich media.
+
+## Arsitektur
+
+Alur datanya seperti berikut:
+
+1. Pelanggan membuat pesanan di website atau aplikasi Anda.
+2. Sistem manajemen pesanan Anda memicu notifikasi WhatsApp lewat SDK.
+3. Konfirmasi pesanan dikirim dengan pesan template yang sudah disetujui, berisi detail pesanan.
+4. Seiring pesanan diproses, update pengiriman dikirim secara otomatis.
+5. Pelanggan bisa membalas untuk menelusuri katalog produk dengan pesan interaktif.
+6. Webhook status pengiriman mengonfirmasi bahwa notifikasi sudah diterima dan dibaca.
+
+## Implementasi Langkah demi Langkah
+
+### 1. Inisialisasi SDK
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+import { ComponentTypesEnum, LanguagesEnum, ParametersTypesEnum } from 'meta-cloud-api/enums';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID!,
+});
+```
+
+### 2. Kirim Konfirmasi Pesanan
+
+Setelah pelanggan menyelesaikan checkout, kirim template konfirmasi berisi detail pesanan.
+
+```typescript
+interface Order {
+    id: string;
+    customerPhone: string;
+    customerName: string;
+    total: string;
+    items: Array<{ name: string; quantity: number }>;
+}
+
+async function sendOrderConfirmation(order: Order) {
+    await client.messages.template({
+        to: order.customerPhone,
+        body: {
+            name: 'order_confirmation',
+            language: { policy: 'deterministic', code: LanguagesEnum.English_US },
+            components: [
+                {
+                    type: ComponentTypesEnum.Body,
+                    parameters: [
+                        { type: ParametersTypesEnum.Text, text: order.customerName },
+                        { type: ParametersTypesEnum.Text, text: order.id },
+                        { type: ParametersTypesEnum.Text, text: order.total },
+                    ],
+                },
+            ],
+        },
+    });
+}
+```
+
+### 3. Kirim Update Pengiriman
+
+Beri tahu pelanggan saat pesanannya dikirim, lengkap dengan informasi pelacakan.
+
+```typescript
+async function sendShippingUpdate(customerPhone: string, orderId: string, trackingUrl: string) {
+    await client.messages.template({
+        to: customerPhone,
+        body: {
+            name: 'shipping_update',
+            language: { policy: 'deterministic', code: LanguagesEnum.English_US },
+            components: [
+                {
+                    type: ComponentTypesEnum.Body,
+                    parameters: [
+                        { type: ParametersTypesEnum.Text, text: orderId },
+                        { type: ParametersTypesEnum.Text, text: trackingUrl },
+                    ],
+                },
+            ],
+        },
+    });
+}
+```
+
+### 4. Kirim Konfirmasi Barang Sampai dengan Gambar
+
+Saat pesanan sampai, kirim konfirmasi beserta foto paket di depan pintu.
+
+```typescript
+async function sendDeliveryConfirmation(customerPhone: string, orderId: string, photoUrl?: string) {
+    if (photoUrl) {
+        await client.messages.image({
+            to: customerPhone,
+            body: {
+                link: photoUrl,
+                caption: `Your order ${orderId} has been delivered! Here is a photo of your package.`,
+            },
+        });
+    }
+
+    await client.messages.interactive({
+        to: customerPhone,
+        body: {
+            type: 'button',
+            body: {
+                text: `Order ${orderId} has been delivered. How was your experience?`,
+            },
+            action: {
+                buttons: [
+                    { type: 'reply', reply: { id: `rate_good_${orderId}`, title: 'Great!' } },
+                    { type: 'reply', reply: { id: `rate_issue_${orderId}`, title: 'Had an issue' } },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 5. Penelusuran Katalog Produk
+
+Biarkan pelanggan menelusuri produk lewat pesan list interaktif.
+
+```typescript
+async function sendProductCatalog(to: string) {
+    await client.messages.interactive({
+        to,
+        body: {
+            type: 'list',
+            header: { type: 'text', text: 'Our Products' },
+            body: {
+                text: 'Browse our latest collection. Tap a product to learn more.',
+            },
+            action: {
+                button: 'View Products',
+                sections: [
+                    {
+                        title: 'New Arrivals',
+                        rows: [
+                            { id: 'prod_wireless_earbuds', title: 'Wireless Earbuds', description: '$49.99 - Noise cancelling' },
+                            { id: 'prod_smart_watch', title: 'Smart Watch Pro', description: '$199.99 - Heart rate & GPS' },
+                            { id: 'prod_phone_case', title: 'Premium Phone Case', description: '$29.99 - Shock resistant' },
+                        ],
+                    },
+                    {
+                        title: 'Best Sellers',
+                        rows: [
+                            { id: 'prod_charger', title: 'Fast Charger 65W', description: '$34.99 - USB-C compatible' },
+                            { id: 'prod_backpack', title: 'Tech Backpack', description: '$79.99 - Laptop compartment' },
+                        ],
+                    },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 6. Kirim Detail Produk dengan Gambar
+
+Saat pelanggan memilih produk, kirim pratinjau yang kaya.
+
+```typescript
+const PRODUCTS: Record<string, { name: string; price: string; imageUrl: string; description: string }> = {
+    prod_wireless_earbuds: { name: 'Wireless Earbuds', price: '$49.99', imageUrl: 'https://shop.example.com/images/earbuds.jpg', description: 'Premium noise-cancelling earbuds with 24-hour battery life and IPX5 water resistance.' },
+    prod_smart_watch: { name: 'Smart Watch Pro', price: '$199.99', imageUrl: 'https://shop.example.com/images/watch.jpg', description: 'Advanced fitness tracking with heart rate, GPS, sleep monitoring, and 5-day battery.' },
+};
+
+async function sendProductDetail(to: string, productId: string) {
+    const product = PRODUCTS[productId];
+    if (!product) return;
+
+    await client.messages.image({
+        to,
+        body: {
+            link: product.imageUrl,
+            caption: `*${product.name}* - ${product.price}\n\n${product.description}`,
+        },
+    });
+
+    await client.messages.interactive({
+        to,
+        body: {
+            type: 'button',
+            body: { text: `Would you like to order ${product.name}?` },
+            action: {
+                buttons: [
+                    { type: 'reply', reply: { id: `buy_${productId}`, title: 'Buy Now' } },
+                    { type: 'reply', reply: { id: 'browse_more', title: 'Browse More' } },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 7. Integrasikan dengan Sistem Pesanan Anda
+
+Tangani event siklus hidup pesanan dari backend Anda.
+
+```typescript
+// Call these from your order management system
+async function onOrderCreated(order: Order) {
+    await sendOrderConfirmation(order);
+}
+
+async function onOrderShipped(customerPhone: string, orderId: string, trackingUrl: string) {
+    await sendShippingUpdate(customerPhone, orderId, trackingUrl);
+}
+
+async function onOrderDelivered(customerPhone: string, orderId: string, photoUrl?: string) {
+    await sendDeliveryConfirmation(customerPhone, orderId, photoUrl);
+}
+```
+
+## Contoh Kode Lengkap
+
+Sistem di atas mencakup seluruh siklus notifikasi e-commerce:
+
+1. **Konfirmasi pesanan** lewat pesan template berisi nama pelanggan, ID pesanan, dan total
+2. **Update pengiriman** lewat template dengan URL pelacakan
+3. **Konfirmasi barang sampai** dengan foto bukti pengiriman dan rating kepuasan
+4. **Penelusuran katalog produk** dengan list interaktif
+5. **Detail produk** dengan gambar serta tombol beli/telusuri
+
+Method SDK utama yang dipakai:
+
+- `client.messages.template()` untuk notifikasi pesanan transaksional
+- `client.messages.interactive()` dengan `type: 'list'` untuk katalog produk
+- `client.messages.interactive()` dengan `type: 'button'` untuk aksi cepat
+- `client.messages.image()` untuk foto produk dan konfirmasi barang sampai
+
+## Langkah Selanjutnya
+
+- [Messages API](/id/api/messages/) -- semua jenis pesan, termasuk media dan interaktif
+- [Templates API](/id/api/templates/) -- buat template konfirmasi pesanan dan pengiriman
+- [Ringkasan Webhook](/id/webhooks/overview/) -- lacak status pengiriman dan balasan pelanggan

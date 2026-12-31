@@ -23,6 +23,7 @@
         "docs:check-snippets": "node scripts/check-doc-snippets.mjs README.md website/src/content/docs/getting-started/migrate-from-whatsapp-nodejs-sdk.mdx website/src/content/docs/guides/testing.mdx website/src/content/docs/api/message-history.mdx website/src/content/docs/api/contact-book.mdx website/src/content/docs/api/thread-control.mdx",
         "docs:check-builder": "node scripts/check-builder-code.mjs",
         "docs:check-api": "node scripts/check-doc-snippets.mjs --api-only docs/*.md website/src/content/docs/*.mdx website/src/content/docs/*/*.mdx",
+        "docs:check-translations": "node scripts/check-translations.mjs",
         "changeset": "changeset",
         "changeset:version": "changeset version",
         "changeset:publish": "changeset publish",
@@ -145,7 +146,7 @@
         "yaml": "^2.9.0"
     },
     "lint-staged": {
-        "*.{js,jsx,ts,tsx,json}": "biome check --write --"
+        "*.{js,jsx,ts,tsx,json}": "biome check --write --no-errors-on-unmatched --"
     },
     "config": {
         "commitizen": {

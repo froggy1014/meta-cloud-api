@@ -1,0 +1,305 @@
+---
+title: WhatsApp Appointment Booking Bot
+description: "Node.js से WhatsApp appointment booking bot बनाएँ: list में time slots दिखाएँ, booking confirm करें और टेम्पलेट reminder भेजें।"
+---
+
+## आप क्या बनाएँगे
+
+एक appointment scheduling system, जिसमें customers खाली time slots देख सकते हैं, appointments book कर सकते हैं, confirmations पा सकते हैं और automated reminders ले सकते हैं -- सब कुछ WhatsApp पर। यह system तारीख और समय चुनने के लिए interactive list messages, confirmations और reminders के लिए template messages, और conversation flow संभालने के लिए webhook processing इस्तेमाल करता है।
+
+## Architecture
+
+data flow ऐसे चलता है:
+
+1. customer appointment book करने के लिए आपके WhatsApp Business number पर message भेजता है।
+2. आपका server interactive list में उपलब्ध service types भेजता है।
+3. customer कोई service चुनता है, फिर दूसरी list से तारीख और time slot चुनता है।
+4. system appointment की details वाले template message से booking confirm करता है।
+5. एक scheduled job appointment से 24 घंटे और 1 घंटे पहले reminder templates भेजता है।
+6. customers confirmation message का जवाब देकर reschedule या cancel कर सकते हैं।
+
+## Step-by-Step Implementation
+
+### 1. SDK Initialize करें
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+import { ComponentTypesEnum, LanguagesEnum, ParametersTypesEnum } from 'meta-cloud-api/enums';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID!,
+});
+```
+
+### 2. उपलब्ध Services दिखाएँ
+
+जब कोई customer booking शुरू करे, तो service menu दिखाएँ।
+
+```typescript
+async function sendServiceMenu(to: string) {
+    await client.messages.interactive({
+        to,
+        body: {
+            type: 'list',
+            header: { type: 'text', text: 'Book an Appointment' },
+            body: {
+                text: 'Select the service you would like to book. We will then show you available dates and times.',
+            },
+            action: {
+                button: 'View Services',
+                sections: [
+                    {
+                        title: 'Consultations',
+                        rows: [
+                            { id: 'svc_general', title: 'General Consultation', description: '30 min - $50' },
+                            { id: 'svc_followup', title: 'Follow-Up Visit', description: '15 min - $30' },
+                        ],
+                    },
+                    {
+                        title: 'Specialized',
+                        rows: [
+                            { id: 'svc_specialist', title: 'Specialist Consultation', description: '45 min - $100' },
+                            { id: 'svc_assessment', title: 'Full Assessment', description: '60 min - $150' },
+                        ],
+                    },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 3. खाली Time Slots दिखाएँ
+
+customer के service चुनने के बाद उपलब्ध तारीखें और समय दिखाएँ। production में असली availability के लिए आप अपने calendar system से पूछेंगे।
+
+```typescript
+function getAvailableSlots(): Array<{ id: string; title: string; description: string }> {
+    // In production, query your calendar/booking system here
+    const slots = [];
+    const today = new Date();
+    for (let day = 1; day <= 3; day++) {
+        const date = new Date(today);
+        date.setDate(today.getDate() + day);
+        const dateStr = date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+        for (const time of ['9:00 AM', '11:00 AM', '2:00 PM']) {
+            slots.push({
+                id: `slot_${day}_${time.replace(/[: ]/g, '')}`,
+                title: `${dateStr} at ${time}`,
+                description: 'Available',
+            });
+        }
+    }
+    return slots;
+}
+
+async function sendTimeSlots(to: string, serviceId: string) {
+    const slots = getAvailableSlots();
+
+    await client.messages.interactive({
+        to,
+        body: {
+            type: 'list',
+            body: {
+                text: 'Choose your preferred date and time from the available slots below.',
+            },
+            action: {
+                button: 'View Times',
+                sections: [
+                    {
+                        title: 'Available Slots',
+                        rows: slots.slice(0, 10), // WhatsApp allows up to 10 rows per section
+                    },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 4. Booking Confirm करें
+
+customer के slot चुनते ही template message से appointment confirm करें।
+
+```typescript
+interface Appointment {
+    id: string;
+    customerPhone: string;
+    customerName: string;
+    service: string;
+    dateTime: string;
+    location: string;
+}
+
+async function confirmBooking(appointment: Appointment) {
+    await client.messages.template({
+        to: appointment.customerPhone,
+        body: {
+            name: 'appointment_confirmation',
+            language: { policy: 'deterministic', code: LanguagesEnum.English_US },
+            components: [
+                {
+                    type: ComponentTypesEnum.Body,
+                    parameters: [
+                        { type: ParametersTypesEnum.Text, text: appointment.customerName },
+                        { type: ParametersTypesEnum.Text, text: appointment.service },
+                        { type: ParametersTypesEnum.Text, text: appointment.dateTime },
+                        { type: ParametersTypesEnum.Text, text: appointment.location },
+                    ],
+                },
+            ],
+        },
+    });
+
+    // Follow up with reschedule/cancel options
+    await client.messages.interactive({
+        to: appointment.customerPhone,
+        body: {
+            type: 'button',
+            body: { text: 'Need to make changes to your appointment?' },
+            action: {
+                buttons: [
+                    { type: 'reply', reply: { id: `reschedule_${appointment.id}`, title: 'Reschedule' } },
+                    { type: 'reply', reply: { id: `cancel_${appointment.id}`, title: 'Cancel' } },
+                ],
+            },
+        },
+    });
+}
+```
+
+### 5. Appointment Reminders भेजें
+
+appointment से पहले reminders भेजने के लिए scheduled job इस्तेमाल करें।
+
+```typescript
+async function sendReminder(appointment: Appointment, hoursUntil: number) {
+    const urgency = hoursUntil <= 1 ? 'starting soon' : `in ${hoursUntil} hours`;
+
+    await client.messages.template({
+        to: appointment.customerPhone,
+        body: {
+            name: 'appointment_reminder',
+            language: { policy: 'deterministic', code: LanguagesEnum.English_US },
+            components: [
+                {
+                    type: ComponentTypesEnum.Body,
+                    parameters: [
+                        { type: ParametersTypesEnum.Text, text: appointment.customerName },
+                        { type: ParametersTypesEnum.Text, text: appointment.service },
+                        { type: ParametersTypesEnum.Text, text: urgency },
+                        { type: ParametersTypesEnum.Text, text: appointment.location },
+                    ],
+                },
+            ],
+        },
+    });
+}
+
+// Example: run this on a schedule (e.g., cron job every 15 minutes)
+async function checkAndSendReminders(appointments: Appointment[]) {
+    const now = Date.now();
+    for (const appt of appointments) {
+        const apptTime = new Date(appt.dateTime).getTime();
+        const hoursUntil = (apptTime - now) / (1000 * 60 * 60);
+
+        if (hoursUntil > 23.5 && hoursUntil <= 24.5) {
+            await sendReminder(appt, 24);
+        } else if (hoursUntil > 0.5 && hoursUntil <= 1.5) {
+            await sendReminder(appt, 1);
+        }
+    }
+}
+```
+
+### 6. Webhook Responses Handle करें
+
+booking flow चलाने के लिए customer के interactions process करें।
+
+```typescript
+import express from 'express';
+
+const app = express();
+app.use(express.json());
+
+// In-memory session store (use a database in production)
+const sessions: Record<string, { step: string; serviceId?: string }> = {};
+
+app.post('/webhook', async (req, res) => {
+    res.sendStatus(200);
+
+    const entry = req.body.entry?.[0];
+    const change = entry?.changes?.[0]?.value;
+    const message = change?.messages?.[0];
+    if (!message) return;
+
+    const from = message.from;
+
+    if (message.type === 'text') {
+        const text = message.text.body.toLowerCase().trim();
+        if (text === 'book' || text === 'appointment' || text === 'schedule') {
+            sessions[from] = { step: 'select_service' };
+            await sendServiceMenu(from);
+        }
+    } else if (message.type === 'interactive') {
+        const id = message.interactive.button_reply?.id
+            || message.interactive.list_reply?.id;
+
+        if (id?.startsWith('svc_')) {
+            sessions[from] = { step: 'select_time', serviceId: id };
+            await sendTimeSlots(from, id);
+        } else if (id?.startsWith('slot_')) {
+            const session = sessions[from];
+            if (session?.serviceId) {
+                const appointment: Appointment = {
+                    id: `appt_${Date.now()}`,
+                    customerPhone: from,
+                    customerName: 'Customer', // Look up from your database
+                    service: session.serviceId.replace('svc_', '').replace('_', ' '),
+                    dateTime: '2026-03-24T09:00:00', // Parse from selected slot
+                    location: '123 Health St, Suite 200',
+                };
+                await confirmBooking(appointment);
+                delete sessions[from];
+            }
+        } else if (id?.startsWith('reschedule_')) {
+            sessions[from] = { step: 'select_service' };
+            await client.messages.text({ to: from, body: 'No problem! Let\'s find a new time.' });
+            await sendServiceMenu(from);
+        } else if (id?.startsWith('cancel_')) {
+            await client.messages.text({
+                to: from,
+                body: 'Your appointment has been cancelled. Reply "book" anytime to schedule a new one.',
+            });
+        }
+    }
+});
+
+app.listen(3000, () => console.log('Booking service running on port 3000'));
+```
+
+## पूरा Code उदाहरण
+
+ऊपर वाला system appointment booking का पूरा workflow देता है:
+
+1. **Service selection** interactive list messages से
+2. **Time slot browsing** dynamically बनी availability के साथ
+3. **Booking confirmation** appointment details वाले template messages से
+4. **Automated reminders** appointment से 24 घंटे और 1 घंटे पहले
+5. **Reschedule और cancel** support, interactive button replies के ज़रिए
+6. **Conversational flow**, session state और webhook processing से manage किया गया
+
+इस्तेमाल हुए मुख्य SDK methods:
+
+- service और समय चुनने के लिए `type: 'list'` के साथ `client.messages.interactive()`
+- reschedule/cancel options के लिए `type: 'button'` के साथ `client.messages.interactive()`
+- booking confirmations और reminders के लिए `client.messages.template()`
+- बातचीत वाले जवाबों के लिए `client.messages.text()`
+
+## अगले कदम
+
+- [Messages API](/hi/api/messages/) -- interactive और template messages का पूरा reference
+- [Templates API](/hi/api/templates/) -- appointment confirmation और reminder templates बनाएँ
+- [Webhook का परिचय](/hi/webhooks/overview/) -- अपने booking server के लिए webhook processing सेट करें

@@ -1,0 +1,421 @@
+---
+title: Configuração
+description: "Todas as opções do cliente meta-cloud-api: credenciais, versão da Graph API, timeouts, novas tentativas, logs e variáveis de ambiente."
+---
+
+Aprenda a configurar o meta-cloud-api conforme as suas necessidades, com opções avançadas e boas práticas.
+
+## Configuração básica
+
+A configuração mínima exige apenas um access token e um phone number ID:
+
+```typescript
+import WhatsApp from 'meta-cloud-api';
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+});
+```
+
+## Opções de configuração
+
+### Opções obrigatórias
+
+| Opção | Tipo | Descrição |
+|--------|------|-------------|
+| `accessToken` | `string` | Seu access token da Meta, obtido no Developer Portal |
+| `phoneNumberId` | `number` | O ID do número de telefone do seu WhatsApp Business |
+
+### Opções opcionais
+
+| Opção | Tipo | Padrão | Descrição |
+|--------|------|---------|-------------|
+| `businessAcctId` | `string` | `undefined` | O ID da sua WhatsApp Business Account (obrigatório em algumas APIs) |
+| `apiVersion` | `string` | `'v21.0'` | Versão da Meta Graph API a ser usada |
+| `appId` | `string` | `undefined` | ID do aplicativo no Meta for Developers |
+| `appSecret` | `string` | `undefined` | Segredo do aplicativo no Meta for Developers |
+| `webhookVerificationToken` | `string` | `undefined` | Token para verificação da URL do webhook |
+| `requestTimeout` | `number` | `undefined` | Timeout das requisições em milissegundos |
+| `retry` | `RetryConfig` | `undefined` | Configuração de novas tentativas automáticas para erros de throttling |
+| `onRateLimitInfo` | `(info, context) => void` | `undefined` | Chamado com os headers de limite de taxa já interpretados de cada resposta que os contém ([guia](/pt-br/guides/production-helpers/#atenção-aos-limites-de-taxa)) |
+| `fetch` | `typeof fetch` | `fetch` global | Fetch personalizado para todas as requisições: proxies, tracing, dublês de teste ([abaixo](#fetch-personalizado-e-proxies)) |
+| `onRequest` | `(context) => void` | `undefined` | Chamado antes de cada requisição com método, URL, headers ocultados, body e tentativa ([abaixo](#hooks-de-requisição-e-resposta)) |
+| `onResponse` | `(context) => void` | `undefined` | Chamado após cada resposta com status, headers e duração ([abaixo](#hooks-de-requisição-e-resposta)) |
+| `debug` | `boolean` | `false` | Ativa os logs de depuração |
+
+### Exemplo de configuração completa
+
+```typescript
+const client = new WhatsApp({
+    // Required
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+
+    // Optional
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+    apiVersion: 'v21.0',
+    debug: true,
+    requestTimeout: 60000, // 60 seconds
+    retry: {
+        maxAttempts: 5,
+        backoff: 'exponential',
+        initialDelayMs: 1000,
+    },
+});
+```
+
+## Configuração por ambiente
+
+### Ambiente de desenvolvimento
+
+```typescript
+// config/development.ts
+export const devConfig = {
+    accessToken: process.env.DEV_CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.DEV_WA_PHONE_NUMBER_ID),
+    debug: true,
+    requestTimeout: 60000,
+};
+```
+
+### Ambiente de produção
+
+```typescript
+// config/production.ts
+export const prodConfig = {
+    accessToken: process.env.PROD_CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.PROD_WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.PROD_WA_BUSINESS_ACCOUNT_ID,
+    requestTimeout: 30000,
+    retry: { maxAttempts: 3 },
+};
+```
+
+### Factory de configuração
+
+```typescript
+// config/index.ts
+import { devConfig } from './development';
+import { prodConfig } from './production';
+
+export function createWhatsAppClient() {
+    const config = process.env.NODE_ENV === 'production'
+        ? prodConfig
+        : devConfig;
+
+    return new WhatsApp(config);
+}
+```
+
+## Configuração de logs
+
+### Logs de depuração
+
+Por padrão, o SDK não registra nada. Defina a variável de ambiente `DEBUG` como `true` para exibir a saída de depuração:
+
+```bash
+DEBUG=true node index.js
+```
+
+### Logger personalizado
+
+Você pode integrar o SDK ao seu próprio sistema de logs:
+
+```typescript
+import winston from 'winston';
+
+const logger = winston.createLogger({
+    level: 'info',
+    format: winston.format.json(),
+    transports: [
+        new winston.transports.File({ filename: 'whatsapp.log' }),
+    ],
+});
+
+// Use the logger in your application code
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+});
+
+try {
+    await client.messages.text({ to: '15551234567', body: 'Hello' });
+    logger.info('Message sent successfully');
+} catch (error) {
+    logger.error('Failed to send message', { error });
+}
+```
+
+## Configuração de novas tentativas
+
+Configure novas tentativas automáticas para erros de throttling (limites de taxa). Quando a API do WhatsApp retorna um `WhatsAppThrottlingError`, o SDK tenta novamente de forma automática, com backoff:
+
+```typescript
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    retry: {
+        maxAttempts: 3,           // Including initial attempt (default: 3)
+        backoff: 'exponential',   // 'exponential' or 'fixed' (default: 'exponential')
+        initialDelayMs: 1000,     // Delay before first retry (default: 1000)
+        respectServerDelay: true, // Wait as long as Meta asks (default: true)
+        maxServerDelayMs: 30000,  // Cap for a server-provided wait (default: 30000)
+    },
+});
+```
+
+**Tempos de espera informados pelo servidor:** quando uma resposta com throttling traz `Retry-After` (segundos) ou uma
+entrada `X-Business-Use-Case-Usage` com `estimated_time_to_regain_access` (minutos), a nova tentativa espera
+o maior valor entre o atraso de backoff e esse tempo, limitado a `maxServerDelayMs`. O número de tentativas
+nunca muda. Uma espera maior que o limite é encurtada, então a nova tentativa pode sofrer throttling outra vez: leia
+`error.rateLimit.retryDelayMs` no `WhatsAppThrottlingError` final para reagendar o trabalho. Defina
+`respectServerDelay: false` para usar apenas o atraso de backoff.
+
+**Estratégias de backoff:**
+
+| Estratégia | Comportamento |
+|---|---|
+| `exponential` (padrão) | O atraso dobra a cada tentativa: 1s → 2s → 4s → ... |
+| `fixed` | Atraso constante entre as tentativas |
+
+```typescript
+// Aggressive retry for critical messages
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    retry: {
+        maxAttempts: 5,
+        backoff: 'exponential',
+        initialDelayMs: 500,
+    },
+});
+
+// Simple fixed retry
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    retry: {
+        maxAttempts: 3,
+        backoff: 'fixed',
+        initialDelayMs: 2000,
+    },
+});
+```
+
+## Configuração de timeout
+
+Defina um timeout para as requisições e evite que elas fiquem travadas:
+
+```typescript
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    requestTimeout: 45000, // 45 seconds
+});
+```
+
+:::caution[Considerações sobre timeout]
+- **Uploads de mídia**: use um timeout maior (60s+) para arquivos grandes
+- **Operações com modelos**: o timeout padrão (30s) é suficiente
+- **Envio de mensagens**: um timeout de 10-15s costuma bastar
+:::
+
+## Hooks de requisição e resposta
+
+Observe todas as requisições feitas pelo SDK sem precisar envolver cada chamada. `onRequest` é executado antes de a
+requisição ser enviada; `onResponse` é executado depois que os headers da resposta chegam, seja qual for o status code.
+Ambos são aguardados (await), e os erros que lançarem são registrados em log e ignorados; assim, um logger com falha nunca faz um
+envio falhar.
+
+```typescript
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    onRequest: ({ method, url, attempt }) => {
+        console.log(`→ ${method} ${url}${attempt > 1 ? ` (retry ${attempt})` : ''}`);
+    },
+    onResponse: ({ method, url, statusCode, durationMs, responseHeaders }) => {
+        console.log(`← ${statusCode} ${method} ${url} in ${durationMs}ms`, responseHeaders['x-fb-trace-id']);
+    },
+});
+```
+
+O contexto da requisição contém `method`, `url`, `headers` (com `Authorization` ocultado como
+`Bearer ***`), `body` (a string JSON, o `FormData` ou a string codificada em URL passada ao `fetch`) e
+`attempt` (maior que 1 apenas quando uma requisição com throttling é refeita). O contexto da resposta adiciona
+`statusCode`, `responseHeaders` (nomes em minúsculas) e `durationMs`.
+
+`onResponse` não é chamado quando nenhuma resposta chega (timeout, falha de DNS, recusa do proxy); essas
+requisições são rejeitadas com `WhatsAppNetworkError`. Para interpretar `X-App-Usage` e `Retry-After`, use
+[`onRateLimitInfo`](/pt-br/guides/production-helpers/#atenção-aos-limites-de-taxa) em vez de interpretar os headers aqui.
+
+## Fetch personalizado e proxies
+
+Toda requisição passa pelo `fetch`. Por padrão, o SDK consulta `globalThis.fetch` a cada chamada.
+Passe o seu próprio `fetch` para enviar requisições por um proxy, envolvê-las em tracing ou respondê-las em
+testes sem mexer no global:
+
+```typescript
+import { ProxyAgent } from 'undici';
+
+const dispatcher = new ProxyAgent('http://proxy.internal:8080');
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    fetch: (input, init) => fetch(input, { ...init, dispatcher } as RequestInit),
+});
+```
+
+O SDK o chama como `fetch(url, { method, headers, body, signal })`, com o header `Authorization`
+já definido e `signal` vinculado a `requestTimeout`. Os downloads de mídia de `lookaside.fbsbx.com`
+usam a mesma função. Retorne um `Response` padrão; o SDK lê dele `status`, `headers` e o body.
+
+:::tip[Testes]
+`createMockCloudApi()`, de `meta-cloud-api/testing`, expõe `mock.fetch`; assim, `new WhatsApp({ ..., fetch: mock.fetch })`
+intercepta um único cliente sem substituir `globalThis.fetch`.
+:::
+
+## Configuração da versão da API
+
+Especifique qual versão da Meta Graph API usar:
+
+```typescript
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    apiVersion: 'v21.0', // Use specific version
+});
+```
+
+:::tip[Fixação de versão]
+Fixe uma versão específica da API em produção para evitar mudanças incompatíveis inesperadas quando a Meta atualizar a API.
+:::
+
+## Várias instâncias do cliente
+
+Você pode criar várias instâncias do cliente para números de telefone diferentes:
+
+```typescript
+const salesClient = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.SALES_PHONE_NUMBER_ID),
+});
+
+const supportClient = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.SUPPORT_PHONE_NUMBER_ID),
+});
+
+// Send from different numbers
+await salesClient.messages.text({ to: '15551234567', body: 'Sales message' });
+await supportClient.messages.text({ to: '15551234567', body: 'Support message' });
+```
+
+## Validação
+
+Use Zod ou bibliotecas semelhantes para validar a configuração:
+
+```typescript
+import { z } from 'zod';
+
+const ConfigSchema = z.object({
+    accessToken: z.string().min(1, 'Access token is required'),
+    phoneNumberId: z.number().positive('Phone number ID must be positive'),
+    businessAcctId: z.string().optional(),
+    apiVersion: z.string().default('v21.0'),
+    debug: z.boolean().default(false),
+    requestTimeout: z.number().positive().default(30000),
+});
+
+type Config = z.infer<typeof ConfigSchema>;
+
+export function createValidatedClient(config: Config) {
+    const validated = ConfigSchema.parse(config);
+    return new WhatsApp(validated);
+}
+
+// Usage
+const client = createValidatedClient({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+});
+```
+
+## Boas práticas
+
+### 1. Use variáveis de ambiente
+
+Nunca deixe credenciais fixas no código:
+
+```typescript
+// ❌ Bad: Hardcoded credentials
+const client = new WhatsApp({
+    accessToken: 'EAABsbCS1iHgBO...',
+    phoneNumberId: 123456789,
+});
+
+// ✅ Good: Environment variables
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+});
+```
+
+### 2. Configuração com tipagem segura
+
+Use TypeScript para ter segurança em tempo de compilação:
+
+```typescript
+import type { WhatsAppConfig } from 'meta-cloud-api/types';
+
+const config: WhatsAppConfig = {
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    debug: false, // TypeScript rejects unknown options
+};
+
+const client = new WhatsApp(config);
+```
+
+### 3. Centralize a configuração
+
+Mantenha a configuração em um só lugar:
+
+```typescript
+// config/whatsapp.ts
+export const whatsappConfig = {
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+    businessAcctId: process.env.WA_BUSINESS_ACCOUNT_ID,
+    debug: process.env.DEBUG === 'true',
+    requestTimeout: Number(process.env.REQUEST_TIMEOUT) || 30000,
+};
+
+// Usage in multiple files
+import { whatsappConfig } from './config/whatsapp';
+const client = new WhatsApp(whatsappConfig);
+```
+
+### 4. Trate configurações ausentes
+
+Valide as variáveis obrigatórias na inicialização:
+
+```typescript
+function validateConfig() {
+    const required = ['CLOUD_API_ACCESS_TOKEN', 'WA_PHONE_NUMBER_ID'];
+    const missing = required.filter(key => !process.env[key]);
+
+    if (missing.length > 0) {
+        throw new Error(`Missing required env vars: ${missing.join(', ')}`);
+    }
+}
+
+validateConfig();
+
+const client = new WhatsApp({
+    accessToken: process.env.CLOUD_API_ACCESS_TOKEN!,
+    phoneNumberId: Number(process.env.WA_PHONE_NUMBER_ID),
+});
+```

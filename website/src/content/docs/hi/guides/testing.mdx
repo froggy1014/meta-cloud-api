@@ -1,0 +1,268 @@
+---
+title: बिना Meta Account के WhatsApp Bot Test करें
+description: webhook factories, signed requests, encrypted Flow requests और in-memory Graph API से बिना Meta account के WhatsApp bots test करें।
+sidebar:
+    label: Testing गाइड
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+`meta-cloud-api/testing` से आप बिना Meta app, phone number या network access के किसी bot को शुरू से आखिर तक test कर सकते हैं। यह SDK के साथ ही आता है (अलग से कुछ install नहीं करना) और आपको ये देता है:
+
+| Helper | क्या करता है |
+| --- | --- |
+| `createTextMessageWebhook()` और उसके साथी | ठीक वही webhook JSON बनाते हैं जो Meta post करता है, SDK के अपने webhook types के साथ |
+| `createSignedWebhookRequest()` | payload को सही `X-Hub-Signature-256` वाली `Request` में लपेटता है |
+| `createFlowRequest()` / `decryptFlowResponse()` | Flow endpoint की request को Meta की तरह encrypt करते हैं और encrypted reply पढ़ते हैं |
+| `createMockCloudApi()` | एक in-memory Graph API: SDK की भेजी हर request record करता है और असली जैसे responses या Meta errors से जवाब देता है |
+
+सब कुछ सिर्फ़ Web APIs (`fetch`, `Request`, Web Crypto) पर चलता है, इसलिए helpers Node.js, Bun, Deno और Cloudflare Workers पर, Vitest, Jest, `node:test` या `bun test` के साथ चलते हैं।
+
+## bot का एक पूरा test
+
+मान लीजिए आपका bot हर text message का जवाब देता है। यह test उसे एक signed webhook भेजता है और जाँचता है कि bot ने वापस क्या भेजा, आपके अपने किसी mock के बिना (यहाँ bot को test के अंदर ही लिखा गया है; project में वह अपने अलग module में रहता है):
+
+```typescript
+// src/bot.test.ts
+import { WebhookProcessor } from 'meta-cloud-api';
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import {
+    createMockCloudApi,
+    createSignedWebhookRequest,
+    createTextMessageWebhook,
+    type MockCloudApi,
+} from 'meta-cloud-api/testing';
+
+// The bot under test (normally imported from src/bot.ts)
+function createBot(config: { accessToken: string; phoneNumberId: number; appSecret: string }) {
+    const processor = new WebhookProcessor({ ...config, verifyWebhookSignature: true });
+
+    processor.onText(async (whatsapp, { message }) => {
+        await whatsapp.messages.text({ to: message.from, body: `You said: ${message.text.body}` });
+    });
+
+    return processor;
+}
+
+const APP_SECRET = 'test-app-secret';
+let api: MockCloudApi;
+
+beforeEach(() => {
+    api = createMockCloudApi().install(); // routes the SDK's fetch calls to the mock
+});
+
+afterEach(() => {
+    api.restore(); // puts the real fetch back
+});
+
+it('echoes text messages', async () => {
+    const bot = createBot({ accessToken: 'test-token', phoneNumberId: 1234567890, appSecret: APP_SECRET });
+
+    const request = await createSignedWebhookRequest(
+        createTextMessageWebhook({ from: '15551234567', text: 'hello' }),
+        { appSecret: APP_SECRET },
+    );
+    const response = await bot.processWebhook(request);
+
+    expect(response.status).toBe(200);
+    expect(api.sentMessages()).toEqual([
+        expect.objectContaining({ to: '15551234567', type: 'text', text: expect.objectContaining({ body: 'You said: hello' }) }),
+    ]);
+});
+```
+
+<Aside type="tip">
+`WebhookProcessor` आपके handlers से throw हुए errors को पकड़ लेता है, ताकि Meta webhook को दोबारा न भेजे। सिर्फ़ webhook response पर नहीं, बल्कि handler ने जो किया (भेजे गए messages, लिखा गया state) उस पर assert करें।
+</Aside>
+
+## Webhook payload factories
+
+हर factory SDK के webhook types (`WebhookPayload`, `TextMessage`, `StatusWebhook`, ...) वाला payload लौटाती है, इसलिए field के नाम में typo compile error बनता है, और नतीजा हर उस जगह पास किया जा सकता है जहाँ SDK को `WebhookPayload` चाहिए।
+
+| Factory | किस handler को भेजा जाता है | ज़रूरी options |
+| --- | --- | --- |
+| `createTextMessageWebhook` | `onText` | `from`, `text` |
+| `createImageMessageWebhook` | `onImage` | `from` (`mediaId`, `mimeType`, `caption`, `sha256`, `url` वैकल्पिक) |
+| `createButtonReplyWebhook` | `onInteractive` (`button_reply`) | `from`, `buttonId`, `title` |
+| `createListReplyWebhook` | `onInteractive` (`list_reply`) | `from`, `rowId`, `title` |
+| `createReactionWebhook` | `onReaction` | `from`, `messageId` (reaction हटाने के लिए `emoji` न दें) |
+| `createLocationWebhook` | `onLocation` | `from`, `latitude`, `longitude` |
+| `createStatusWebhook` | `onStatus` | `status` (`sent`, `delivered`, `read`, `failed`), `recipientId` |
+| `createMessageWebhook` | `message.type` के हिसाब से | कोई भी message object (video, document, order, ...) |
+| `createWebhookPayload` | उस field का handler | field का नाम और उसकी value |
+
+हर message factory `profileName`, `id` (डिफ़ॉल्ट एक random `wamid.`), `timestamp` (`Date` या Unix seconds; डिफ़ॉल्ट अभी का समय) और business वाली तरफ़ के `phoneNumberId`, `displayPhoneNumber` और `wabaId` भी लेती है। डिफ़ॉल्ट values `TEST_PHONE_NUMBER_ID`, `TEST_DISPLAY_PHONE_NUMBER` और `TEST_WABA_ID` के रूप में export होती हैं।
+
+```typescript
+import {
+    createButtonReplyWebhook,
+    createStatusWebhook,
+    createWebhookPayload,
+} from 'meta-cloud-api/testing';
+
+// The customer tapped "Yes" on the buttons you sent in wamid.question
+createButtonReplyWebhook({ from: '15551234567', buttonId: 'yes', title: 'Yes', contextMessageId: 'wamid.question' });
+
+// Your message failed (error 131026 is filled in unless you pass `errors`)
+createStatusWebhook({ status: 'failed', recipientId: '15551234567', messageId: 'wamid.sent' });
+
+// Any other webhook field, value typed by the field name
+createWebhookPayload('account_update', { event: 'VERIFIED_ACCOUNT' });
+createWebhookPayload('message_template_status_update', {
+    event: 'APPROVED',
+    message_template_id: 1234,
+    message_template_name: 'order_update',
+    message_template_language: 'en_US',
+    reason: 'NONE',
+});
+```
+
+message को पूरे types के साथ वापस निकालें:
+
+```typescript
+import { createTextMessageWebhook } from 'meta-cloud-api/testing';
+
+const payload = createTextMessageWebhook({ from: '15551234567', text: 'hi' });
+const message = payload.entry[0]?.changes[0]?.value.messages[0]; // TextMessage | undefined
+```
+
+## Signed webhook requests
+
+`createSignedWebhookRequest(payload, { appSecret, url?, headers? })` एक web `Request` लौटाता है, जिसे Meta की तरह ठीक उसी body के HMAC-SHA256 से sign किया गया होता है। इसे `verifyWebhookSignature: true` के साथ इस्तेमाल करें, ताकि आपके tests production configuration को cover करें। body को byte-दर-byte sign करने के लिए string पास करें, और डिफ़ॉल्ट values बदलने के लिए `headers` दें (जैसे गलत signature test करने के लिए)।
+
+यही request webhook handler के साथ भी काम करती है:
+
+```typescript
+import { fetchWebhookHandler } from 'meta-cloud-api';
+import { createSignedWebhookRequest, createTextMessageWebhook } from 'meta-cloud-api/testing';
+
+const webhook = fetchWebhookHandler({ accessToken: 'test-token', phoneNumberId: 1, appSecret: 'secret', verifyWebhookSignature: true });
+webhook.processor.onText(async () => {
+    /* ... */
+});
+
+const response = await webhook.POST(
+    await createSignedWebhookRequest(createTextMessageWebhook({ from: '15551234567', text: 'hi' }), { appSecret: 'secret' }),
+);
+```
+
+Express के लिए वही body और `x-hub-signature-256` header `supertest` से भेजें (उन्हें `await request.text()` और `request.headers.get('x-hub-signature-256')` से पढ़ें)।
+
+## WhatsApp Flows
+
+`createFlowRequest(body, { publicKey, appSecret?, url? })` Flow endpoint की request को Meta की तरह encrypt करता है (data के लिए AES-128-GCM, AES key के लिए आपकी public key के साथ RSA-OAEP SHA-256) और उसे sign करता है। नतीजे में `request` और reply पढ़ने के लिए ज़रूरी keys होती हैं। `generateFlowKeyPair()` Web Crypto से एक अस्थायी key pair बनाता है; `generateEncryption()` से बनी keys भी चलती हैं।
+
+```typescript
+import { FlowTypeEnum, WebhookProcessor } from 'meta-cloud-api';
+import { createFlowRequest, generateFlowKeyPair } from 'meta-cloud-api/testing';
+import { expect, it } from 'vitest';
+
+it('answers the START screen', async () => {
+    const keys = await generateFlowKeyPair();
+    const processor = new WebhookProcessor({
+        accessToken: 'test-token',
+        phoneNumberId: 1,
+        appSecret: 'secret',
+        privatePem: keys.privatePem,
+    });
+    processor.onFlow(FlowTypeEnum.Change, (_wa, request) => ({
+        screen: 'CONFIRM',
+        data: { name: request.data?.name },
+    }));
+
+    // action defaults to 'data_exchange', version to '3.0'
+    const flow = await createFlowRequest(
+        { screen: 'START', data: { name: 'Ada' } },
+        { publicKey: keys.publicPem, appSecret: 'secret' },
+    );
+    const response = await processor.processFlow(flow.request);
+
+    expect(await flow.decryptResponse(response)).toEqual({ screen: 'CONFIRM', data: { name: 'Ada' } });
+});
+```
+
+`{ action: 'ping' }` health check को test करता है। `decryptFlowResponse(response, keys)`, `flow.decryptResponse` का standalone रूप है; यह string, `processFlow()` का result या fetch का `Response` लेता है, और plain JSON replies (error acknowledgements) को वैसे ही parse करता है।
+
+## Mock Graph API
+
+`createMockCloudApi(options?)` एक `MockCloudApi` लौटाता है। `install()`, `globalThis.fetch` को बदल देता है (SDK हर request इसी से भेजता है), `restore()` पिछला वाला वापस लगाता है, और जो code fetch function लेता है उसके लिए `mock.fetch` उपलब्ध है। दूसरे hosts की requests सीधे असली fetch पर चली जाती हैं।
+
+### डिफ़ॉल्ट responses
+
+| Request | Response |
+| --- | --- |
+| `POST /{PHONE_NUMBER_ID}/messages` | `{ messaging_product, contacts: [{ input, wa_id }], messages: [{ id: 'wamid.…' }] }` (read receipts और typing indicators के लिए `{ success: true }`) |
+| `POST /{PHONE_NUMBER_ID}/media` | `{ id }`; फ़ाइल `mock.media` में रखी जाती है |
+| `GET /{MEDIA_ID}` | upload की गई फ़ाइल के lookaside `url`, `mime_type`, `sha256` और `file_size` वाली media info |
+| `GET` से media का `url` | upload किए गए bytes |
+| `DELETE /{MEDIA_ID}` | `{ success: true }` |
+| `GET /{WABA_ID}/message_templates` | `options.templates` (डिफ़ॉल्ट: एक approved `hello_world`), `name`, `status`, `language`, `category`, `limit` से filter किया हुआ |
+| `POST /{WABA_ID}/message_templates` | `{ id, status: 'PENDING', category }` |
+| बाकी सब | एक Meta error (code 100), जो बताता है कि कौन-सा route जोड़ना है, इसलिए SDK throw करता है। इसके बजाय `{ success: true }` लौटाने के लिए `{ unhandled: 'success' }` पास करें |
+
+### Requests की जाँच
+
+```typescript
+import { createMockCloudApi } from 'meta-cloud-api/testing';
+
+const api = createMockCloudApi().install();
+
+api.requests; // every Graph API request: method, path (no API version), apiVersion, query, headers, bodyType, body
+api.sentMessages(); // parsed message payloads, read receipts left out
+api.sentMessages('interactive'); // filtered by type
+api.lastSentMessage();
+api.requestsTo('POST', '/:phoneNumberId/media'); // multipart bodies keep their File
+api.reset(); // forget requests, media and custom routes
+```
+
+### Custom routes
+
+`mock.on(method, path, handler, { times? })` मेल खाने वाली requests का जवाब देता है। paths का मिलान API version के बिना होता है; `:name` एक segment को capture करता है और `*` किसी भी एक segment से मेल खाता है; named groups वाला RegExp भी चलता है। सबसे नया route जीतता है। handler एक `Response`, कोई भी JSON value (status 200), या `undefined` लौटाता है; आखिरी वाले मामले में बात अगले route और आखिर में डिफ़ॉल्ट पर जाती है। `on()` एक function लौटाता है जो route को हटा देता है।
+
+```typescript
+import { createMockCloudApi } from 'meta-cloud-api/testing';
+
+const api = createMockCloudApi().install();
+
+api.on('GET', '/:phoneNumberId', ({ params }) => ({
+    id: params.phoneNumberId,
+    display_phone_number: '+1 555 010 0000',
+    verified_name: 'Test Shop',
+    quality_rating: 'GREEN',
+}));
+
+// Fail only the first send
+api.on('POST', '/:phoneNumberId/messages', () => new Response('upstream down', { status: 503 }), { times: 1 });
+```
+
+### Errors
+
+`mock.fail(method, path, error, { status?, times? })` Meta के error format में जवाब देता है, इसलिए SDK वही `WhatsAppError` subclass throw करता है जो वह production में करता। status डिफ़ॉल्ट रूप से auth codes के लिए 401, rate limits के लिए 429 और बाकी के लिए 400 होता है। `createMetaErrorResponse(error, status?)` आपके अपने handlers में इस्तेमाल के लिए `Response` बनाता है।
+
+```typescript
+import { WhatsApp, WhatsAppAuthorizationError, WhatsAppSendMessageError } from 'meta-cloud-api';
+import { createMockCloudApi } from 'meta-cloud-api/testing';
+import { expect } from 'vitest';
+
+const api = createMockCloudApi().install();
+const wa = new WhatsApp({ accessToken: 'test-token', phoneNumberId: 1, retry: { maxAttempts: 1 } });
+
+api.fail('POST', '/:phoneNumberId/messages', { code: 190, message: 'Invalid OAuth access token' });
+await expect(wa.messages.text({ to: '15551234567', body: 'hi' })).rejects.toBeInstanceOf(WhatsAppAuthorizationError);
+
+api.reset();
+api.fail('POST', '/:phoneNumberId/messages', { code: 131026, message: 'Message undeliverable' });
+await expect(wa.messages.text({ to: '15551234567', body: 'hi' })).rejects.toBeInstanceOf(WhatsAppSendMessageError);
+```
+
+<Aside type="caution">
+SDK rate limit errors (`WhatsAppThrottlingError`) पर backoff के साथ retry करता है, डिफ़ॉल्ट रूप से तीन कोशिशें। जिन tests में आप जानबूझकर throttling errors पैदा करते हैं, उनमें client को `retry: { maxAttempts: 1 }` दें, या fake timers इस्तेमाल करें।
+</Aside>
+
+## सुझाव
+
+- SDK हर request पर `globalThis.fetch` देखता है, इसलिए `install()` से पहले बने clients भी intercept होते हैं।
+- सिर्फ़ एक client को intercept करना हो तो `install()` छोड़ दें और `new WhatsApp({ ... })` को `fetch: api.fetch` पास करें।
+- mock install करने वाले tests को एक फ़ाइल के अंदर एक-एक करके चलाएँ (Vitest का डिफ़ॉल्ट); `globalThis.fetch` पूरे worker में साझा होता है।
+- Jest के लिए, Node.js 22+ पर डिफ़ॉल्ट `node` environment में यही code चलता है, जो `fetch`, `Request` और Web Crypto को globally देता है।
+- pure helpers (`extractMessageText`, `getInteractiveReply`, `isTextMessage`, ...) को unit test करने के लिए उन्हें किसी factory का `payload.entry[0]?.changes[0]?.value.messages[0]` पास करें।
