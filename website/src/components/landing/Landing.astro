@@ -29,65 +29,65 @@ const modules = [
     {
         group: 'Send',
         items: [
-            ['Messages', 'messages', '/api/messages'],
-            ['Media', 'media', '/api/media'],
-            ['Templates', 'templates', '/api/templates'],
-            ['Marketing messages', 'marketingMessages', '/api/marketing-messages'],
-            ['Flows', 'flows', '/api/flows'],
+            ['Messages', 'messages', '/api/messages/'],
+            ['Media', 'media', '/api/media/'],
+            ['Templates', 'templates', '/api/templates/'],
+            ['Marketing messages', 'marketingMessages', '/api/marketing-messages/'],
+            ['Flows', 'flows', '/api/flows/'],
         ],
     },
     {
         group: 'Talk',
         items: [
-            ['Calling', 'calling', '/api/calling'],
-            ['Groups', 'groups', '/api/groups'],
-            ['Thread control', 'threadControl', '/api/thread-control'],
-            ['Contact book', 'contactBook', '/api/contact-book'],
-            ['Block users', 'blockUsers', '/api/block-users'],
-            ['Message history', 'messageHistory', '/api/message-history'],
+            ['Calling', 'calling', '/api/calling/'],
+            ['Groups', 'groups', '/api/groups/'],
+            ['Thread control', 'threadControl', '/api/thread-control/'],
+            ['Contact book', 'contactBook', '/api/contact-book/'],
+            ['Block users', 'blockUsers', '/api/block-users/'],
+            ['Message history', 'messageHistory', '/api/message-history/'],
         ],
     },
     {
         group: 'Sell',
         items: [
-            ['Payments in India', 'payments', '/api/payments'],
-            ['Commerce settings', 'commerce', '/api/commerce-settings'],
-            ['QR codes', 'qrCode', '/api/qr-codes'],
-            ['Business profile', 'businessProfile', '/api/business-profile'],
+            ['Payments in India', 'payments', '/api/payments/'],
+            ['Commerce settings', 'commerce', '/api/commerce-settings/'],
+            ['QR codes', 'qrCode', '/api/qr-codes/'],
+            ['Business profile', 'businessProfile', '/api/business-profile/'],
         ],
     },
     {
         group: 'Run',
         items: [
-            ['Phone numbers', 'phoneNumbers', '/api/phone-numbers'],
-            ['Registration', 'registration', '/api/registration'],
-            ['Two-step verification', 'twoStepVerification', '/api/two-step-verification'],
-            ['WhatsApp accounts', 'waba', '/api/waba'],
-            ['Encryption', 'encryption', '/api/encryption'],
+            ['Phone numbers', 'phoneNumbers', '/api/phone-numbers/'],
+            ['Registration', 'registration', '/api/registration/'],
+            ['Two-step verification', 'twoStepVerification', '/api/two-step-verification/'],
+            ['WhatsApp accounts', 'waba', '/api/waba/'],
+            ['Encryption', 'encryption', '/api/encryption/'],
         ],
     },
 ];
 
 const frameworks = [
-    { id: 'next', label: 'Next.js', sample: parseSample(next), guide: '/guides/nextjs-app' },
-    { id: 'express', label: 'Express', sample: parseSample(express), guide: '/guides/express' },
-    { id: 'hono', label: 'Hono', sample: parseSample(hono), guide: '/guides/hono' },
-    { id: 'fastify', label: 'Fastify', sample: parseSample(fastify), guide: '/guides/fastify' },
-    { id: 'bun', label: 'Bun', sample: parseSample(bun), guide: '/guides/any-framework#bun' },
-    { id: 'deno', label: 'Deno', sample: parseSample(deno), guide: '/guides/any-framework#deno' },
+    { id: 'next', label: 'Next.js', sample: parseSample(next), guide: '/guides/nextjs-app/' },
+    { id: 'express', label: 'Express', sample: parseSample(express), guide: '/guides/express/' },
+    { id: 'hono', label: 'Hono', sample: parseSample(hono), guide: '/guides/hono/' },
+    { id: 'fastify', label: 'Fastify', sample: parseSample(fastify), guide: '/guides/fastify/' },
+    { id: 'bun', label: 'Bun', sample: parseSample(bun), guide: '/guides/any-framework/#bun' },
+    { id: 'deno', label: 'Deno', sample: parseSample(deno), guide: '/guides/any-framework/#deno' },
     {
         id: 'workers',
         label: 'Workers',
         sample: parseSample(workers),
-        guide: '/guides/any-framework#cloudflare-workers',
+        guide: '/guides/any-framework/#cloudflare-workers',
     },
     {
         id: 'sveltekit',
         label: 'SvelteKit',
         sample: parseSample(sveltekit),
-        guide: '/guides/any-framework#sveltekit',
+        guide: '/guides/any-framework/#sveltekit',
     },
-    { id: 'astro', label: 'Astro', sample: parseSample(astro), guide: '/guides/any-framework#astro' },
+    { id: 'astro', label: 'Astro', sample: parseSample(astro), guide: '/guides/any-framework/#astro' },
 ];
 ---
 
@@ -103,7 +103,7 @@ const frameworks = [
                         An open-source TypeScript SDK for Meta’s official API, with no runtime dependencies.
                     </p>
                     <div class="lp-actions">
-                        <a class="lp-primary" href="/getting-started/quick-start">Read the quick start</a>
+                        <a class="lp-primary" href="/getting-started/quick-start/">Read the quick start</a>
                         <button type="button" class="lp-copy" data-copy="npm install meta-cloud-api">
                             <code>npm install meta-cloud-api</code><span aria-live="polite">Copy</span>
                         </button>
@@ -192,11 +192,11 @@ const frameworks = [
                     message.
                 </p>
                 <p>
-                    Turn on <a href="/webhooks/overview">deduplication</a> when Meta redelivers, and
-                    <a href="/guides/production-helpers">retries</a> that wait as long as Meta asks.
+                    Turn on <a href="/webhooks/overview/">deduplication</a> when Meta redelivers, and
+                    <a href="/guides/production-helpers/">retries</a> that wait as long as Meta asks.
                 </p>
                 <p>
-                    Not in the list? If it can hand over a <code>Request</code>, <a href="/guides/any-framework">it connects in a
+                    Not in the list? If it can hand over a <code>Request</code>, <a href="/guides/any-framework/">it connects in a
                     line or two</a>.
                 </p>
             </div>
@@ -234,7 +234,7 @@ const frameworks = [
     <section class="lp-section lp-wrap" id="compare">
         <div class="lp-head">
             <h2>How it compares</h2>
-            <p>Three maintained TypeScript clients for the same official API.</p>
+            <p>Four maintained TypeScript clients for the same official API.</p>
         </div>
         <Compare />
     </section>
@@ -248,8 +248,8 @@ const frameworks = [
             </p>
             <CommandChat client:visible command="npm create whatsapp-app@latest my-bot" />
             <p class="lp-links">
-                <a href="/getting-started/create-whatsapp-app">About the starter</a>
-                <a href="/builder">Build a template or Flow</a>
+                <a href="/getting-started/create-whatsapp-app/">About the starter</a>
+                <a href="/builder/">Build a template or Flow</a>
                 <a href="https://playground.meta-cloud-api.site">Try it with a real phone</a>
                 <a href="https://github.com/froggy1014/meta-cloud-api-mcp">Use it from an MCP client</a>
             </p>

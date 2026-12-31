@@ -5,6 +5,79 @@ import Analytics from '@vercel/analytics/astro';
 import SpeedInsights from '@vercel/speed-insights/astro';
 
 const gaId = import.meta.env.PUBLIC_GA_ID;
+
+const { entry, lastUpdated } = Astro.props;
+const { title, description } = entry.data;
+const site = 'https://meta-cloud-api.site';
+const repo = 'https://github.com/froggy1014/meta-cloud-api';
+const url = new URL(Astro.url.pathname, site).href;
+const slug = Astro.url.pathname.replace(/^\/|\/$/g, '');
+
+const author = {
+    '@type': 'Person',
+    '@id': `${site}/#author`,
+    name: 'froggy1014',
+    url: 'https://github.com/froggy1014',
+};
+const website = {
+    '@type': 'WebSite',
+    '@id': `${site}/#website`,
+    name: 'meta-cloud-api',
+    url: `${site}/`,
+    publisher: { '@id': author['@id'] },
+};
+const software = {
+    '@type': 'SoftwareSourceCode',
+    '@id': `${site}/#software`,
+    name: 'meta-cloud-api',
+    description: 'Open-source TypeScript SDK for the official WhatsApp Cloud API',
+    url: `${site}/`,
+    codeRepository: repo,
+    programmingLanguage: 'TypeScript',
+    runtimePlatform: ['Node.js', 'Bun', 'Deno', 'Cloudflare Workers'],
+    license: 'https://opensource.org/licenses/MIT',
+    author: { '@id': author['@id'] },
+    sameAs: [repo, 'https://www.npmjs.com/package/meta-cloud-api'],
+};
+
+const sections: Record<string, string> = {
+    'getting-started': 'Getting Started',
+    'core-concepts': 'Core Concepts',
+    api: 'API Reference',
+    webhooks: 'Webhooks',
+    guides: 'Framework Guides',
+    'use-cases': 'Use Cases',
+    types: 'Type Reference',
+};
+const section = sections[slug.split('/')[0]];
+const markdown = section && `/${slug}.md`;
+
+const graph: object[] = [author, website, software];
+if (section) {
+    graph.push(
+        {
+            '@type': 'TechArticle',
+            headline: title,
+            description,
+            url,
+            mainEntityOfPage: url,
+            image: `${site}/og-image-1200x630.png`,
+            inLanguage: 'en',
+            ...(lastUpdated && { dateModified: lastUpdated.toISOString() }),
+            author: { '@id': author['@id'] },
+            isPartOf: { '@id': website['@id'] },
+            about: { '@id': software['@id'] },
+        },
+        {
+            '@type': 'BreadcrumbList',
+            // Sections have no page of their own, so they are left out of the trail.
+            itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'meta-cloud-api', item: `${site}/` },
+                { '@type': 'ListItem', position: 2, name: title, item: url },
+            ],
+        },
+    );
+}
 ---
 
 <StarlightHead {...Astro.props} />
@@ -22,19 +95,8 @@ const gaId = import.meta.env.PUBLIC_GA_ID;
 <meta property="og:image:alt" content="meta-cloud-api — WhatsApp TypeScript SDK" />
 <meta name="twitter:image" content="https://meta-cloud-api.site/og-image-1200x630.png" />
 
-{/* JSON-LD structured data */}
-<script is:inline type="application/ld+json" set:html={JSON.stringify({
-    "@context": "https://schema.org",
-    "@type": "SoftwareSourceCode",
-    "name": "meta-cloud-api",
-    "description": "WhatsApp TypeScript SDK",
-    "url": "https://meta-cloud-api.site",
-    "codeRepository": "https://github.com/froggy1014/meta-cloud-api",
-    "programmingLanguage": "TypeScript",
-    "runtimePlatform": "Node.js",
-    "license": "https://opensource.org/licenses/MIT",
-    "operatingSystem": "Cross-platform",
-})} />
+{markdown && <link rel="alternate" type="text/markdown" href={markdown} />}
+<script is:inline type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', '@graph': graph })} />
 
 {/* Google Analytics (GA4) */}
 {gaId && (

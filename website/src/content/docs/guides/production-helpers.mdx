@@ -1,7 +1,8 @@
 ---
-title: Production Helpers
-description: Customer service window checks, out-of-order status webhooks, rate limit headers and server-paced retries, and memory-aware media uploads
+title: 24-Hour Window, Retries and Rate Limits
+description: Check the WhatsApp 24-hour customer service window, order status webhooks, read rate limit headers, retry on time and upload large media.
 sidebar:
+    label: Production Helpers
     order: 7
 ---
 
@@ -183,4 +184,4 @@ A `ReadableStream` is **read fully into memory** before the request goes out. Me
 `multipart/form-data`, and `fetch` only accepts `Blob` parts in a `FormData`, so the upload is not
 streamed end to end. Budget more than the file size in memory per concurrent upload for buffering and multipart encoding (Meta caps media
 at 100 MB for documents, 16 MB for audio and video, 5 MB for images). See the
-[Media API](/api/media#upload-bytes-blobs-and-streams) page for every input type.
+[Media API](/api/media/#upload-bytes-blobs-and-streams) page for every input type.

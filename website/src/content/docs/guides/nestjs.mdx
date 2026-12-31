@@ -1,6 +1,8 @@
 ---
-title: NestJS Integration Guide
-description: Receive WhatsApp webhooks in NestJS with the Express or Fastify adapter
+title: WhatsApp Webhooks with NestJS
+description: Receive and answer WhatsApp Cloud API webhooks in NestJS with the Express or Fastify adapter, including signature verification.
+sidebar:
+    label: NestJS Integration Guide
 ---
 
 NestJS runs on Express by default, so `expressWebhookHandler` works as is: call its handlers from a controller and let them write the response. On `@nestjs/platform-fastify`, use `fastifyWebhookHandler` the same way.

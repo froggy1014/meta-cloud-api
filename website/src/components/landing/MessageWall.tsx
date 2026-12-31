@@ -94,7 +94,7 @@ export default function MessageWall() {
             {messages.map(([method, bubble]) => (
                 <li key={method}>
                     {bubble}
-                    <a href="/api/messages">
+                    <a href="/api/messages/">
                         <code>wa.messages.{method}()</code>
                     </a>
                 </li>

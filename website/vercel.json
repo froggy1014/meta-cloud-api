@@ -1,12 +1,12 @@
 {
-    "buildCommand": "pnpm build",
+    "buildCommand": "(git fetch --unshallow https://github.com/froggy1014/meta-cloud-api.git || true) && pnpm build",
     "outputDirectory": "dist",
     "framework": "astro",
     "devCommand": "pnpm dev",
     "redirects": [
         {
             "source": "/:path(.*)",
-            "has": [{ "type": "host", "value": "meta-cloud-api.xyz" }],
+            "has": [{ "type": "host", "value": "www.meta-cloud-api.site" }],
             "destination": "https://meta-cloud-api.site/:path",
             "permanent": true
         }

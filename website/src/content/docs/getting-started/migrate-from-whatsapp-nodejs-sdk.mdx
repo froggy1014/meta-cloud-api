@@ -219,7 +219,7 @@ console.log(data.map((t) => `${t.name}: ${t.status}`));
 await wa.templates.deleteTemplate({ name: 'old_promo' });
 ```
 
-See [Templates](/api/templates) for `createTemplate` and the component types.
+See [Templates](/api/templates/) for `createTemplate` and the component types.
 
 ## 5. Media
 
@@ -346,7 +346,7 @@ How the old callback arguments map:
 | `err` | Bad signatures and verify tokens never reach your handlers |
 | `wa.webhooks.stop(cb)` | Stop your own server; `webhook.destroy()` clears the registered handlers |
 
-Typed handlers exist for every message type (`onText`, `onImage`, `onInteractive`, `onButton`, `onLocation`, ...) and for the account-level webhook fields (`onMessageTemplateStatusUpdate`, `onAccountUpdate`, `onCalls`, `onFlows`, ...). See [Webhooks](/webhooks/overview), and [Next.js App Router](/guides/nextjs-app) if you deploy there.
+Typed handlers exist for every message type (`onText`, `onImage`, `onInteractive`, `onButton`, `onLocation`, ...) and for the account-level webhook fields (`onMessageTemplateStatusUpdate`, `onAccountUpdate`, `onCalls`, `onFlows`, ...). See [Webhooks](/webhooks/overview/), and [Next.js App Router](/guides/nextjs-app/) if you deploy there.
 
 ## 7. Phone numbers and two-step verification
 
@@ -426,17 +426,17 @@ try {
 </TabItem>
 </Tabs>
 
-`WhatsAppApiError` has subclasses for authorization, throttling, integrity, send-message, Flow, block-user, calling and group errors. See [Error Handling](/core-concepts/error-handling) for the code ranges.
+`WhatsAppApiError` has subclasses for authorization, throttling, integrity, send-message, Flow, block-user, calling and group errors. See [Error Handling](/core-concepts/error-handling/) for the code ranges.
 
 ## What's new compared to the archived SDK
 
 - **Types for every request and response.** The archived SDK typed request bodies and returned an untyped HTTP response. meta-cloud-api returns parsed, typed responses, types every webhook payload, and ships `meta-cloud-api/types` and `meta-cloud-api/enums` entry points.
 - **20+ API modules.** Media, templates, Flows, business profile, registration, WABA, QR codes, calling, groups, payments (India), marketing messages, block users, encryption and more, tracking the current Cloud API version.
 - **Framework adapters.** `expressWebhookHandler`, `nextjsAppWebhookHandler` and `nextjsPagesWebhookHandler` replace the single-process built-in server, so webhooks run inside the app you already deploy.
-- **Edge runtimes.** No runtime dependencies and no static `node:*` imports: the same package runs on Node.js, Bun, Deno, Cloudflare Workers and Vercel Edge. See [Edge & Other Runtimes](/guides/runtimes).
-- **WhatsApp Flows, including endpoint encryption.** Create and publish Flows with `wa.flows`, and serve a Flow data endpoint with `processor.onFlow(...)`; request decryption and response encryption are handled for you (`decryptFlowRequestAsync` / `encryptFlowResponseAsync` if you need them directly). See [Flows](/api/flows).
+- **Edge runtimes.** No runtime dependencies and no static `node:*` imports: the same package runs on Node.js, Bun, Deno, Cloudflare Workers and Vercel Edge. See [Edge & Other Runtimes](/guides/runtimes/).
+- **WhatsApp Flows, including endpoint encryption.** Create and publish Flows with `wa.flows`, and serve a Flow data endpoint with `processor.onFlow(...)`; request decryption and response encryption are handled for you (`decryptFlowRequestAsync` / `encryptFlowResponseAsync` if you need them directly). See [Flows](/api/flows/).
 - **Retries on throttling** via the `retry` option, and typed error classes instead of status-code checks.
-- **A scaffolder.** `npm create whatsapp-app@latest` generates a working bot with a mock mode that needs no Meta account. See [create-whatsapp-app](/getting-started/create-whatsapp-app).
+- **A scaffolder.** `npm create whatsapp-app@latest` generates a working bot with a mock mode that needs no Meta account. See [create-whatsapp-app](/getting-started/create-whatsapp-app/).
 
 ## Migration checklist
 
