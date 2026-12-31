@@ -117,6 +117,26 @@ const frameworks = [
         </div>
     </section>
 
+    <section class="lp-film lp-wrap">
+        <h2>From a tap to a typed line</h2>
+        <landing-film>
+            <video
+                poster="/film/launch.webp"
+                width="1280"
+                height="720"
+                preload="none"
+                controls
+                muted
+                loop
+                playsinline
+                aria-label="A 26-second film without speech. A customer taps Confirm in a WhatsApp chat, one line of code runs, and the reply arrives. The same happens for a parcel, a florist and a clinic, then the install command appears."
+            >
+                <source src="/film/launch.mp4" type="video/mp4" />
+            </video>
+            <button type="button" hidden>Play film</button>
+        </landing-film>
+    </section>
+
     <section class="lp-section lp-wrap">
         <div class="lp-head">
             <h2>Run the whole account from code</h2>
@@ -271,4 +291,39 @@ const frameworks = [
         }
     }
     customElements.define('landing-tabs', LandingTabs);
+
+    /** Plays the film while it is on screen, unless motion is reduced or the visitor paused it. */
+    class LandingFilm extends HTMLElement {
+        connectedCallback() {
+            const video = this.querySelector('video');
+            const button = this.querySelector('button');
+            if (!video || !button) return;
+            let wanted = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+            let visible = false;
+            const update = () => {
+                if (wanted && visible) video.play().catch(() => {});
+                else video.pause();
+            };
+            const label = () => {
+                button.textContent = video.paused ? 'Play film' : 'Pause film';
+            };
+            video.controls = false;
+            button.hidden = false;
+            video.addEventListener('play', label);
+            video.addEventListener('pause', label);
+            button.addEventListener('click', () => {
+                wanted = video.paused;
+                visible = true;
+                update();
+            });
+            new IntersectionObserver(
+                ([entry]) => {
+                    visible = entry.isIntersecting;
+                    update();
+                },
+                { threshold: 0.35 },
+            ).observe(this);
+        }
+    }
+    customElements.define('landing-film', LandingFilm);
 </script>
