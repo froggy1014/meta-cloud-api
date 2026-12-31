@@ -1,0 +1,13 @@
+---
+import type { AgentLogo } from '../../../packages/mcp/src/login/consent.ts';
+
+interface Props {
+    app: string;
+    logo: AgentLogo | null;
+}
+const { app, logo } = Astro.props;
+---
+
+<span class="logo" aria-hidden="true">
+    {logo ? <img src={`/agents/${logo}.svg`} alt="" /> : [...app][0]?.toUpperCase()}
+</span>

@@ -18,7 +18,7 @@ cd whatsapp-inbox
 docker compose up
 ```
 
-Or with Node.js 20.12 or newer and pnpm: `pnpm install && pnpm dev`. Then open http://localhost:3000.
+Or with Node.js 22 or newer and pnpm: `pnpm install && pnpm dev`. Then open http://localhost:3000.
 
 ## Connect your number
 

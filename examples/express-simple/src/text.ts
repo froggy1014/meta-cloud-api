@@ -1,7 +1,7 @@
-import type { WebhookMessage, WhatsApp } from 'meta-cloud-api';
+import type { TextMessageHandler } from 'meta-cloud-api';
 
-export const handleTextMessage = async (whatsapp: WhatsApp, message: WebhookMessage) => {
-    console.log(`📨 Text message: "${message.text?.body}" from ${message.from}`);
+export const handleTextMessage: TextMessageHandler = async (whatsapp, { message }) => {
+    console.log(`📨 Text message: "${message.text.body}" from ${message.from}`);
 
     await whatsapp.messages.markAsRead({ messageId: message.id });
     await whatsapp.messages.showTypingIndicator({ messageId: message.id });
@@ -10,7 +10,7 @@ export const handleTextMessage = async (whatsapp: WhatsApp, message: WebhookMess
 
     await whatsapp.messages.text({
         to: message.from,
-        body: `Echo: ${message.text?.body}`,
+        body: `Echo: ${message.text.body}`,
         previewUrl: true,
     });
 

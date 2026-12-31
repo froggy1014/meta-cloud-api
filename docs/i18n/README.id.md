@@ -108,9 +108,9 @@ Klien TypeScript lain yang dipelihara untuk API resmi yang sama:
 | Inbox dan nomor telepon yang di-hosting | Tidak | Tidak | Dengan akun Kapso | Tidak |
 | Dukungan server webhook | Apa pun yang menerima web `Request` atau `(req, res)` milik Node | Buat adapter sendiri | Buat adapter sendiri | 11 target |
 | Dependensi runtime | Tidak ada | ky, openapi-fetch | zod | Tidak ada |
-| Node.js minimum | 20.12 | 22 | 20.19 | 22.13 |
+| Node.js minimum | 22 | 22 | 20.19 | 22.13 |
 
-Dibaca dari paket npm yang dipublikasikan pada 31 Desember 2026 (3.17.1, 9.2.0, 0.4.0 dan 6.4.1). "Tidak" berarti paket tersebut tidak punya method untuk itu. @great-detail/whatsapp juga mengekspor klien eksperimental yang dihasilkan dari file OpenAPI milik Meta, yang tidak dihitung di sini. Menemukan kesalahan? [Buka issue](https://github.com/froggy1014/meta-cloud-api/issues).
+Dibaca dari paket npm yang dipublikasikan pada 31 Desember 2026 (4.0.0, 9.2.0, 0.4.0 dan 6.4.1). "Tidak" berarti paket tersebut tidak punya method untuk itu. @great-detail/whatsapp juga mengekspor klien eksperimental yang dihasilkan dari file OpenAPI milik Meta, yang tidak dihitung di sini. Menemukan kesalahan? [Buka issue](https://github.com/froggy1014/meta-cloud-api/issues).
 
 **Pindah dari paket `whatsapp`?** [Panduan migrasi](https://meta-cloud-api.site/id/getting-started/migrate-from-whatsapp-nodejs-sdk) memetakan setiap API dari SDK yang diarsipkan (konfigurasi, pesan, template, webhook, error) ke meta-cloud-api, lengkap dengan checklist.
 
@@ -192,13 +192,13 @@ Gunakan server Anda sendiri. Handler menerima web `Request` dan mengembalikan `R
 | Hono | `app.all('/webhook', (c) => whatsapp.webhook(c.req.raw))` | [Hono](https://meta-cloud-api.site/id/guides/hono/) |
 | Bun, Deno, Cloudflare Workers, SvelteKit, Astro, React Router, Nitro, Elysia, Koa, AWS Lambda, `node:http` | Satu atau dua baris | [Gunakan server Anda sendiri](https://meta-cloud-api.site/id/guides/any-framework/) |
 
-`expressWebhookHandler` dan handler per framework lainnya dari versi sebelumnya masih berfungsi. Semuanya sudah deprecated dan digantikan oleh handler ini.
+Versi 4 menghapus `expressWebhookHandler` dan handler per framework lainnya. [Cara pindahnya](https://meta-cloud-api.site/id/guides/any-framework/#pindah-dari-handler-per-framework) hanya mengubah route.
 
 Semua 30+ jenis field webhook didukung — pesan, status, template, flow, grup, panggilan, dan lainnya. Lihat [dokumentasi Webhooks](https://meta-cloud-api.site/) untuk daftar handler lengkap.
 
 ## Persyaratan
 
-- **Node.js** 20.12+, **Bun**, **Deno**, **Cloudflare Workers** atau **Vercel Edge** — tanpa dependensi runtime, tanpa impor `node:*` ([panduan runtime](https://meta-cloud-api.site/id/guides/runtimes))
+- **Node.js** 22+, **Bun**, **Deno**, **Cloudflare Workers** atau **Vercel Edge** — tanpa dependensi runtime, tanpa impor `node:*` ([panduan runtime](https://meta-cloud-api.site/id/guides/runtimes))
 - **TypeScript** 4.5+ (untuk proyek TypeScript)
 
 ## Sumber Daya

@@ -1,6 +1,6 @@
 ---
 title: Next.js Webhook Adapter for WhatsApp
-description: Verify, receive and answer WhatsApp Cloud API webhooks in Next.js, with adapters for the App Router and the Pages Router.
+description: Verify, receive and answer WhatsApp Cloud API webhooks in Next.js, in the App Router and the Pages Router.
 sidebar:
     label: Next.js Integration
     order: 4
@@ -62,7 +62,7 @@ export const { GET, POST } = whatsapp;
 That's it! Your webhook is ready at `/api/webhook`.
 
 <Aside type="tip">
-The App Router adapter handles verification (GET) and webhook processing (POST) automatically.
+The handler answers verification (GET) and webhook processing (POST) automatically.
 </Aside>
 
 ### Message Handlers
@@ -592,7 +592,7 @@ WEBHOOK_VERIFICATION_TOKEN=your_production_secret
 
 ## Singleton Caching
 
-Both App Router and Pages Router adapters use singleton caching per `phoneNumberId`. This is especially important in Next.js where API routes can be re-evaluated during HMR in development — without caching, handlers would be registered multiple times.
+`fetchWebhookHandler` keeps one instance per `phoneNumberId`. This is especially important in Next.js where API routes can be re-evaluated during HMR in development — without caching, handlers would be registered multiple times.
 
 ```typescript
 // Safe to call multiple times — returns the same instance

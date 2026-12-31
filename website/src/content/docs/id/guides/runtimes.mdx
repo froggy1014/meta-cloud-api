@@ -11,7 +11,7 @@ meta-cloud-api tidak punya dependency runtime maupun import statis `node:*`. Lib
 
 | Runtime | Status |
 | --- | --- |
-| Node.js 20.12+ | Didukung (diuji di 20, 22, 24) |
+| Node.js 22+ | Didukung (diuji di 22, 24, 26) |
 | Bun | Didukung |
 | Deno 2 | Didukung |
 | Cloudflare Workers | Didukung, tanpa flag `nodejs_compat` |
@@ -95,7 +95,7 @@ Pipeline webhook dan Flow memakai Web Crypto secara internal. Untuk kode Anda se
 | `decryptFlowRequestAsync(body, config)` | `decryptFlowRequest(...)` |
 | `encryptFlowResponseAsync(response, aesKey, iv)` | `encryptFlowResponse(...)` |
 
-Helper sync memuat `node:crypto` saat dibutuhkan, yang berfungsi di Node.js 20.12+, Bun, dan Deno, dan melempar error yang deskriptif di lingkungan lain. `generateEncryption()` (pembuatan key RSA) hanya untuk Node.js.
+Helper sync memuat `node:crypto` saat dibutuhkan, yang berfungsi di Node.js 22+, Bun, dan Deno, dan melempar error yang deskriptif di lingkungan lain. `generateEncryption()` (pembuatan key RSA) hanya untuk Node.js.
 
 <Aside type="caution" title="Private key Flow di runtime edge">
 Web Crypto tidak bisa membaca private key yang dilindungi passphrase. Jika `node:crypto` tidak tersedia (Cloudflare Workers, Vercel Edge), simpan private key Flow sebagai PEM PKCS#8 tanpa enkripsi di secret store platform Anda:

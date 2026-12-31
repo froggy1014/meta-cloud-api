@@ -108,9 +108,9 @@ Aynı resmi API için bakımı yapılan diğer TypeScript istemcileri:
 | Barındırılan gelen kutusu ve telefon numaraları | Hayır | Hayır | Kapso hesabıyla | Hayır |
 | Webhook sunucu desteği | Web `Request` veya Node'un `(req, res)` biçimini alan her sunucu | Adaptörü kendiniz getirirsiniz | Adaptörü kendiniz getirirsiniz | 11 hedef |
 | Çalışma zamanı bağımlılıkları | Yok | ky, openapi-fetch | zod | Yok |
-| Minimum Node.js sürümü | 20.12 | 22 | 20.19 | 22.13 |
+| Minimum Node.js sürümü | 22 | 22 | 20.19 | 22.13 |
 
-Bu bilgiler, npm'de yayınlanmış paketler 31 Aralık 2026'da incelenerek derlenmiştir (3.17.1, 9.2.0, 0.4.0 ve 6.4.1). "Hayır", pakette bunun için bir metot olmadığı anlamına gelir. @great-detail/whatsapp ayrıca Meta'nın OpenAPI dosyasından üretilen deneysel bir istemci de dışa aktarır; bu istemci burada hesaba katılmamıştır. Bir hata mı buldunuz? [Issue açın](https://github.com/froggy1014/meta-cloud-api/issues).
+Bu bilgiler, npm'de yayınlanmış paketler 31 Aralık 2026'da incelenerek derlenmiştir (4.0.0, 9.2.0, 0.4.0 ve 6.4.1). "Hayır", pakette bunun için bir metot olmadığı anlamına gelir. @great-detail/whatsapp ayrıca Meta'nın OpenAPI dosyasından üretilen deneysel bir istemci de dışa aktarır; bu istemci burada hesaba katılmamıştır. Bir hata mı buldunuz? [Issue açın](https://github.com/froggy1014/meta-cloud-api/issues).
 
 **`whatsapp` paketinden mi geliyorsunuz?** [Geçiş rehberi](https://meta-cloud-api.site/getting-started/migrate-from-whatsapp-nodejs-sdk), arşivlenen SDK'nın her API'sini (yapılandırma, mesajlar, template'ler, webhook'lar, hatalar) meta-cloud-api'deki karşılığıyla eşleştirir ve bir kontrol listesi sunar.
 
@@ -192,13 +192,13 @@ Kendi sunucunuzu kullanın. Handler bir web `Request` alır ve bir `Response` d�
 | Hono | `app.all('/webhook', (c) => whatsapp.webhook(c.req.raw))` | [Hono](https://meta-cloud-api.site/guides/hono/) |
 | Bun, Deno, Cloudflare Workers, SvelteKit, Astro, React Router, Nitro, Elysia, Koa, AWS Lambda, `node:http` | Bir iki satır | [Kendi sunucunuzu kullanın](https://meta-cloud-api.site/guides/any-framework/) |
 
-Önceki sürümlerdeki `expressWebhookHandler` ve framework'e özel diğer handler'lar çalışmaya devam eder. Ancak kullanımdan kaldırılacak (deprecated) olarak işaretlenmiştir; yerlerine bu handler'ı kullanın.
+Sürüm 4, `expressWebhookHandler` ve framework'e özel diğer handler'ları kaldırdı. [Geçiş](https://meta-cloud-api.site/guides/any-framework/#coming-from-the-per-framework-handlers) yalnızca route'u değiştirir.
 
 30'dan fazla webhook alan türünün tamamı desteklenir — mesajlar, durumlar, template'ler, flow'lar, gruplar, aramalar ve daha fazlası. Handler'ların tam listesi için [Webhooks dokümantasyonuna](https://meta-cloud-api.site/) bakın.
 
 ## Gereksinimler
 
-- **Node.js** 20.12+, **Bun**, **Deno**, **Cloudflare Workers** veya **Vercel Edge** — çalışma zamanı bağımlılığı yok, `node:*` import'u yok ([runtime rehberi](https://meta-cloud-api.site/guides/runtimes))
+- **Node.js** 22+, **Bun**, **Deno**, **Cloudflare Workers** veya **Vercel Edge** — çalışma zamanı bağımlılığı yok, `node:*` import'u yok ([runtime rehberi](https://meta-cloud-api.site/guides/runtimes))
 - **TypeScript** 4.5+ (TypeScript projeleri için)
 
 ## Kaynaklar

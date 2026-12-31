@@ -1,6 +1,6 @@
 {
     "name": "meta-cloud-api",
-    "version": "3.17.2",
+    "version": "3.18.0",
     "description": "TypeScript SDK for the official WhatsApp Cloud API — the maintained alternative to Meta's archived Node.js SDK",
     "type": "module",
     "main": "./dist/index.mjs",
@@ -119,7 +119,7 @@
         "README.md"
     ],
     "engines": {
-        "node": ">=20.12.0",
+        "node": ">=22",
         "pnpm": ">=10.0.0"
     },
     "devDependencies": {

@@ -108,9 +108,9 @@ Otros clientes de TypeScript mantenidos para la misma API oficial:
 | Bandeja de entrada y números de teléfono alojados | No | No | Con una cuenta de Kapso | No |
 | Servidores de webhook admitidos | Cualquiera que reciba un `Request` web o el `(req, res)` de Node | El adaptador lo pones tú | El adaptador lo pones tú | 11 destinos |
 | Dependencias en tiempo de ejecución | Ninguna | ky, openapi-fetch | zod | Ninguna |
-| Node.js mínimo | 20.12 | 22 | 20.19 | 22.13 |
+| Node.js mínimo | 22 | 22 | 20.19 | 22.13 |
 
-Datos tomados de los paquetes publicados en npm el 31 de diciembre de 2026 (3.17.1, 9.2.0, 0.4.0 y 6.4.1). "No" significa que el paquete no tiene ningún método para eso. @great-detail/whatsapp también exporta un cliente experimental generado a partir del archivo OpenAPI de Meta, que no se cuenta aquí. ¿Encontraste un error? [Abre un issue](https://github.com/froggy1014/meta-cloud-api/issues).
+Datos tomados de los paquetes publicados en npm el 31 de diciembre de 2026 (4.0.0, 9.2.0, 0.4.0 y 6.4.1). "No" significa que el paquete no tiene ningún método para eso. @great-detail/whatsapp también exporta un cliente experimental generado a partir del archivo OpenAPI de Meta, que no se cuenta aquí. ¿Encontraste un error? [Abre un issue](https://github.com/froggy1014/meta-cloud-api/issues).
 
 **¿Vienes del paquete `whatsapp`?** La [guía de migración](https://meta-cloud-api.site/es/getting-started/migrate-from-whatsapp-nodejs-sdk) relaciona cada API del SDK archivado (configuración, mensajes, plantillas, webhooks, errores) con meta-cloud-api, e incluye una lista de verificación.
 
@@ -192,13 +192,13 @@ Usa tu propio servidor. El handler recibe un `Request` web y devuelve un `Respon
 | Hono | `app.all('/webhook', (c) => whatsapp.webhook(c.req.raw))` | [Hono](https://meta-cloud-api.site/es/guides/hono/) |
 | Bun, Deno, Cloudflare Workers, SvelteKit, Astro, React Router, Nitro, Elysia, Koa, AWS Lambda, `node:http` | Una o dos líneas | [Usa tu propio servidor](https://meta-cloud-api.site/es/guides/any-framework/) |
 
-`expressWebhookHandler` y los demás handlers por framework de versiones anteriores siguen funcionando. Están obsoletos en favor de este.
+La versión 4 eliminó `expressWebhookHandler` y los demás handlers por framework. [Migrar](https://meta-cloud-api.site/es/guides/any-framework/#si-vienes-de-los-handlers-por-framework) solo cambia la ruta.
 
 Se admiten los más de 30 tipos de campos de webhook: mensajes, estados, plantillas, Flows, grupos, llamadas y más. Consulta la [documentación de webhooks](https://meta-cloud-api.site/) para ver la lista completa de handlers.
 
 ## Requisitos
 
-- **Node.js** 20.12+, **Bun**, **Deno**, **Cloudflare Workers** o **Vercel Edge**: sin dependencias en tiempo de ejecución ni imports de `node:*` ([guía de runtimes](https://meta-cloud-api.site/es/guides/runtimes))
+- **Node.js** 22+, **Bun**, **Deno**, **Cloudflare Workers** o **Vercel Edge**: sin dependencias en tiempo de ejecución ni imports de `node:*` ([guía de runtimes](https://meta-cloud-api.site/es/guides/runtimes))
 - **TypeScript** 4.5+ (para proyectos con TypeScript)
 
 ## Recursos

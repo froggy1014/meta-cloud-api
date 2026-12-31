@@ -35,32 +35,17 @@ Complete Express.js WhatsApp bot example using the `meta-cloud-api` package with
    - URL: `https://your-ngrok-url.ngrok.io/webhook`
    - Token: `your_verification_token`
 
-## 🏗️ Clean Architecture Implementation
+## 🏗️ The webhook route
 
-The Express example now uses the new clean architecture pattern:
-
-### Pattern 1: Clean Destructuring (Recommended)
 ```typescript
-import { webhookHandler } from 'meta-cloud-api/webhook/express';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
-const Whatsapp = webhookHandler(config);
-const { GET, POST } = Whatsapp;
+const Whatsapp = fetchWebhookHandler(config);
 
-app.get('/webhook', GET);
-app.post('/webhook', express.json(), POST);
+app.all('/webhook', toNodeHandler(Whatsapp.webhook));
 ```
 
-### Pattern 2: Direct Method Access
-```typescript
-app.get('/webhook', Whatsapp.GET);
-app.post('/webhook', express.json(), Whatsapp.POST);
-```
-
-### Pattern 3: Auto-routing (Simplest)
-```typescript
-app.use('/webhook', express.json());
-app.all('/webhook', Whatsapp.webhook);
-```
+It answers both GET (verification) and POST (events). Keep it before any `express.json()`: it reads the raw body itself, which the signature check needs.
 
 ## 📱 Message Handlers
 
@@ -68,53 +53,23 @@ The example includes comprehensive message handlers:
 
 ```typescript
 // Register all message types
-Whatsapp.processor.onMessage(MessageTypesEnum.Text, handleTextMessage);
-Whatsapp.processor.onMessage(MessageTypesEnum.Image, handleImageMessage);
-Whatsapp.processor.onMessage(MessageTypesEnum.Document, handleDocumentMessage);
-Whatsapp.processor.onMessage(MessageTypesEnum.Contacts, handleContactMessage);
-Whatsapp.processor.onMessage(MessageTypesEnum.Location, handleLocationMessage);
-Whatsapp.processor.onMessage(MessageTypesEnum.Interactive, handleInteractiveMessage);
+Whatsapp.processor.onText(handleTextMessage);
+Whatsapp.processor.onImage(handleImageMessage);
+Whatsapp.processor.onDocument(handleDocumentMessage);
+Whatsapp.processor.onContacts(handleContactMessage);
+Whatsapp.processor.onLocation(handleLocationMessage);
+Whatsapp.processor.onInteractive(handleInteractiveMessage);
 ```
 
 ## ✨ Features
 
-- 🔄 Clean architecture with GET/POST destructuring
+- 🔄 One route for verification and events
 - 📝 Multiple message type handlers (text, image, document, contact, location, interactive)
 - ✅ Read receipts and typing indicators
-- 🏗️ Builder pattern for message construction
 - 🚀 Simple Express webhook setup
 - 🔧 Environment-based configuration
 - 📊 Comprehensive logging
 - 🔀 WhatsApp Flow support
-- 🎯 Tree-shakable imports from `meta-cloud-api/webhook/express`
-
-## 🛠️ Architecture Benefits
-
-- **Clean API**: `const { GET, POST } = Whatsapp`
-- **Type Safety**: Full TypeScript support
-- **Flexibility**: Multiple usage patterns
-- **Maintainability**: Organized message handlers
-- **Express-native**: Proper Express error handling with `next()`
-- **Code Splitting**: Import only what you need for optimal bundle size
-
-## 📦 Package Imports
-
-The example uses tree-shakable imports for optimal bundle size:
-
-```typescript
-// Import only the Express webhook handler
-import { webhookHandler } from 'meta-cloud-api/webhook/express';
-
-// Import specific message types (optional for type safety)
-import { MessageTypesEnum } from 'meta-cloud-api/types/enums';
-
-// Import builders for message construction
-import { 
-    TextMessageBuilder,
-    ImageMessageBuilder,
-    InteractiveMessageBuilder 
-} from 'meta-cloud-api/api/messages/builders';
-```
 
 ## 🔧 Deployment
 

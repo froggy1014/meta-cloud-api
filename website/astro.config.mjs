@@ -15,14 +15,17 @@ const mcp = JSON.parse(readFileSync(new URL('../packages/mcp/package.json', impo
 // https://astro.build/config
 export default defineConfig({
     site: 'https://meta-cloud-api.site',
-    // Every page is static except /mcp and /d, which answer requests.
+    // Every page is static except /mcp, /d and the sign-in pages under /account and /oauth, which answer requests.
     adapter: vercel(),
+    // Without this, requests seem to come in for http://localhost and Astro refuses every form.
+    security: { allowedDomains: [{ protocol: 'https', hostname: 'meta-cloud-api.site' }] },
     vite: { plugins: [tailwindcss()], define: { __VERSION__: JSON.stringify(mcp.version) } },
     integrations: [
         react(),
         sitemap({
-            // Pages without a translation show the English text, which is listed under its own URL.
             filter: (page) => {
+                if (/\/(account|oauth)\//.test(page)) return false;
+                // Pages without a translation show the English text, which is listed under its own URL.
                 const { locale, slug } = splitPath(new URL(page).pathname);
                 return isTranslated(locale, slug);
             },
@@ -41,7 +44,7 @@ export default defineConfig({
                         '',
                         '- Open source (MIT), written in TypeScript, no runtime dependencies. Not affiliated with Meta or WhatsApp.',
                         '- Uses the official WhatsApp Cloud API, not WhatsApp Web automation.',
-                        '- Runs on Node.js 20.12 or later, Bun, Deno, Cloudflare Workers and Vercel Edge.',
+                        '- Runs on Node.js 22 or later, Bun, Deno, Cloudflare Workers and Vercel Edge.',
                         '- Hosted MCP server that writes and checks templates and Flows, without an account: https://meta-cloud-api.site/mcp',
                         '- Webhooks on any server: `fetchWebhookHandler` takes a web `Request`, and `toNodeHandler` turns it into a `(req, res)` handler for Express, NestJS, Fastify and other Node.js servers.',
                         '',

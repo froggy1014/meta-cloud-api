@@ -46,7 +46,7 @@ claude mcp add whatsapp -- npx -y meta-cloud-api-mcp@2
 }
 ```
 
-Needs Node.js 20.12 or later.
+Needs Node.js 22 or later.
 
 ## Connect your account
 

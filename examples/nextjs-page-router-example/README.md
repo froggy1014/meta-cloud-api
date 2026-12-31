@@ -1,6 +1,6 @@
 # Next.js Page Router WhatsApp Cloud API Example
 
-Complete Next.js Page Router WhatsApp bot example using the `meta-cloud-api` package with clean architecture, modular message handlers, and builder pattern.
+Complete Next.js Page Router WhatsApp bot example using the `meta-cloud-api` package with clean architecture and modular message handlers.
 
 ## Setup
 
@@ -39,11 +39,8 @@ Complete Next.js Page Router WhatsApp bot example using the `meta-cloud-api` pac
 
 - ✅ **Next.js Page Router** - Traditional API routes pattern
 - ✅ **TypeScript** - Full type safety
-- ✅ **Clean Architecture** - Simplified webhook setup with `export default Whatsapp.webhook`
+- ✅ **Clean Architecture** - Simplified webhook setup with `export default toNodeHandler(Whatsapp.webhook)`
 - ✅ **Modular Handlers** - Organized message handlers in `/lib/messageHandlers/`
-- ✅ **Builder Pattern** - Type-safe message construction
-- ✅ **Auto Body Parsing** - Automatic JSON parsing handled by framework
-- ✅ **Tree-shakable Imports** - Optimal bundle size with `meta-cloud-api/webhook/nextjs`
 
 ## Implementation
 
@@ -52,47 +49,36 @@ Complete Next.js Page Router WhatsApp bot example using the `meta-cloud-api` pac
 Ultra-clean webhook setup using the new architecture:
 
 ```typescript
-import { webhookHandler } from 'meta-cloud-api/webhook/nextjs';
+import { fetchWebhookHandler, toNodeHandler } from 'meta-cloud-api';
 
-const Whatsapp = webhookHandler(whatsappConfig);
+// The handler reads the raw body itself, for the signature check
+export const config = { api: { bodyParser: false } };
+
+const Whatsapp = fetchWebhookHandler(whatsappConfig);
 
 // Register message handlers (all available but only interactive active by default)
-// Whatsapp.processor.onMessage(MessageTypesEnum.Text, handleTextMessage);
-Whatsapp.processor.onMessage(MessageTypesEnum.Text, handleInteractiveMessage);
+// Whatsapp.processor.onText(handleTextMessage);
+Whatsapp.processor.onText(handleInteractiveMessage);
 
 // Clean export - handles GET verification and POST processing automatically
-export default Whatsapp.webhook;
+export default toNodeHandler(Whatsapp.webhook);
 ```
 
 ### Message Handlers (`/lib/messageHandlers/`)
 
-Each message type has its own handler with builder pattern:
+Each message type has its own handler:
 
 **Text Handler** - Echoes messages with typing indicator:
 ```typescript
-const textMessage = new TextMessageBuilder()
-    .setBody(`Echo: ${message.text?.body}`)
-    .setPreviewUrl(true)
-    .build();
-```
-
-**Interactive Handler** - Sends menu list:
-```typescript
-const interactiveMessage = new InteractiveMessageBuilder()
-    .setType(InteractiveTypesEnum.List)
-    .setTextHeader('Our Menu')
-    .setBody('Select items from our menu')
-    .setListButtonText('View Menu')
-    .addListSections([...])
-    .build();
+await whatsapp.messages.text({ to: message.from, body: `Echo: ${message.text.body}`, previewUrl: true });
 ```
 
 **Image Handler** - Responds with sample image:
 ```typescript
-const imageMessage = new ImageMessageBuilder()
-    .setLink('https://example.com/image.jpg')
-    .setCaption('Sample Image! 📸')
-    .build();
+await whatsapp.messages.image({
+    to: message.from,
+    body: { link: 'https://example.com/image.jpg', caption: 'Sample Image! 📸' },
+});
 ```
 
 ## Configuration
@@ -100,44 +86,10 @@ const imageMessage = new ImageMessageBuilder()
 ### Current Setup
 - **Active:** Interactive handler responds to all text messages with menu
 - **Available:** Text, image, document, contact, location, reaction, template handlers
-- **Auto Body Parsing:** Framework handles JSON parsing automatically
 - **Auto Features:** Read receipts, typing indicators, response delays
-
-### Package Imports
-
-Tree-shakable imports for optimal bundle size:
-
-```typescript
-// Import only the Next.js Page Router webhook handler
-import { webhookHandler } from 'meta-cloud-api/webhook/nextjs';
-
-// Import message types and builders
-import { MessageTypesEnum } from 'meta-cloud-api/types/enums';
-import { 
-    TextMessageBuilder,
-    InteractiveMessageBuilder,
-    ImageMessageBuilder 
-} from 'meta-cloud-api/api/messages/builders';
-```
-
-### Alternative Usage Patterns
-
-While the example uses `export default Whatsapp.webhook`, you can also use:
-
-```typescript
-// Pattern 1: Clean destructuring (alternative)
-const { GET, POST } = Whatsapp;
-export { GET, POST };
-
-// Pattern 2: Explicit method exports
-export const GET = Whatsapp.GET;
-export const POST = Whatsapp.POST;
-```
 
 ## Architecture Benefits
 
 - **Simplified Setup**: Single webhook export handles both verification and processing
-- **Automatic Parsing**: JSON body parsing handled by Next.js framework
 - **Type Safety**: Full TypeScript support throughout
-- **Code Splitting**: Import only what you need
 - **Next.js Native**: Proper Next.js API route patterns

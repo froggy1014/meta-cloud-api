@@ -264,5 +264,5 @@ SDK rate limit errors (`WhatsAppThrottlingError`) पर backoff के सा�
 - SDK हर request पर `globalThis.fetch` देखता है, इसलिए `install()` से पहले बने clients भी intercept होते हैं।
 - सिर्फ़ एक client को intercept करना हो तो `install()` छोड़ दें और `new WhatsApp({ ... })` को `fetch: api.fetch` पास करें।
 - mock install करने वाले tests को एक फ़ाइल के अंदर एक-एक करके चलाएँ (Vitest का डिफ़ॉल्ट); `globalThis.fetch` पूरे worker में साझा होता है।
-- Jest के लिए, Node.js 20+ पर डिफ़ॉल्ट `node` environment में यही code चलता है, जो `fetch`, `Request` और Web Crypto को globally देता है।
+- Jest के लिए, Node.js 22+ पर डिफ़ॉल्ट `node` environment में यही code चलता है, जो `fetch`, `Request` और Web Crypto को globally देता है।
 - pure helpers (`extractMessageText`, `getInteractiveReply`, `isTextMessage`, ...) को unit test करने के लिए उन्हें किसी factory का `payload.entry[0]?.changes[0]?.value.messages[0]` पास करें।

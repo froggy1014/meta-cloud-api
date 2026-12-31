@@ -3,7 +3,7 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import { MessageTypesEnum } from '../../../../types/enums';
 import type WhatsApp from '../../../whatsapp/WhatsApp';
-import { nextjsAppWebhookHandler } from '../../frameworks/nextjs-app/nextjs-app';
+import { fetchWebhookHandler } from '../../frameworks/fetch';
 import { isValidWebhookSignature, processWebhookMessages } from '../webhookUtils';
 
 const APP_SECRET = 'test-app-secret';
@@ -99,9 +99,9 @@ describe('processWebhookMessages signature verification', () => {
     });
 });
 
-describe('nextjsAppWebhookHandler typing', () => {
+describe('fetchWebhookHandler typing', () => {
     it('is not typed as any, so processor handlers get inference', () => {
-        expectTypeOf(nextjsAppWebhookHandler).returns.not.toBeAny();
-        expectTypeOf(nextjsAppWebhookHandler).returns.toHaveProperty('processor');
+        expectTypeOf(fetchWebhookHandler).returns.not.toBeAny();
+        expectTypeOf(fetchWebhookHandler).returns.toHaveProperty('processor');
     });
 });
